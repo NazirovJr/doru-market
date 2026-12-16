@@ -49,6 +49,9 @@ export type { RefundOrderFullCommand, RecordLedgerAdjustmentCommand } from './ap
  */
 export { PaymentInvoiceAdapter } from './infrastructure/adapters/payment-invoice.adapter.js'
 
+/** `OrderPaymentStatusAdapter` — реализация `orders`-контракта `OrderPaymentStatusPort` (`GET /orders/:id/payment-status`). */
+export { OrderPaymentStatusAdapter } from './infrastructure/adapters/order-payment-status.adapter.js'
+
 /**
  * `RefundFacadeAdapter` (DTJ-245) — реализация `orders`-контракта `RefundFacadePort`
  * (`orders/index.ts` ре-экспорт `REFUND_FACADE_PORT`). Экспортирован ЗДЕСЬ (класс, не только

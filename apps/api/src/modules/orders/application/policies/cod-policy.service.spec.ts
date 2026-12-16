@@ -16,6 +16,7 @@ function makeService(codLimitDiram = COD_LIMIT_DIRAM): { service: CodPolicyServi
     resolveCommissionRate: vi.fn(),
     getCodLimitDiram,
     getEnabledPaymentMethods: vi.fn(),
+    getBrandName: vi.fn(),
     getPickupSlaMinutes: vi.fn(),
     getPickupSlaBufferMinutes: vi.fn(),
     getPartialFulfillmentConfirmationTimeoutMinutes: vi.fn(),

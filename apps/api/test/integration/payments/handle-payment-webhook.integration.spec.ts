@@ -50,6 +50,15 @@ import { createTestApp, TEST_MOCK_BANK_WEBHOOK_SECRET, type TestApp } from './__
 
 const TEST_DATABASE_URL =
   process.env.PAYMENTS_TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
+
+// escrow_ledger append-only — роль приложения не может DELETE, уборка фикстур через dorutj_migrator.
+function withMigratorCredentials(url: string): string {
+  const parsed = new URL(url)
+  parsed.username = 'dorutj_migrator'
+  parsed.password = 'dorutj_dev_only_password'
+  return parsed.toString()
+}
+const MIGRATOR_DATABASE_URL = process.env.APP_ROLE_MIGRATOR_DATABASE_URL ?? withMigratorCredentials(TEST_DATABASE_URL)
 const PROBE_TIMEOUT_MS = 1_500
 const WEBHOOK_ENDPOINT = '/api/v1/payments/webhook'
 const SIGNATURE_HEADER = 'x-webhook-signature'
@@ -190,7 +199,7 @@ describe.skipIf(!postgresAvailable)('PaymentsWebhookController / HandlePaymentWe
     pool = new Pool({ connectionString: TEST_DATABASE_URL })
     await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [
       tenantId,
-      'test-payments-242',
+      `test-payments-242-${tenantId.slice(0, 8)}`,
     ])
     pharmacyId = await seedPharmacy()
     ctx = await createTestApp()
@@ -199,19 +208,21 @@ describe.skipIf(!postgresAvailable)('PaymentsWebhookController / HandlePaymentWe
   })
 
   afterAll(async () => {
+    const cleanup = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
     try {
       await ctx.close()
     } finally {
-      await pool.query('DELETE FROM escrow_ledger WHERE order_id = ANY($1)', [createdOrderIds])
-      await pool.query('DELETE FROM payment_operations WHERE order_id = ANY($1)', [createdOrderIds])
-      await pool.query('DELETE FROM outbox WHERE aggregate_id = ANY($1)', [createdOrderIds])
-      await pool.query('DELETE FROM orders WHERE id = ANY($1)', [createdOrderIds])
+      await cleanup.query('DELETE FROM escrow_ledger WHERE order_id = ANY($1)', [createdOrderIds])
+      await cleanup.query('DELETE FROM payment_operations WHERE order_id = ANY($1)', [createdOrderIds])
+      await cleanup.query('DELETE FROM outbox WHERE aggregate_id = ANY($1)', [createdOrderIds])
+      await cleanup.query('DELETE FROM orders WHERE id = ANY($1)', [createdOrderIds])
       if (createdUserIds.length > 0) {
-        await pool.query('DELETE FROM users WHERE id = ANY($1)', [createdUserIds])
+        await cleanup.query('DELETE FROM users WHERE id = ANY($1)', [createdUserIds])
       }
-      await pool.query('DELETE FROM pharmacies WHERE id = $1', [pharmacyId])
-      await pool.query('DELETE FROM pharmacy_chains WHERE id = $1', [chainId])
-      await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId])
+      await cleanup.query('DELETE FROM pharmacies WHERE id = $1', [pharmacyId])
+      await cleanup.query('DELETE FROM pharmacy_chains WHERE id = $1', [chainId])
+      await cleanup.query('DELETE FROM tenants WHERE id = $1', [tenantId])
+      await cleanup.end().catch(() => undefined)
       await pool.end().catch(() => undefined)
     }
   })

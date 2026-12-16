@@ -6,17 +6,11 @@
  * чем список поиска: прямой запрос по известному `id` — самый частый вектор попытки обхода
  * (SRS-CAT-005/006). Резолвит fallback описания tj→ru (SRS-CAT-008).
  *
- * **Зависимости и почему их нет в этом тикете.**
- *   - `CatalogRepository.findMedicineById(id)` — реализован в DTJ-092, единый
- *     порт `CATALOG_REPOSITORY`. Возвращает `MedicineRecord` без фильтра видимости
- *     (см. JSDoc порта) — фильтр применяет этот use case.
- *   - `AnalogOfferLookupPort` (SRS-CAT-011/050) — DTJ-101 (`FindAnalogsUseCase`),
- *     `EP-07 Analog Engine`. В этом тикете поле `offers` возвращается пустым
- *     массивом с явным TODO; use case НЕ зависит от ещё не реализованного порта.
- *   - `FindAnalogsUseCase` (DTJ-101) — тот же эпик. В этом тикете `hasAnalogs`
- *     возвращается `false` с явным TODO. После реализации DTJ-101 этот use case
- *     будет переключён на прямой вызов `FindAnalogsUseCase.execute({limit:1})` —
- *     см. «Риски и подводные камни» тикета и временную заглушку `assumptions`.
+ * **Зависимости.**
+ *   - `CatalogRepository.findMedicineById(id)` — запись без фильтра видимости
+ *     (см. JSDoc порта); фильтр применяет этот use case.
+ *   - `AnalogOfferLookupPort` — офферы самого препарата (тот же источник, что поиск и аналоги).
+ *   - `FindAnalogsUseCase` с `limit: 1` — признак `hasAnalogs` (аналоги, у которых есть офферы).
  *
  * **Авторизация (SRS-CAT-005/006).** `bypassVisibilityCheck` выставляется
  * ТОЛЬКО presentation-слоем после проверки роли `super_admin`/каталог-оператор
@@ -36,7 +30,13 @@
  * @see docs/history/state-log-to-2026-09-06.md §11.4 задача 3.2 (Волна 3.5)
  */
 import { Inject, Injectable } from '@nestjs/common'
-import { NotFoundError } from '@dorutj/contracts'
+import { NotFoundError, SEARCH_DEFAULT_RADIUS_METERS, type PharmacyOfferPublic } from '@dorutj/contracts'
+import {
+  ANALOG_OFFER_LOOKUP_PORT,
+  type AnalogOfferLookupInput,
+  type AnalogOfferLookupPort,
+} from '../ports/analog-offer-lookup.port.js'
+import { FindAnalogsUseCase } from './find-analogs.use-case.js'
 import { CONTROL_CATEGORIES_FORBIDDEN_FROM_REMOTE } from '../../domain/medicine.enums.js'
 import { CATALOG_REPOSITORY, type CatalogRepository } from '../ports/catalog-repository.port.js'
 import type { MedicineRecord } from '../../domain/medicine.types.js'
@@ -65,14 +65,13 @@ export interface GetMedicineDetailInput {
  * отдаёт в presentation; presentation (контроллер) делает финальный JSON-маппинг,
  * включая подгонку имён полей под публичный DTO.
  *
- * `offers` и `hasAnalogs` сейчас — стабы `[]`/`false`. После реализации
- * `AnalogOfferLookupPort`/`FindAnalogsUseCase` (DTJ-101, EP-07) поле `offers` наполняется
- * через порт, а `hasAnalogs = items.length > 0` из `FindAnalogsUseCase.execute({limit: 1})`.
+ * `offers` — офферы препарата (по возрастанию цены, без гео — без фильтра дистанции);
+ * `hasAnalogs` — есть ли хотя бы один аналог с офферами в том же радиусе.
  */
 export interface MedicineDetail {
   readonly record: MedicineRecord
   readonly description: string | null
-  readonly offers: readonly unknown[]
+  readonly offers: readonly PharmacyOfferPublic[]
   readonly hasAnalogs: boolean
 }
 
@@ -81,6 +80,10 @@ export class GetMedicineDetailUseCase {
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly catalogRepository: CatalogRepository,
+    @Inject(ANALOG_OFFER_LOOKUP_PORT)
+    private readonly offerLookup: AnalogOfferLookupPort,
+    @Inject(FindAnalogsUseCase)
+    private readonly findAnalogs: FindAnalogsUseCase,
   ) {}
 
   /**
@@ -108,17 +111,30 @@ export class GetMedicineDetailUseCase {
 
     const description = resolveDescription(input.locale, record.descriptionTj, record.descriptionRu)
 
-    // TODO(DTJ-101, EP-07): подключить `AnalogOfferLookupPort.getOffersForMedicines([medicineId], geo,
-    // radiusMeters ?? MEDICINE_DETAIL_ALL_OFFERS)`. Сейчас поле пустое — это сознательная
-    // временная заглушка (см. JSDoc класса), не пропуск. До релиза R1 заглушка заменяется
-    // на реальный вызов порта в тикете DTJ-101, после чего эта строка удаляется.
-    const offers: readonly unknown[] = []
-
-    // TODO(DTJ-101, EP-07): заменить на `FindAnalogsUseCase.execute({medicineId, geo, radiusMeters, limit: 1}).items.length > 0`.
-    // Сейчас `hasAnalogs: false` — см. JSDoc класса.
-    const hasAnalogs = false
+    const { offers, hasAnalogs } = await this.loadOffersAndAnalogs(input, record)
 
     return { record, description, offers, hasAnalogs }
+  }
+
+  /** Офферы препарата и признак аналогов — параллельно; гео/радиус общие (по умолчанию радиус карточки). */
+  private async loadOffersAndAnalogs(
+    input: GetMedicineDetailInput,
+    record: MedicineRecord,
+  ): Promise<{ readonly offers: readonly PharmacyOfferPublic[]; readonly hasAnalogs: boolean }> {
+    const radiusMeters = input.radiusMeters ?? SEARCH_DEFAULT_RADIUS_METERS
+    const geoPart = input.geo === undefined ? {} : { geo: input.geo }
+    const lookupInput: AnalogOfferLookupInput = { medicineIds: [input.medicineId], radiusMeters, ...geoPart }
+    // Скрытая запись (доступна только при `bypassVisibilityCheck`) аналогов не ищет:
+    // `FindAnalogsUseCase` на ней бросает `MedicineNotFoundError`.
+    const isVisible =
+      record.isPublished && !CONTROL_CATEGORIES_FORBIDDEN_FROM_REMOTE.has(record.controlCategory)
+    const [offerMap, analogs] = await Promise.all([
+      this.offerLookup.getOffersForMedicines(lookupInput),
+      isVisible
+        ? this.findAnalogs.execute({ medicineId: input.medicineId, radiusMeters, limit: 1, ...geoPart })
+        : Promise.resolve(null),
+    ])
+    return { offers: offerMap.get(input.medicineId) ?? [], hasAnalogs: analogs !== null && analogs.items.length > 0 }
   }
 }
 

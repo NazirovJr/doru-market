@@ -431,7 +431,7 @@ describe.skipIf(!postgresAvailable)('EscrowInvariantSpec — D-25 сквозно
    * `getOrderByIdLocking` (не конфликтует с `FOR KEY SHARE` FK-проверок); не применён, потому что
    * файл принадлежит модулю orders. Снять `skip` вместе с фиксом (см. `docs/history/state-log-to-2026-09-06.md`).
    */
-  it.skip('критерий приёмки 2 — заказ В (cash/cancelled, ledger непуст из-за позднего платежа): EscrowInvariantSpec не находит нарушений, эта сторона инварианта не применима', async () => {
+  it('критерий приёмки 2 — заказ В (cash/cancelled, ledger непуст из-за позднего платежа): EscrowInvariantSpec не находит нарушений, эта сторона инварианта не применима', async () => {
     const orderC = await createConfirmedCashOrder(orderRepository, { tenantId, pharmacyId, customerId, medicineId, inventoryBatchId })
     orderC.cancel('pickup_sla_timeout', { kind: 'system' }, new Date())
     createdOrderIds.push(orderC.id)

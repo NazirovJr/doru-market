@@ -339,3 +339,41 @@ export interface CheckoutResponseMetaDto {
   // Индексная сигнатура — совместимость с `EnvelopeMeta` (`ok(data, meta)`, SRS-API-014).
   readonly [key: string]: unknown
 }
+
+/**
+ * Состояние оплаты заказа для `GET /api/v1/orders/:id/payment-status`.
+ *  - `not_required` — наличный заказ, счёт банку не выставляется;
+ *  - `invoice_pending` — заказ ждёт оплаты, но счёт ещё не выставлен (доступен retry-payment);
+ *  - `awaiting_payment` — счёт выставлен и не истёк;
+ *  - `paid` — банк подтвердил оплату вебхуком;
+ *  - `failed` — банк сообщил об отказе оплаты;
+ *  - `expired` — срок действия счёта истёк без оплаты.
+ */
+export const ORDER_PAYMENT_STATUS_VALUES = [
+  'not_required',
+  'invoice_pending',
+  'awaiting_payment',
+  'paid',
+  'failed',
+  'expired',
+] as const
+export type OrderPaymentStatus = (typeof ORDER_PAYMENT_STATUS_VALUES)[number]
+
+/** Выставленный банком счёт (SRS-PAY-001): то, что нужно клиенту для оплаты. */
+export interface OrderPaymentInvoiceDto {
+  readonly providerRef: string
+  readonly qrPayload: string
+  /** ISO-8601, UTC. */
+  readonly expiresAt: string
+}
+
+/** `data` — тело ответа `GET /api/v1/orders/:id/payment-status`. */
+export interface OrderPaymentStatusDto {
+  readonly orderId: string
+  readonly orderStatus: OrderStatus
+  readonly paymentMethod: OrderPaymentMethod
+  readonly paymentStatus: OrderPaymentStatus
+  /** Целые дирамы (1 TJS = 100 дирам). */
+  readonly totalAmountDiram: number
+  readonly invoice: OrderPaymentInvoiceDto | null
+}

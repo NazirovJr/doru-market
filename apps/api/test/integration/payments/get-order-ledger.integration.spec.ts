@@ -36,6 +36,14 @@ import { Money } from '@/shared-kernel/domain/value-objects/money.vo.js'
 import { createTestApp, type TestApp } from './__tests__/ledger-test-app.js'
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test3'
+// escrow_ledger append-only — роль приложения не может DELETE, уборка фикстур через dorutj_migrator.
+function withMigratorCredentials(url: string): string {
+  const parsed = new URL(url)
+  parsed.username = 'dorutj_migrator'
+  parsed.password = 'dorutj_dev_only_password'
+  return parsed.toString()
+}
+const MIGRATOR_DATABASE_URL = process.env.APP_ROLE_MIGRATOR_DATABASE_URL ?? withMigratorCredentials(TEST_DATABASE_URL)
 const PROBE_TIMEOUT_MS = 1_500
 
 async function isPostgresReachable(url: string): Promise<boolean> {
@@ -73,6 +81,7 @@ describe.skipIf(!postgresAvailable)('GET /api/v1/orders/:id/ledger (DTJ-248)', (
   let app: INestApplication
   let httpServer: Server
   let pool: Pool
+  let cleanupPool: Pool
   let ledgerRepository: EscrowLedgerRepository
   let jwtSigner: JwtSignerPort
 
@@ -97,6 +106,7 @@ describe.skipIf(!postgresAvailable)('GET /api/v1/orders/:id/ledger (DTJ-248)', (
     ledgerRepository = app.get(ESCROW_LEDGER_REPOSITORY)
     jwtSigner = app.get(JWT_SIGNER)
     pool = new Pool({ connectionString: TEST_DATABASE_URL })
+    cleanupPool = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
 
     // `is_neutral=false` (НЕ `true`): `ux_tenants_single_neutral` — в БД разрешена РОВНО одна
     // строка `is_neutral=true` (сид `0021_seed_neutral_tenant.sql`), СВОЙ второй неутральный
@@ -125,18 +135,19 @@ describe.skipIf(!postgresAvailable)('GET /api/v1/orders/:id/ledger (DTJ-248)', (
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM pharmacies WHERE chain_id IN ($1, $2)', [chainAId, chainBId])
-    await pool.query('DELETE FROM pharmacy_chains WHERE id IN ($1, $2)', [chainAId, chainBId])
-    await pool.query('DELETE FROM users WHERE id = $1', [customerId])
-    await pool.query('DELETE FROM tenants WHERE id = $1', [tenantId])
+    await cleanupPool.query('DELETE FROM pharmacies WHERE chain_id IN ($1, $2)', [chainAId, chainBId])
+    await cleanupPool.query('DELETE FROM pharmacy_chains WHERE id IN ($1, $2)', [chainAId, chainBId])
+    await cleanupPool.query('DELETE FROM users WHERE id = $1', [customerId])
+    await cleanupPool.query('DELETE FROM tenants WHERE id = $1', [tenantId])
+    await cleanupPool.end().catch(() => undefined)
     await pool.end().catch(() => undefined)
     await ctx.close()
   })
 
   afterEach(async () => {
     for (const orderId of createdOrderIds.splice(0)) {
-      await pool.query('DELETE FROM escrow_ledger WHERE order_id = $1', [orderId])
-      await pool.query('DELETE FROM orders WHERE id = $1', [orderId])
+      await cleanupPool.query('DELETE FROM escrow_ledger WHERE order_id = $1', [orderId])
+      await cleanupPool.query('DELETE FROM orders WHERE id = $1', [orderId])
     }
   })
 
@@ -148,11 +159,12 @@ describe.skipIf(!postgresAvailable)('GET /api/v1/orders/:id/ledger (DTJ-248)', (
    * этого файла после DTJ-242 — раньше, с временным `OrdersReadOnlyAdapter` DTJ-248, поле не
    * парсилось вовсе). Счётчик — уникальность в пределах файла, без реального Redis-генератора.
    */
-  let orderNumberSeq = 0
+  // Случайная база: файлы integration-набора идут параллельно в одной БД, фиксированные 00001.. сталкивались с чужими.
+  let orderNumberSeq = Math.floor(Math.random() * 90_000)
   function nextOrderNumber(): string {
     orderNumberSeq += 1
     const datePart = new Date().toISOString().slice(2, 10).replace(/-/gu, '')
-    return `DTJ-${datePart}-${String(orderNumberSeq).padStart(5, '0')}`
+    return `DTJ-${datePart}-${String(orderNumberSeq % 100_000).padStart(5, '0')}`
   }
 
   async function seedOrder(): Promise<string> {

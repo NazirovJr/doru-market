@@ -524,4 +524,43 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)('AnalogsController —
     const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NONEXISTENT_ID}/analogs`)
     expect(res.status).toBe(404)
   })
+
+  it('GET /medicines/:id: офферы из порта и hasAnalogs=true (карточка не заглушка)', async () => {
+    fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
+    fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 2000)])
+    ctx = await createRealCatalogApp(fakeOfferLookup)
+
+    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}`)
+    expect(res.status).toBe(200)
+    const data = (res.body as { data: { offers: { pharmacyId: string; priceDiram: number }[]; hasAnalogs: boolean } }).data
+    expect(data.offers.map((o) => [o.pharmacyId, o.priceDiram])).toEqual([[PHARMACY_REF, 3000]])
+    expect(data.hasAnalogs).toBe(true)
+  })
+
+  it('GET /medicines/:id: без офферов у препарата и аналогов → offers [], hasAnalogs false', async () => {
+    ctx = await createRealCatalogApp(fakeOfferLookup)
+
+    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NO_ANALOGS_MEDICINE_ID}`)
+    expect(res.status).toBe(200)
+    const data = (res.body as { data: { offers: unknown[]; hasAnalogs: boolean } }).data
+    expect(data.offers).toEqual([])
+    expect(data.hasAnalogs).toBe(false)
+  })
+
+  it.each([
+    ['несуществующий UUID v4', NONEXISTENT_ID],
+    ['nil-UUID', '00000000-0000-0000-0000-000000000000'],
+  ])('GET /medicines/:id: %s → 404, не 400', async (_name, id) => {
+    ctx = await createRealCatalogApp(fakeOfferLookup)
+
+    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${id}`)
+    expect(res.status).toBe(404)
+  })
+
+  it('GET /medicines/:id: не UUID → 400', async () => {
+    ctx = await createRealCatalogApp(fakeOfferLookup)
+
+    const res = await request(ctx.httpServer).get('/api/v1/medicines/not-a-uuid')
+    expect(res.status).toBe(400)
+  })
 })

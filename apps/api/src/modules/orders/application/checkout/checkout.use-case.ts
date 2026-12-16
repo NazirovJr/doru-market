@@ -42,14 +42,9 @@
  * DTJ-231 добавляет им явные тесты РЕАЛЬНОЙ конкурентности (`test/integration/orders/`), без
  * изменения кода этих путей.
  *
- * **Дефект (найден при сдаче DTJ-231/233, исправлено этой правкой) — self-deadlock пула
- * соединений.** `processGroup` вызывал `catalogFacade.getMedicineSnapshot` ВНУТРИ
- * `unitOfWork.run` — второе соединение пула поверх уже открытой транзакции группы (см. JSDoc
- * `processGroup` ниже, подробности причины/доказательство). При конкурентности групп ≥
- * `DEFAULT_POOL_MAX` пул исчерпывался навсегда (не «медленно»), что и воспроизводил
- * нагрузочный тест `checkout-race-conditions.integration.spec.ts` (был `it.skip` с разбором
- * причины, теперь включён и проходит). Исправление: снимок каталога читается ДО открытия `tx`
- * группы — поведение (частичный успех групп, дрейф цены, идемпотентность, D-25) не менялось.
+ * `processGroup` читает снимок каталога ДО открытия `tx` группы: запрос через общий пул внутри
+ * транзакции — self-deadlock при конкурентности групп ≥ `DEFAULT_POOL_MAX` (спека
+ * `checkout-race-conditions.integration.spec.ts`).
  *
  * **Поправка CTO (волна 6, SRS-ORD-023) — исправление дрейфа цены при мультиаптечной корзине.**
  * `cmd.expectedTotalDiram` (одно число на весь запрос, DTJ-231) переименован в
@@ -100,7 +95,7 @@ import type { CheckoutExcludedItemDto, CheckoutOrderResultDto, CheckoutResultDto
 import {
   assertOrderConfirmationInvariant,
   buildCodPolicyInput,
-  buildCostInputItems,
+  buildCostInputItems, buildInvoiceDescription,
   buildItemCommands,
   buildOrderCreateCommand,
   collectFailedGroups,
@@ -193,6 +188,8 @@ export class CheckoutUseCase {
     const address = await this.resolveDeliveryAddress.resolve(cmd)
     const billingStrategy = this.resolveBillingStrategy.resolve(cmd.tenantId, cmd.paymentMethod)
     const codLimitDiram = await this.tenancyFacade.getCodLimitDiram(cmd.tenantId)
+    // Бренд для описания счёта — до любой транзакции группы (запрос через общий пул во время чужих tx = self-deadlock).
+    const brandName = await this.tenancyFacade.getBrandName(cmd.tenantId)
     const ownedItems = await this.loadOwnedCartItems(cmd)
     const { activeItems, excludedItems: suspendedExclusions } = await this.excludeInactivePharmacies(ownedItems)
     const snapshots = await this.loadSnapshots(activeItems)
@@ -214,7 +211,7 @@ export class CheckoutUseCase {
     // DTJ-380 — ПОСЛЕ этой точки транзакция КАЖДОЙ группы (`unitOfWork.run` внутри `processGroup`)
     // уже завершена (закоммичена или откатилась) — заказ оформлен независимо от исхода аналитики.
     await this.recordOrdersPlaced.recordAll(extractCreatedOrders(outcomes), { tenantId: cmd.tenantId, sessionId: cmd.sessionId })
-    const orders = await this.finalizeCreatedOrders(outcomes, cmd)
+    const orders = await this.finalizeCreatedOrders(outcomes, cmd, brandName)
     const failedGroups = collectFailedGroups(outcomes)
     return { orders, failedGroups, meta: { excludedItems } }
   }
@@ -423,12 +420,12 @@ export class CheckoutUseCase {
   }
 
   /** ПОСЛЕ commit (D-EP09-17) — non-cash → `createInvoice`, ошибка/таймаут → `paymentPending: true`, заказ не трогается. */
-  private async finalizeCreatedOrders(outcomes: readonly GroupOutcome[], cmd: CheckoutCommand): Promise<CheckoutOrderResultDto[]> {
-    return Promise.all(extractCreatedOrders(outcomes).map((order) => this.finalizeOneOrder(order, cmd)))
+  private async finalizeCreatedOrders(outcomes: readonly GroupOutcome[], cmd: CheckoutCommand, brandName: string): Promise<CheckoutOrderResultDto[]> {
+    return Promise.all(extractCreatedOrders(outcomes).map((order) => this.finalizeOneOrder(order, cmd, brandName)))
   }
 
-  private async finalizeOneOrder(order: Order, cmd: CheckoutCommand): Promise<CheckoutOrderResultDto> {
-    const invoiceSucceeded = order.paymentMethod === 'cash_courier' ? true : await this.tryCreateInvoice(order, cmd)
+  private async finalizeOneOrder(order: Order, cmd: CheckoutCommand, brandName: string): Promise<CheckoutOrderResultDto> {
+    const invoiceSucceeded = order.paymentMethod === 'cash_courier' || (await this.tryCreateInvoice(order, cmd, brandName))
     return {
       orderId: order.id,
       orderNumber: order.orderNumber.value,
@@ -440,21 +437,20 @@ export class CheckoutUseCase {
   }
 
   /** D-25 — вызывается ТОЛЬКО для non-cash (проверено вызывающим `finalizeOneOrder`). */
-  private async tryCreateInvoice(order: Order, cmd: CheckoutCommand): Promise<boolean> {
-    const idempotencyKey = `${cmd.checkoutAttemptId}:${order.pharmacyId}`
+  private async tryCreateInvoice(order: Order, cmd: CheckoutCommand, brandName: string): Promise<boolean> {
     try {
-      const result = await withTimeout(
+      const { ok } = await withTimeout(
         this.paymentInvoice.createInvoice({
           orderId: order.id,
           amountDiram: order.totalAmount.diram,
           currency: 'TJS',
-          idempotencyKey,
-          description: `DoruTJ order ${order.orderNumber.value}`,
+          idempotencyKey: `${cmd.checkoutAttemptId}:${order.pharmacyId}`,
+          description: buildInvoiceDescription(brandName, order.orderNumber.value),
           customerPhone: cmd.customerPhone,
         }),
         this.config.paymentProviderTimeoutMs,
       )
-      return result.ok
+      return ok
     } catch {
       return false
     }

@@ -6,7 +6,7 @@
  *   - `POST   /api/v1/orders` (без `Idempotency-Key`, частичный успех, дрейф цены на ВСЕ группы,
  *     повтор с тем же/другим телом, конкурентный дубль через `Promise.all`)
  *   - `POST   /api/v1/orders/:id/cancel` (чужой заказ того же тенанта → 403, ЧУЖОЙ ТЕНАНТ → 404)
- *   - `GET    /api/v1/orders/:id/payment-status` (заглушка → 501 NOT_IMPLEMENTED)
+ *   - `GET    /api/v1/orders/:id/payment-status` (владелец → 200, чужой заказ → 403/404)
  *
  * Все заказы — `paymentMethod: 'cash_courier'` (единственный включённый в R1 метод,
  * `TenancyFacadeAdapter.getEnabledPaymentMethods`, см. JSDoc `checkout-race-conditions.
@@ -550,15 +550,33 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     expect(res.body).toEqual({ data: { orderId, status: 'cancelled', refundIssued: false } })
   })
 
-  it('GET /orders/:id/payment-status → 501 NOT_IMPLEMENTED (заглушка до EP-10)', async () => {
+  it('GET /orders/:id/payment-status: владелец наличного заказа → 200 not_required; чужой покупатель → 403; нет заказа → 404', async () => {
+    const med = await seedMedicine()
+    await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram: 1_400 })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
+    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const checkoutRes = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemId],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+    })
+    const orderId = (checkoutRes.body as SuccessBody<CheckoutDataBody>).data.orders[0]?.orderId ?? ''
 
-    const res = await request(httpServer)
-      .get(`/api/v1/orders/${randomUUID()}/payment-status`)
-      .set('Authorization', `Bearer ${token}`)
+    const own = await request(httpServer).get(`/api/v1/orders/${orderId}/payment-status`).set('Authorization', `Bearer ${token}`)
+    expect(own.status).toBe(200)
+    expect((own.body as { data: Record<string, unknown> }).data).toMatchObject({
+      orderId,
+      paymentMethod: 'cash_courier',
+      paymentStatus: 'not_required',
+      invoice: null,
+    })
 
-    expect(res.status).toBe(501)
-    expect((res.body as ErrorBody).error.code).toBe('NOT_IMPLEMENTED')
+    const strangerToken = signCustomer(await seedCustomer(TENANT_A_ID), TENANT_A_ID)
+    const foreign = await request(httpServer).get(`/api/v1/orders/${orderId}/payment-status`).set('Authorization', `Bearer ${strangerToken}`)
+    expect(foreign.status).toBe(403)
+
+    const missing = await request(httpServer).get(`/api/v1/orders/${randomUUID()}/payment-status`).set('Authorization', `Bearer ${token}`)
+    expect(missing.status).toBe(404)
   })
 })

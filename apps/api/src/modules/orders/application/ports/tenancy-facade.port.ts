@@ -45,6 +45,12 @@ export interface TenancyFacadePort {
     category: CommissionCategory,
   ): Promise<number>
 
+  /**
+   * `tenant_settings.brand_name` — имя бренда тенанта для описания счёта в банке (DTJ-449).
+   * Читается ДО открытия транзакции группы checkout (пул соединений, см. `AGENTS.md` api).
+   */
+  getBrandName(tenantId: string): Promise<string>
+
   /** `tenant_settings.cod_limit_diram` (DTJ-229, D-EP09-5) — лимит COD в целых дирамах. */
   getCodLimitDiram(tenantId: string): Promise<bigint>
 
