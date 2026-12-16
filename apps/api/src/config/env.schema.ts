@@ -11,6 +11,7 @@
  */
 import { z } from 'zod'
 import { AUDIT_LOG_RETENTION_YEARS_DEFAULT } from '@dorutj/contracts'
+import { looksLikePem, normalizePem } from './pem-env.js'
 
 const DEFAULT_PORT = 3000
 /** SRS-API-067 (ASSUMPTION 30000). */
@@ -62,6 +63,19 @@ const SECONDS_PER_MINUTE = 60
 const SECONDS_PER_HOUR = SECONDS_PER_MINUTE * MINUTES_PER_HOUR
 const SECONDS_PER_DAY = SECONDS_PER_HOUR * HOURS_PER_DAY
 
+const JWT_KEY_HINT = 'сгенерируйте пару: `pnpm setup` или `node scripts/data/generate-jwt-keys.cjs`, результат — в apps/api/.env'
+
+/** PEM из ENV: допускает литералы `\n` и обрамляющие кавычки, на выходе — настоящий PEM. */
+function pemEnv(name: string, label: 'PRIVATE KEY' | 'PUBLIC KEY') {
+  return z
+    .string({ error: `${name} обязателен (RS256, PEM): ${JWT_KEY_HINT}` })
+    .min(1, `${name} обязателен (RS256, PEM): ${JWT_KEY_HINT}`)
+    .transform(normalizePem)
+    .refine((value) => looksLikePem(value, label), {
+      message: `${name} не похож на PEM «-----BEGIN ${label}-----» (PKCS#8/SPKI): ${JWT_KEY_HINT}`,
+    })
+}
+
 const nodeEnvSchema = z.enum(['development', 'test', 'production'])
 const logLevelSchema = z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal'])
 
@@ -72,6 +86,11 @@ export const envSchema = z.object({
     'DATABASE_URL обязателен и должен быть валидным URL подключения PostgreSQL (postgres://user:pass@host:port/db)',
   ),
   REDIS_URL: z.url('REDIS_URL обязателен и должен быть валидным URL подключения Redis (redis://host:port)'),
+  // [DTJ-022, SRS-API-024] RS256-пара access-токенов. Обязательны: без них `Rs256JwtSignerAdapter`
+  // падает при первом обращении, а не на старте — fail-fast здесь даёт понятное сообщение.
+  JWT_PRIVATE_KEY: pemEnv('JWT_PRIVATE_KEY', 'PRIVATE KEY'),
+  JWT_PUBLIC_KEY: pemEnv('JWT_PUBLIC_KEY', 'PUBLIC KEY'),
+  JWT_KID: z.string().min(1).default('v1'),
   /** Дефолт зависит от NODE_ENV (info/prod, debug/dev) — вычисляется в AppConfigService. */
   LOG_LEVEL: logLevelSchema.optional(),
   CORS_STATIC_ORIGINS: z
