@@ -1,13 +1,7 @@
 /**
- * Схема и валидация переменных окружения `apps/api` (DTJ-001, шаг 3 тикета).
- * Источник состава переменных — раздел «Что сделать» тикета DTJ-001 (подмножество полного
- * реестра `docs/spec/31-nfr-security-testing-devops.md` §«Наблюдаемость»/«Транспорт»,
- * относящееся к этому тикету; остальные ENV из полного реестра заводят тикеты, которым они
- * реально нужны).
- *
- * `validateEnv` вызывается синхронно ВНУТРИ `ConfigModule.forRoot({ validate })` — то есть на
- * этапе построения графа модулей (`NestFactory.create`), ДО `app.listen(...)`. Ошибка здесь
- * останавливает процесс до открытия порта (критерий приёмки DTJ-001 №4).
+ * Схема и валидация переменных окружения `apps/api` (реестр — `docs/spec/31-nfr-security-testing-devops.md`).
+ * `validateEnv` вызывается синхронно внутри `ConfigModule.forRoot({ validate })`, то есть до `app.listen(...)`:
+ * ошибка останавливает процесс до открытия порта.
  */
 import { z } from 'zod'
 import { AUDIT_LOG_RETENTION_YEARS_DEFAULT } from '@dorutj/contracts'

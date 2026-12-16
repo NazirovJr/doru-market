@@ -1,33 +1,13 @@
 /**
- * `PickupSlaTimeoutJob` (EP-10, DTJ-254, SRS-DOM-092/179, SRS-ORD-035/036) — авто-отмена заказа,
- * который аптека не приняла в сборку за `pickup_sla + pickup_sla_buffer`. ОДИН таймер/условие, но
- * ДВА исходных статуса, симметричных по SRS-DOM-092/179 (D-25): `paid_escrow` (non-cash, деньги
- * уже в эскроу — отмена требует полного рефанда) и `confirmed` (cash, наличные никогда не
- * собирались курьером — отмена БЕЗ рефанда). Перепутать ветви — прямой финансовый инцидент
- * (тикет называет это САМЫМ рискованным местом эпика наравне с DTJ-222/230).
+ * `PickupSlaTimeoutJob` (SRS-DOM-092/179, SRS-ORD-035/036) — авто-отмена заказа, не принятого аптекой в сборку за
+ * `pickup_sla + pickup_sla_buffer`. Один таймер, два исходных статуса (D-25): `paid_escrow` (деньги в эскроу, нужен
+ * полный рефанд) и `confirmed` (cash, рефанда нет). Перепутать ветви — финансовый инцидент.
  *
- * Структура — БУКВАЛЬНОЕ зеркало `UnpaidOrderTimeoutJob` (DTJ-253, см. её JSDoc «МОСТ МЕЖДУ
- * ПРОЦЕССАМИ» для полного обоснования) — тот же владелец-паттерн, обязательный прецедент этого
- * тикета: джоба — ТОЛЬКО сканер (`PickupSlaOrderScannerPort`, `SELECT`-only), денежное решение
- * (cancel + условный рефанд) физически исполняется в `apps/api`, недостижимом отсюда напрямую
- * (`apps/worker` не зависит от `@dorutj/api` — отдельные TS-проекты монорепо). Мост — ТОТ ЖЕ HTTP
- * вызов, что DTJ-253: `POST /api/v1/internal/orders/:id/system-cancel`
- * (`requestSystemOrderCancel`, `system-order-cancel.client.ts`) — файл УЖЕ типизирует
- * `expectedFromStatus: 'pending_payment' | 'paid_escrow' | 'confirmed'` и
- * `reason: 'payment_timeout' | 'pickup_sla_timeout'` ИМЕННО ради ДВУХ потребителей (DTJ-253 этот,
- * DTJ-254 — этот файл), никаких правок клиента не требуется.
- *
- * ЗАЩИТА ОТ ПУТАНИЦЫ ВЕТВЕЙ (главный риск тикета): `expectedFromStatus` в каждом HTTP-вызове —
- * СТАТУС, КОТОРЫЙ ЭТА СТРОКА РЕАЛЬНО ИМЕЛА в результате SQL-скана (`ExpiredPickupOrder.status`),
- * а НЕ константа — одна и та же джоба обслуживает ОБЕ ветки одним и тем же циклом, и денежное
- * решение (рефанд/NOOP) целиком принимает `SystemCancelOrderUseCase` (apps/api, DTJ-253, УЖЕ
- * реализован и протестирован для ОБЕИХ веток — `system-cancel-order.use-case.spec.ts`/
- * `.integration.spec.ts`, тесты буквально помечены «DTJ-254») — эта джоба НИКОГДА не решает
- * денежный вопрос сама, только передаёт корректно НАБЛЮДЁННЫЙ статус.
- *
- * `Promise.allSettled`, не `Promise.all` (тот же приём, что `UnpaidOrderTimeoutJob`/
- * `EscrowReconciliationJob`) — ошибка отмены ОДНОГО заказа не должна прерывать обработку
- * остальных заказов того же тика (явное требование раздела «Риски» тикета).
+ * Структура зеркалит `UnpaidOrderTimeoutJob` (см. «мост между процессами» в её JSDoc): джоба — только сканер
+ * (`PickupSlaOrderScannerPort`, SELECT), а решение об отмене и рефанде принимает `SystemCancelOrderUseCase` в `apps/api`,
+ * недостижимый отсюда. Мост — `POST /api/v1/internal/orders/:id/system-cancel` (`requestSystemOrderCancel`).
+ * `expectedFromStatus` — статус, реально наблюдённый сканом (`ExpiredPickupOrder.status`), а не константа.
+ * `Promise.allSettled`: ошибка одного заказа не прерывает остальные в тике.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import {
