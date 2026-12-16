@@ -10,7 +10,9 @@
  */
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { buildOpenApiDocument } from './openapi.builder.js'
+import 'reflect-metadata'
+import { buildOpenApiDocument, registerDiscoveredRoutes } from './openapi.builder.js'
+import { discoverRoutes } from './route-scanner.js'
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..')
 const OUTPUT_PATH = path.join(REPO_ROOT, 'docs', 'api', 'openapi.json')
@@ -21,8 +23,13 @@ async function ensureDir(filePath: string): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true })
 }
 
+async function buildDocument(): Promise<ReturnType<typeof buildOpenApiDocument>> {
+  registerDiscoveredRoutes(await discoverRoutes())
+  return buildOpenApiDocument()
+}
+
 async function generate(): Promise<void> {
-  const doc = buildOpenApiDocument()
+  const doc = await buildDocument()
   const json = JSON.stringify(doc, null, 2)
   await ensureDir(OUTPUT_PATH)
   await writeFile(OUTPUT_PATH, json, 'utf-8')
@@ -31,7 +38,7 @@ async function generate(): Promise<void> {
 }
 
 async function check(): Promise<void> {
-  const doc = buildOpenApiDocument()
+  const doc = await buildDocument()
   const generated = JSON.stringify(doc, null, 2)
   let committed: string
   try {

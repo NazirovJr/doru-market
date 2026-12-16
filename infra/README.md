@@ -11,7 +11,7 @@
 | `docker-compose.test.yml` | эфемерный оверлей для integration/e2e: данные в tmpfs, эфемерные порты, `redis-test` на 6380 |
 | `.env.example` | шаблон `infra/docker/.env` с JWT-ключами (генерирует `node scripts/dev/setup.mjs`) |
 | `Dockerfile.api`, `Dockerfile.web` | образы (контекст сборки — корень репозитория) |
-| `nginx/` | конфигурация nginx (`conf.d/00-gateway.conf`, `api-locations.inc`) и SPA-fallback |
+| `nginx/` | конфигурация nginx (`conf.d/00-gateway.conf`, `api-locations.inc`), лимиты запросов (`limits.dev.conf` для dev, `limits.prod.conf` со значениями SRS-NFR-052 для prod) и SPA-fallback |
 | `postgres-init/` | `01-test-database.sql` создаёт роль `test` и БД `dorutj_test`; применяется только на пустом volume |
 | `secrets/` | `db_password.txt` — пароль Postgres для compose. **Только dev:** значение лежит в репозитории, в prod подставляй свой секрет |
 

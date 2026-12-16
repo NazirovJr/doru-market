@@ -55,6 +55,12 @@ services:
         limits: { cpus: '0.5', memory: 256m }
 
   nginx:
+    volumes: !override
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/limits.prod.conf:/etc/nginx/limits.conf:ro # лимиты SRS-NFR-052
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - certbot-webroot:/var/www/certbot:ro
     deploy:
       resources:
         limits: { cpus: '1', memory: 512m }
