@@ -1050,5 +1050,6 @@
   "admin.shell.menu_close": "Закрыть меню",
   "admin.no_access.title": "В админку нет доступа для вашей роли",
   "admin.no_access.message": "У вашей учётной записи нет ни одного раздела панели. Обратитесь к системному администратору или войдите под другой учётной записью.",
-  "admin.forbidden.go_home": "На главную"
+  "admin.forbidden.go_home": "На главную",
+  "admin.analytics.period_aria_label": "Период отчёта"
 }

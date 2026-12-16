@@ -46,7 +46,7 @@ describe('TopAnalogsPage (DTJ-383)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => { expect(screen.getByText('Нет показов аналогов за период')).toBeInTheDocument() })
     expect(screen.queryByTestId('top-analogs-table')).not.toBeInTheDocument()
   })
 

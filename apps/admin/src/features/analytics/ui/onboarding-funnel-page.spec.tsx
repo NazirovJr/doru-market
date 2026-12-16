@@ -48,7 +48,7 @@ describe('OnboardingFunnelPage (DTJ-384)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => { expect(screen.getByText('Нет решённых заявок за период')).toBeInTheDocument() })
     expect(screen.queryByTestId('onboarding-funnel-chart')).not.toBeInTheDocument()
   })
 

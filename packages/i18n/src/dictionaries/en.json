@@ -1050,5 +1050,6 @@
   "admin.shell.menu_close": "Close menu",
   "admin.no_access.title": "No admin access for your role",
   "admin.no_access.message": "Your account has no sections in this panel. Contact the system administrator or sign in with another account.",
-  "admin.forbidden.go_home": "Go to home"
+  "admin.forbidden.go_home": "Go to home",
+  "admin.analytics.period_aria_label": "Report period"
 }

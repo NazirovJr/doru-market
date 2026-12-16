@@ -27,3 +27,8 @@ export function formatIsoDateTime(iso: string): string {
 export function formatIsoDateOrDash(iso: string | null): string {
   return iso === null ? EMPTY_PLACEHOLDER : formatIsoDate(iso)
 }
+
+/** Доля (0–1) в процентах без дробной части. */
+export function formatPercent(rate: number): string {
+  return new Intl.NumberFormat(toIntlLocale(ADMIN_LOCALE), { style: 'percent', maximumFractionDigits: 0 }).format(rate)
+}

@@ -1050,5 +1050,6 @@
   "admin.shell.menu_close": "Пӯшидани меню",
   "admin.no_access.title": "Ба панели маъмурият дастрасӣ нест",
   "admin.no_access.message": "Ҳисоби шумо ба ягон бахши панел ҳуқуқ надорад. Бо маъмури система тамос гиред ё бо ҳисоби дигар ворид шавед.",
-  "admin.forbidden.go_home": "Ба саҳифаи асосӣ"
+  "admin.forbidden.go_home": "Ба саҳифаи асосӣ",
+  "admin.analytics.period_aria_label": "Давраи ҳисобот"
 }
