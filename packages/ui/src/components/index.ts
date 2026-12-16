@@ -133,3 +133,10 @@ export { AudioAlertPlayer, useAudioAlertPlayer } from './audio-alert-player/audi
 // DTJ-409 — MapView (обёртка MapLibre GL JS, домен-агностичная карта точек с кластеризацией).
 export type { BBox, GeoPoint, MapPoint, MapViewMode, MapViewProps } from './map-view/map-view'
 export { MapView } from './map-view/map-view'
+
+// Кабинеты: единая таблица и a11y-основа (skip-link). Фокус-стили — tokens/focus.css.
+export type { DataTableColumn, DataTableProps, DataTableRowProps } from './data-table/data-table'
+export { DataTable } from './data-table/data-table'
+
+export type { SkipLinkProps } from './skip-link/skip-link'
+export { SkipLink } from './skip-link/skip-link'

@@ -48,11 +48,32 @@ function applyFavicon(faviconUrl: string): void {
   link.href = faviconUrl
 }
 
+const TITLE_SEPARATOR = ' — '
+
+// Заголовок вкладки приложения из index.html — «DoruTJ — Аптека»: бренд тенанта заменяет только первую
+// часть, роль приложения («Аптека», «Админка») остаётся. Суффикс читается один раз и кладётся в
+// data-атрибут <html>: повторное применение брендинга не накапливает суффиксы.
+const TITLE_SUFFIX_ATTRIBUTE = 'titleSuffix'
+
+function resolveTitle(brandName: string): string {
+  const root = document.documentElement
+  if (root.dataset[TITLE_SUFFIX_ATTRIBUTE] === undefined) {
+    const separatorIndex = document.title.indexOf(TITLE_SEPARATOR)
+    root.dataset[TITLE_SUFFIX_ATTRIBUTE] = separatorIndex === -1 ? '' : document.title.slice(separatorIndex)
+  }
+  return `${brandName}${root.dataset[TITLE_SUFFIX_ATTRIBUTE] ?? ''}`
+}
+
 export function applyTenantBranding(branding: TenantBranding): void {
   for (const [key, value] of Object.entries(branding.palette)) {
     document.documentElement.style.setProperty(key, value)
   }
-  document.title = branding.brandName
+  document.title = resolveTitle(branding.brandName)
+  const primary = branding.palette['--brand-primary']
+  if (primary !== undefined) {
+    // Цвет адресной строки мобильного браузера следует за брендом; статический fallback — в index.html.
+    document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.setAttribute('content', primary)
+  }
   if (branding.faviconUrl !== null) {
     applyFavicon(branding.faviconUrl)
   }

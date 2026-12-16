@@ -15,6 +15,7 @@ const primary = (): string => document.documentElement.style.getPropertyValue('-
 
 beforeEach(() => {
   document.documentElement.removeAttribute('style')
+  document.documentElement.removeAttribute('data-title-suffix')
   document.head.querySelectorAll('link[rel="icon"]').forEach((node) => {
     node.remove()
   })
@@ -78,6 +79,21 @@ describe('bootstrapBranding', () => {
     expect(document.documentElement.style.getPropertyValue('--brand-radius')).toBe('12px')
     expect(document.title).toBe('Sifat Pharmacy')
     expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href).toBe(valid.faviconUrl)
+  })
+
+  it('сохраняет роль приложения из исходного title: «DoruTJ — Аптека» → «<бренд> — Аптека», без накопления', async () => {
+    document.title = 'DoruTJ — Аптека'
+    await bootstrapBranding(() => Promise.resolve(valid))
+    expect(document.title).toBe('Sifat Pharmacy — Аптека')
+    await bootstrapBranding(() => Promise.resolve(valid))
+    expect(document.title).toBe('Sifat Pharmacy — Аптека')
+  })
+
+  it('обновляет meta theme-color из --brand-primary', async () => {
+    document.head.appendChild(Object.assign(document.createElement('meta'), { name: 'theme-color', content: '#000000' }))
+    await bootstrapBranding(() => Promise.resolve(valid))
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#0f766e')
+    document.head.querySelector('meta[name="theme-color"]')?.remove()
   })
 
   it('обновляет существующий <link rel="icon">, а не плодит новые', async () => {
