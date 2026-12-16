@@ -1,18 +1,15 @@
-// packages/ui пуст (тот же приём, что audit-log-page.tsx) — нативная таблица, поиск по orderId (единственный практический фильтр).
 import { useState, type ChangeEvent, type ReactElement, type SyntheticEvent } from 'react'
 import { Link } from 'react-router'
-import { useT, toIntlLocale } from '@dorutj/i18n'
+import { useT } from '@dorutj/i18n'
+import { Button } from '@dorutj/ui'
 import type { FinanceEscrowLedgerEntryDto } from '@dorutj/contracts'
 import { useLocale } from '@/shared/config/locale-provider'
-import { ADMIN_LOCALE } from '@/shared/config/locale'
+import { formatIsoDateTime, formatSomoni } from '@/shared/lib/format'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { FIELD_CLASS, FILTER_BAR_CLASS, LINK_CLASS } from '@/shared/ui/classes'
+import { PageShell } from '@/shared/ui/page-shell'
 import { useEscrowLedger } from '../api/use-finance-ledger'
-
-const DIRAM_PER_SOMONI = 100
-const SOMONI_FRACTION_DIGITS = 2
-
-function formatSomoni(diram: number): string {
-  return new Intl.NumberFormat(toIntlLocale(ADMIN_LOCALE), { maximumFractionDigits: SOMONI_FRACTION_DIGITS }).format(diram / DIRAM_PER_SOMONI)
-}
 
 export const EscrowLedgerPage = (): ReactElement => {
   const { locale } = useLocale()
@@ -26,68 +23,55 @@ export const EscrowLedgerPage = (): ReactElement => {
     setOrderId(orderIdDraft.trim() === '' ? undefined : orderIdDraft.trim())
   }
 
+  const columns: readonly DataTableColumn<FinanceEscrowLedgerEntryDto>[] = [
+    { key: 'entryType', header: t('admin.finance.escrow_ledger.column.entry_type'), render: (entry) => t(`admin.finance.escrow_ledger.entry_type.${entry.entryType}`) },
+    { key: 'direction', header: t('admin.finance.escrow_ledger.column.direction'), render: (entry) => t(`admin.finance.escrow_ledger.direction.${entry.direction}`) },
+    { key: 'amount', header: t('admin.finance.escrow_ledger.column.amount'), align: 'end', render: (entry) => formatSomoni(entry.amountDiram) },
+    { key: 'createdAt', header: t('admin.finance.escrow_ledger.column.created_at'), render: (entry) => formatIsoDateTime(entry.createdAt) },
+    {
+      key: 'order',
+      header: t('admin.finance.escrow_ledger.column.order'),
+      render: (entry) => (
+        <Link className={LINK_CLASS} to={`/admin/orders/${entry.orderId}`}>
+          {entry.orderId}
+        </Link>
+      ),
+    },
+  ]
+
   return (
-    <section data-testid="escrow-ledger-page">
-      <h1>{t('admin.finance.escrow_ledger.title')}</h1>
-      <form data-testid="escrow-ledger-search" onSubmit={handleSearch}>
-        <label>
+    <PageShell title={t('admin.finance.escrow_ledger.title')} testId="escrow-ledger-page">
+      <form className={FILTER_BAR_CLASS} data-testid="escrow-ledger-search" onSubmit={handleSearch}>
+        <label className={FIELD_CLASS}>
           {t('admin.finance.escrow_ledger.search_label')}
           <input value={orderIdDraft} onChange={(e: ChangeEvent<HTMLInputElement>) => { setOrderIdDraft(e.target.value) }} />
         </label>
-        <button type="submit">{t('admin.finance.escrow_ledger.search_submit')}</button>
+        <Button type="submit" variant="primary">
+          {t('admin.finance.escrow_ledger.search_submit')}
+        </Button>
       </form>
 
-      {orderId === undefined ? <p>{t('admin.finance.escrow_ledger.search_hint')}</p> : null}
-      {query.isLoading ? <p role="status">{t('admin.finance.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.finance.error')}</p> : null}
-      {orderId !== undefined ? <EscrowLedgerResults items={query.data ?? []} isLoading={query.isLoading} /> : null}
-    </section>
-  )
-}
-
-interface EscrowLedgerResultsProps {
-  readonly items: readonly FinanceEscrowLedgerEntryDto[]
-  readonly isLoading: boolean
-}
-
-const EscrowLedgerResults = ({ items, isLoading }: EscrowLedgerResultsProps): ReactElement => {
-  const { locale } = useLocale()
-  const { t } = useT(locale)
-  if (!isLoading && items.length === 0) {
-    return <p>{t('admin.finance.escrow_ledger.empty')}</p>
-  }
-  return (
-    <table>
-      <thead>
-        <tr>
-          <th>{t('admin.finance.escrow_ledger.column.entry_type')}</th>
-          <th>{t('admin.finance.escrow_ledger.column.direction')}</th>
-          <th>{t('admin.finance.escrow_ledger.column.amount')}</th>
-          <th>{t('admin.finance.escrow_ledger.column.created_at')}</th>
-          <th>{t('admin.finance.escrow_ledger.column.order')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((entry, index) => (
-          <EscrowLedgerRow key={index} entry={entry} />
-        ))}
-      </tbody>
-    </table>
-  )
-}
-
-const EscrowLedgerRow = ({ entry }: { readonly entry: FinanceEscrowLedgerEntryDto }): ReactElement => {
-  const { locale } = useLocale()
-  const { t } = useT(locale)
-  return (
-    <tr data-testid="escrow-ledger-row">
-      <td>{t(`admin.finance.escrow_ledger.entry_type.${entry.entryType}`)}</td>
-      <td>{t(`admin.finance.escrow_ledger.direction.${entry.direction}`)}</td>
-      <td>{formatSomoni(entry.amountDiram)}</td>
-      <td>{new Date(entry.createdAt).toLocaleString()}</td>
-      <td>
-        <Link to={`/admin/orders/${entry.orderId}`}>{entry.orderId}</Link>
-      </td>
-    </tr>
+      {orderId === undefined ? (
+        <p className="text-sm text-ink-muted">{t('admin.finance.escrow_ledger.search_hint')}</p>
+      ) : (
+        <DataState
+          isLoading={query.isLoading}
+          error={query.error}
+          onRetry={() => void query.refetch()}
+          isEmpty={(query.data ?? []).length === 0}
+          loadingLabel={t('admin.finance.loading')}
+          errorKey="admin.finance.error"
+          emptyKey="admin.finance.escrow_ledger.empty"
+        >
+          <DataTable
+            ariaLabel={t('admin.finance.escrow_ledger.title')}
+            columns={columns}
+            rows={query.data ?? []}
+            getRowKey={(_, index) => String(index)}
+            rowTestId="escrow-ledger-row"
+          />
+        </DataState>
+      )}
+    </PageShell>
   )
 }

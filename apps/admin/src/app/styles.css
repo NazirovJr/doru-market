@@ -42,7 +42,7 @@ body {
   textarea:not([style], [class]) {
     min-height: 36px;
     max-width: 100%;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--brand-secondary);
     border-radius: var(--radius-sm);
     background-color: var(--color-surface);
     padding: 6px 10px;
@@ -61,7 +61,7 @@ body {
   button:not([style], [class]) {
     min-height: 36px;
     cursor: pointer;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--brand-secondary);
     border-radius: var(--radius-sm);
     background-color: var(--color-surface);
     padding: 6px 14px;

@@ -39,7 +39,7 @@ const SideNav = ({ roleRoutes, activePath, isOpen, onNavigate, t }: SideNavProps
   <nav
     id={SIDE_NAV_ID}
     aria-label={t('admin.shell.nav_aria_label')}
-    className={`${isOpen ? 'flex' : 'hidden'} flex-col gap-5 overflow-y-auto border-t border-line px-3 py-4 lg:flex lg:flex-1 lg:border-t-0`}
+    className={`${isOpen ? 'flex' : 'hidden'} flex-col gap-4 overflow-y-auto border-t border-line px-3 py-4 lg:flex lg:flex-1 lg:border-t-0`}
   >
     {groupRoutes(roleRoutes).map(({ group, items }) => (
       <div key={group} className="flex flex-col gap-1">
@@ -53,7 +53,7 @@ const SideNav = ({ roleRoutes, activePath, isOpen, onNavigate, t }: SideNavProps
                   to={`/admin/${item.path}`}
                   onClick={onNavigate}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`block rounded-sm px-3 py-2 text-sm transition-colors ${
+                  className={`block rounded-sm px-3 py-1.5 text-sm transition-colors ${
                     isActive ? 'bg-primary font-medium text-surface' : 'text-ink hover:bg-page'
                   }`}
                 >
