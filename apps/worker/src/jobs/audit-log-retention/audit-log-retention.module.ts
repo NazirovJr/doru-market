@@ -1,7 +1,7 @@
 // AUDIT_RETENTION_DATABASE_URL опционален: без него используется NullAuditLogRetentionAdapter,
 // не PgAuditLogRetentionAdapter под app_role/DATABASE_URL — не ломает boot остального apps/worker
 // у исполнителей, у которых эта переменная ещё не настроена.
-import { Inject, Module, type OnModuleDestroy } from '@nestjs/common'
+import { Inject, Logger, Module, type OnModuleDestroy } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { Queue } from 'bullmq'
 import type { Redis } from 'ioredis'
@@ -31,7 +31,14 @@ import { PgAuditLogRetentionAdapter } from './pg-audit-log-retention.adapter.js'
       provide: AUDIT_LOG_RETENTION_DB_POOL,
       useFactory: (configService: ConfigService<WorkerEnv, true>): Pool | undefined => {
         const connectionString = configService.get('AUDIT_RETENTION_DATABASE_URL', { infer: true })
-        return connectionString === undefined ? undefined : new Pool({ connectionString })
+        if (connectionString === undefined) {
+          // Видно при старте, а не только при первом ночном прогоне: без URL ретенция аудита не работает.
+          new Logger('AuditLogRetentionModule').warn(
+            'AUDIT_RETENTION_DATABASE_URL не задан — очистка audit_log отключена (прогоны джобы будут падать с ошибкой).',
+          )
+          return undefined
+        }
+        return new Pool({ connectionString })
       },
       inject: [ConfigService],
     },
