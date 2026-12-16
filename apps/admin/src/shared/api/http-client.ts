@@ -177,7 +177,19 @@ async function needsRefresh(response: Response, sentWithoutToken: boolean): Prom
   return isTokenExpired(response)
 }
 
+const AUTH_PATH_PREFIX = '/api/v1/auth/'
+
+// accessToken живёт только в памяти: после F5 есть лишь refreshToken — обновляем сессию ДО первого запроса
+// (общий промис с дедупликацией для параллельных запросов), а не после заведомого 401.
+async function ensureAccessToken(path: string): Promise<void> {
+  const { accessToken, refreshToken } = useAuthStore.getState()
+  if (accessToken === null && refreshToken !== null && !path.startsWith(AUTH_PATH_PREFIX)) {
+    await refreshAccessTokenOnce()
+  }
+}
+
 async function requestWithAuthRetry(path: string, init: HttpClientOptions, alreadyRetried: boolean): Promise<Response> {
+  await ensureAccessToken(path)
   const sentWithoutToken = useAuthStore.getState().accessToken === null
   const response = await performRequest(path, init)
   if (!(await needsRefresh(response, sentWithoutToken))) {
