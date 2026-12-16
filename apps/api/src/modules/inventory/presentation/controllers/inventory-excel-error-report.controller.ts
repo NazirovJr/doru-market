@@ -1,28 +1,14 @@
 /**
- * `InventoryExcelErrorReportController` (EP-05, DTJ-164, SRS-INV-045).
+ * `InventoryExcelErrorReportController` (SRS-INV-045) — `GET /api/v1/inventory-sync-batches/:sourceUploadId/error-report`.
  *
- * `GET /api/v1/inventory-sync-batches/:sourceUploadId/error-report` — для Excel-канала
- * (единственного, где аптека — человек, работающий в самом Excel, DTJ-161) кабинет
- * предлагает скачать файл ТОГО ЖЕ шаблона (`INVENTORY_IMPORT_TEMPLATE_HEADERS`, DTJ-159),
- * содержащий ТОЛЬКО отклонённые строки + 11-ю колонку «Причина ошибки» (локализованный
- * `errorCode → i18n`) — аптека правит файл в Excel и загружает заново как НОВЫЙ импорт
- * (терминальные батчи неизменяемы, это не патч старого).
+ * Для Excel-канала отдаёт файл того же шаблона (`INVENTORY_IMPORT_TEMPLATE_HEADERS`) только с отклонёнными строками и
+ * 11-й колонкой «Причина ошибки» (локализованный `errorCode`); аптека правит его и загружает как новый импорт
+ * (терминальные батчи неизменяемы). Данные — объединение `inventory_sync_errors` по всем батчам загрузки
+ * (`InventorySyncReportQueryService.getErrorReportForActor`): ошибки парсера (синтетический контейнер) и use case.
  *
- * Источник данных — ОБЪЕДИНЕНИЕ `inventory_sync_errors` по ВСЕМ `inventory_sync_batches`
- * одной загрузки (`InventorySyncReportQueryService.getErrorReportForActor`, DTJ-164):
- * ошибки ПАРСЕРА (синтетический контейнер DTJ-161/164) И ошибки use case (обычные батчи) —
- * см. JSDoc сервиса и `InventoryExcelImportController.persistParserErrorsContainerIfNeeded`.
- *
- * RBAC/владение — та же граница, что DTJ-163 (`pharmacy_admin`/`super_admin`, НЕ
- * `pharmacist` — этот эндпоинт про ИСПРАВЛЕНИЕ данных загрузки, а не read-only просмотр
- * истории, тот же уровень доступа, что DTJ-159/161/162). `404 NOT_FOUND` — ТРИ РАЗНЫХ случая
- * неотличимы намеренно (см. JSDoc сервиса): `sourceUploadId` не существует, принадлежит
- * чужой аптеке, ИЛИ импорт завершился без единой ошибки (АС3 — «нет смысла скачивать пустой
- * отчёт»).
- *
- * Ответ — файл-вложение через голый `@Res()` (БЕЗ `passthrough`), тот же приём, что
- * `InventoryImportTemplateController` (DTJ-159) — `ResponseInterceptor` несовместим с
- * бинарным `.xlsx`.
+ * RBAC: `pharmacy_admin`/`super_admin`, не `pharmacist` — эндпоинт исправляет данные, а не читает историю.
+ * `404 NOT_FOUND` намеренно неотличим для трёх случаев: загрузки нет, она чужая, ошибок нет.
+ * Ответ — вложение через голый `@Res()` (без `passthrough`): `ResponseInterceptor` несовместим с бинарным `.xlsx`.
  */
 import { Controller, Get, HttpException, HttpStatus, Inject, Req, Res, UseGuards } from '@nestjs/common'
 import type { FastifyReply, FastifyRequest } from 'fastify'

@@ -1,33 +1,18 @@
 /**
- * `InventoryManualEntryController` (EP-05, DTJ-162, SRS-INV-015/016).
+ * `InventoryManualEntryController` (SRS-INV-015/016) — `POST /api/v1/inventory-manual-entry`: точечное
+ * (`rows.length===1`) и массовое (сетка UI, до 1000 строк) редактирование остатков, когда медикамент уже выбран через
+ * каталожный автокомплит (`medicineId` известен, composite-матчинг не нужен; см. JSDoc маппера).
  *
- * `POST /api/v1/inventory-manual-entry` — точечное редактирование (`rows.length===1`) И
- * массовый ручной ввод (сетка UI, `rows.length` до 1000) остатков фармацевтом/`pharmacy_admin`
- * кабинета, который УЖЕ выбрал медикамент через каталожный автокомплит — `medicineId`
- * известен, composite-матчинг избыточен (см. JSDoc маппера).
+ * Вызов синхронный (намеренно): контроллер зовёт `IngestInventoryBatchWithMatchingUseCase.execute(command)` прямо в
+ * обработчике и возвращает `200` с финальным результатом, а не `202 queued` — объём мал (практически ≤100 строк),
+ * resolved-строки не проходят fuzzy-матчинг. `PersistInventorySyncBatchService` не используется: батч терминален к
+ * моменту ответа, `queued`-событие было бы ложным; сырые строки не пишутся (`rawRow` в отчёте для этого канала всегда `null`).
  *
- * **Архитектурное решение (намеренное, не забытая оптимизация — см. «Технический контекст»
- * тикета): вызывается СИНХРОННО.** В отличие от REST (DTJ-157, асинхронно через outbox) и
- * Excel (DTJ-161, N батчей через outbox), этот контроллер вызывает
- * `IngestInventoryBatchWithMatchingUseCase.execute(command)` НАПРЯМУЮ в теле HTTP-обработчика
- * и возвращает `200` с РЕАЛЬНЫМ финальным результатом (не промежуточный `202 queued`) — объём
- * ограничен (`rows.length<=1000`, практически ≤100 — UI пагинирует сетку), resolved-строки не
- * проходят дорогой fuzzy-матчинг, риск для времени ответа минимален. НЕ использует
- * `PersistInventorySyncBatchService` (DTJ-161) — этот канал НЕ ставит батч в очередь (нет
- * outbox `queued`-события, семантически неверно публиковать «поставлено в очередь» для батча,
- * который уже терминален к моменту ответа) и не пишет `inventory_sync_raw_items` (нет сырых
- * данных для аудита — вход уже `resolved`, см. `InventoryRowErrorDetail.rawRow` — для этого
- * канала он всегда `null` в отчёте DTJ-163/164, порт это уже допускает).
+ * RBAC: только `pharmacy_admin`/`super_admin`, не `pharmacist` — по `12-api-conventions-auth-tenancy.md` §4
+ * (`inventory:ingest`), хотя SRS-INV-015 упоминает фармацевта. Меняется в одном месте — `@Roles(...)`.
  *
- * **RBAC — расхождение документов, решено в пользу `12-api-conventions-auth-tenancy.md`**
- * (нормативный документ для permission-матрицы): только `pharmacy_admin`/`super_admin`, НЕ
- * `pharmacist` (SRS-INV-015 буквально упоминает фармацевта, но `12` §4 — `inventory:ingest`
- * только для первых двух ролей). Открытый вопрос для продуктовой команды перед мержем — см.
- * «Риски» тикета, решение меняется в ОДНОМ месте (`@Roles(...)` ниже), если потребуется.
- *
- * **НЕ обрабатывает «Товара нет в списке» (SRS-INV-016)** — тот сценарий создаёт черновик
- * `catalog_match_queue` через отдельный эндпоинт `catalog`/`moderation`, вне периметра EP-05;
- * фронт (DTJ-167) не должен переиспользовать этот эндпоинт для создания нового товара.
+ * «Товара нет в списке» (SRS-INV-016) здесь не обрабатывается: черновик `catalog_match_queue` создаёт отдельный
+ * эндпоинт `catalog`/`moderation`.
  */
 import { Body, Controller, HttpCode, HttpException, HttpStatus, Inject, Post, UseGuards } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'

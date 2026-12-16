@@ -1,32 +1,16 @@
 /**
- * `TenantScopeGuard` (DTJ-055) — гарантирует, что ЛЮБОЙ защищённый эндпоинт
- * выполняется ТОЛЬКО при наличии резолвленного тенанта. Это второй контур после
- * `TenantResolutionMiddleware` (DTJ-054): middleware ставит `unresolved: true`
- * в `TenantContext`, а guard превращает это в корректный HTTP-ответ.
+ * `TenantScopeGuard` — гарантирует, что защищённый эндпоинт выполняется только при резолвленном тенанте; второй контур
+ * после `TenantResolutionMiddleware`, который ставит `unresolved: true` в `TenantContext`.
  *
  * Контракт (SRS-TEN-008, SRS-API-041):
- *   0. Endpoint помечен `@SkipTenantResolution()` — guard пропускает ВСЮ
- *      проверку резолвинга целиком (см. JSDoc декоратора ниже). Это НЕ то же
- *      самое, что `@Public()` (шаг 1): `@Public()` до сих пор требует
- *      успешно резолвленного (хотя бы нейтрального) тенанта.
- *   1. Endpoint помечен `@Public()` — guard пропускает проверку
- *      `token.tenantId === resolvedTenantId` (это работа `AuthGuard`,
- *      ещё не написан в рамках волны 3.5), НО проверка резолва тенанта
- *      ОБЯЗАТЕЛЬНА даже для public-маршрутов. Без резолва — 400.
- *   2. `unresolved: true` + `unresolvedReason: 'unknown_slug'` → 404
- *      `UNKNOWN_TENANT_SLUG` (запрошенный slug не найден).
- *   3. `unresolved: true` + `unresolvedReason: 'technical'` → 500
- *      `INTERNAL_ERROR` (не нашли даже нейтральный тенант; технический сбой).
- *   4. Резолвленный тенант — пропускаем запрос. `super_admin` override
- *      (SRS-TEN-010) пока закомментирован как TODO: эпик EP-15 добавит
- *      cross-tenant операции под отдельным гардом, чтобы здесь guard
- *      оставался простым и проверяемым.
+ *   0. `@SkipTenantResolution()` — проверка пропускается целиком (в отличие от `@Public()`, который резолв всё же требует).
+ *   1. `@Public()` — пропускается сверка `token.tenantId === resolvedTenantId` (работа `AuthGuard`), но резолв тенанта обязателен, иначе 400.
+ *   2. `unresolved` + `unknown_slug` → 404 `UNKNOWN_TENANT_SLUG`.
+ *   3. `unresolved` + `technical` → 500 `INTERNAL_ERROR` (не найден даже нейтральный тенант).
+ *   4. Иначе запрос проходит. `super_admin` override (SRS-TEN-010) — за отдельным гардом в EP-15.
  *
- * Guard НЕ импортирует ничего из `domain/tenancy` — только `TenantContext` и
- * `ErrorCode` из `packages/contracts`. Это соответствует §1.1
- * `docs/architecture/clean-architecture.md`: presentation зависит только от
- * application (порт `TenantContext` — это application-инфраструктура, не
- * domain).
+ * Guard зависит только от `TenantContext` и `ErrorCode` из `packages/contracts`, не от `domain/tenancy`
+ * (`docs/architecture/clean-architecture.md` §1.1).
  */
 import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata, UnauthorizedException } from '@nestjs/common'
 import { Reflector } from '@nestjs/core'

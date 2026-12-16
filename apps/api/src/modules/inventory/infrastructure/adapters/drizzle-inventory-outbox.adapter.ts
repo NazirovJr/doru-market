@@ -1,37 +1,13 @@
 /**
- * Drizzle-реализация `InventoryOutboxPort` (EP-05, DTJ-147/152/157, волна 5 блок C).
+ * Drizzle-реализация `InventoryOutboxPort`. Пишет в общую таблицу `outbox` (ту же, что читает `OutboxRelayWorker`);
+ * `aggregateId` — реальный UUID агрегата: `UnmatchedInventoryRowEvent` → `pharmacyId`, `FullSyncSessionStuckEvent` →
+ * `fullSyncSessionId`, `InventoryBatchQueuedEvent` → `batchId` (составной ключ in-memory-версии в UUID-колонку не годится).
  *
- * Пишет в ОБЩУЮ таблицу `outbox` (EP-01, DTJ-016, `outbox.schema.ts`), ту же,
- * которую читает `OutboxRelayWorker` — не отдельную inventory-специфичную
- * таблицу (правило 12: не изобретать второй способ). `aggregateId` —
- * `uuid NOT NULL`, поэтому каждое событие маппится на РЕАЛЬНЫЙ UUID-агрегат
- * порта, а не на составной ключ (`InMemoryInventoryOutbox` использует
- * `pharmacyId::internalSku` — валидно для `Map`, но НЕ валидный UUID для
- * колонки `outbox.aggregate_id`):
- *   - `UnmatchedInventoryRowEvent`   → `aggregateId = pharmacyId` (аптека —
- *     реальный агрегат-владелец; sku/barcode остаются в `payload`).
- *   - `FullSyncSessionStuckEvent`    → `aggregateId = fullSyncSessionId`.
- *   - `InventoryBatchQueuedEvent`    → `aggregateId = batchId`.
+ * Fire-and-forget по контракту порта: `append`/`appendStuckSession`/`appendBatchQueued` синхронные `void`, поэтому
+ * `INSERT` запускается без ожидания (`void promise.catch(...)`), ошибка записи проглатывается (best-effort).
  *
- * **Fire-and-forget по контракту порта.** `append`/`appendStuckSession`/
- * `appendBatchQueued` объявлены в порте как СИНХРОННЫЕ `void` (вызываются
- * без `await` из `CompositeInventoryMatcherService`/`DetectStuckFullSyncSessionsUseCase`/
- * `InventoryBatchUpdateController` — см. эти файлы). Реальная запись в
- * Postgres неизбежно асинхронна; адаптер запускает `INSERT` и НЕ ждёт его
- * завершения (`void promise.catch(...)`), проглатывая ошибку записи в
- * outbox (best-effort — тот же приём, что `applyTrigramSimilarityThreshold`
- * в `drizzle.provider.ts`). Смена контракта порта на `Promise<void>`
- * задела бы 3 вызывающих файла вне периметра этого блока (block C —
- * персистентность, не редизайн use case'ов) — см. отчёт сдачи, раздел
- * «Найденные чужие проблемы».
- *
- * `hasStuckAlert` — единственный МЕТОД С РЕАЛЬНЫМ ЧТЕНИЕМ (await), поэтому
- * есть теоретическое окно гонки: если `appendStuckSession` ещё не
- * зафлашился в БД к моменту следующего вызова `hasStuckAlert` (соседний
- * прогон watchdog-крона), дедупликация может не сработать. На интервале
- * крона (минуты) это несущественно; в рамках одного прогона порядок
- * вызовов в `DetectStuckFullSyncSessionsUseCase` — сначала `hasStuckAlert`,
- * потом `appendStuckSession` — гонки не создаёт.
+ * `hasStuckAlert` читает с `await`, поэтому дедупликация теоретически может не сработать между соседними прогонами
+ * watchdog-крона; в рамках одного прогона `DetectStuckFullSyncSessionsUseCase` вызывает `hasStuckAlert` до `appendStuckSession`.
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { and, eq, gte } from 'drizzle-orm'

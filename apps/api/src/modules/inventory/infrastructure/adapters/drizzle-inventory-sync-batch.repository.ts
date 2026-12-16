@@ -1,43 +1,16 @@
 /**
- * Drizzle-реализация `InventorySyncBatchRepository` (EP-05, DTJ-144/148/154,
- * волна 5 блок C — персистентность модуля inventory).
+ * Drizzle-реализация `InventorySyncBatchRepository` (SRS-INV-001..009).
  *
- * Реализует ОБА API порта:
- *   - Плоский `create`/`markStatus` (R1-бутстрап, `IngestInventoryBatchUseCase`,
- *     легаси — на текущий момент контроллер (`InventoryBatchUpdateController`)
- *     вызывает ТОЛЬКО `IngestInventoryBatchWithMatchingUseCase`, этот путь
- *     не задействован боевым HTTP-маршрутом, но остаётся частью контракта
- *     порта — не удаляется молча, см. отчёт сдачи, «Найденные чужие проблемы»).
- *   - Агрегатный `findById`/`save`/`createIfNotExists`/`appendRawItems`/
- *     `findRawItems`/`findIncompleteFullSyncSessions` (R1-полный, FSM,
- *     `IngestInventoryBatchWithMatchingUseCase` + `DetectStuckFullSyncSessionsUseCase`).
+ * Реализует оба API порта: плоский `create`/`markStatus` (легаси R1-бутстрап `IngestInventoryBatchUseCase`; боевой
+ * маршрут его не вызывает, но он остаётся частью контракта) и агрегатный `findById`/`save`/`createIfNotExists`/
+ * `appendRawItems`/`findRawItems`/`findIncompleteFullSyncSessions` (FSM, `IngestInventoryBatchWithMatchingUseCase`,
+ * `DetectStuckFullSyncSessionsUseCase`). `appendErrors` делегирует в `DrizzleInventorySyncErrorsRepository`.
  *
- * `appendErrors` ДЕЛЕГИРУЕТ в `DrizzleInventorySyncErrorsRepository`
- * (DTJ-145) — не второй способ писать `inventory_sync_errors`, а ИМЕННО тот
- * класс, чей JSDoc явно резервировал этот путь: «TODO(DTJ-154): включить
- * этот класс как часть полной Drizzle-реализации `InventorySyncBatchRepository`».
+ * `findIncompleteFullSyncSessions` — сырой SQL (`GROUP BY ... HAVING bool_and(...)`), query-builder Drizzle его не выражает.
+ * DI: явные `@Inject(DRIZZLE_DB)`/`@Inject(DrizzleInventorySyncErrorsRepository)` — esbuild/vitest не эмитит `design:paramtypes`.
  *
- * `inventory_sync_raw_items.row_index` — реальная колонка (см. ИСПРАВЛЕНО в
- * `db/schema/inventory-sync-raw-items.ts`: схема раньше утверждала обратное
- * и была не синхронизирована с фактически применённой миграцией — найдено
- * интеграционным тестом против реального Postgres).
- *
- * `findIncompleteFullSyncSessions` — `GROUP BY ... HAVING bool_and(...)`,
- * недоступно через query-builder Drizzle без утяжеления; сырой SQL через
- * `db.execute(sql\`...\`)`, тот же приём, что `postgres-pharmacy-map.adapter.ts`
- * (`extractRows` нормализация результата).
- *
- * DI: `@Inject(DRIZZLE_DB)` + `@Inject(DrizzleInventorySyncErrorsRepository)`
- * явные (esbuild/vitest не эмитит `design:paramtypes`, DTJ-001).
- *
- * `findById`/`save`/`appendErrors` принимают ОПЦИОНАЛЬНЫЙ `tx` (волна 6,
- * self-deadlock пула соединений, тот же дефект, что чинили в checkout
- * DTJ-231/233) — используют его через `resolveDrizzleClient`, чтобы FSM-
- * персистенция батча была частью ТОЙ ЖЕ транзакции, что и
- * `IngestInventoryBatchWithMatchingUseCase.execute` (см. её JSDoc). Плоский
- * API (`create`/`markStatus`) и `findRawItems`/`createIfNotExists`/
- * `appendRawItems`/`findIncompleteFullSyncSessions` — `tx` не принимают, не
- * вызываются ЭТИМ use case'ом изнутри `uow.run`.
+ * `findById`/`save`/`appendErrors` принимают опциональный `tx` (через `resolveDrizzleClient`), чтобы FSM-персистенция
+ * входила в транзакцию `IngestInventoryBatchWithMatchingUseCase.execute`; остальные методы `tx` не принимают.
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, eq, gte, inArray, sql } from 'drizzle-orm'
