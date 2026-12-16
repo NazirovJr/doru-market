@@ -29,6 +29,14 @@ const FALLBACK_LOCALE: Locale = 'en'
 
 const DICTIONARIES: Readonly<Record<Locale, Dictionary>> = { tj, ru, en }
 
+/** Поддерживаемые локали (SRS-UX-027) — для серверной раздачи словарей `GET /api/v1/i18n/:locale`. */
+export const SUPPORTED_LOCALES: readonly Locale[] = ['tj', 'ru', 'en']
+
+/** Полный словарь локали — единственный источник строк для API и клиентов (без копий). */
+export function getDictionary(locale: Locale): Dictionary {
+  return DICTIONARIES[locale]
+}
+
 /**
  * `TranslationKey` (DTJ-402) — объединение всех ключей `ru`-словаря (три словаря — паритетны по
  * ключам, тест `dictionary key parity` в `use-t.spec.ts` это гарантирует). Даёт TS-ошибку при
