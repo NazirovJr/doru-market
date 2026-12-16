@@ -161,13 +161,14 @@ export const OtpInput = ({
       role="group"
       aria-label={groupLabel}
       id={groupId}
-      style={{ display: 'inline-flex', gap: 'var(--space-2)' }}
+      style={{ display: 'inline-flex', gap: 'var(--space-2)', maxWidth: '100%' }}
     >
       {cells.map((digit, index) => (
         <input
           // Индекс — стабильный идентификатор ячейки: число ячеек фиксировано пропом `length`,
           // это не список динамических данных, где индекс-ключ был бы антипаттерном.
           key={index}
+          className="dorutj-otp-cell"
           ref={(element) => { inputRefs.current[index] = element }}
           type="text"
           inputMode="numeric"
