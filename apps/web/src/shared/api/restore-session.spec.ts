@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/shared/api/auth-store'
-import { restoreSession } from '@/shared/api/http-client'
+import { httpRequest, restoreSession } from '@/shared/api/http-client'
 import { getClientEnv } from '@/shared/config/env'
 
 const refreshUrl = `${getClientEnv().apiBaseUrl}/api/v1/auth/refresh`
@@ -57,5 +57,26 @@ describe('restoreSession', () => {
 
     await expect(restoreSession()).resolves.toBeUndefined()
     expect(useAuthStore.getState().refreshToken).toBe('stored-refresh')
+  })
+})
+
+describe('httpRequest без accessToken, но с refreshToken (после F5)', () => {
+  it('сначала обновляет сессию одним refresh на параллельные запросы, затем шлёт запросы с Authorization', async () => {
+    useAuthStore.setState({ refreshToken: 'stored-refresh', user })
+    const calls: { url: string; auth: string | null }[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((input: string, init?: RequestInit) => {
+        calls.push({ url: input, auth: new Headers(init?.headers).get('Authorization') })
+        return input === refreshUrl ? refreshResponse() : new Response('{"data":{}}', { status: 200 })
+      }),
+    )
+
+    await Promise.all([httpRequest('/api/v1/a'), httpRequest('/api/v1/b')])
+
+    expect(calls.filter((c) => c.url === refreshUrl)).toHaveLength(1)
+    const api = calls.filter((c) => c.url !== refreshUrl)
+    expect(api).toHaveLength(2)
+    expect(api.every((c) => c.auth === 'Bearer fresh-access')).toBe(true)
   })
 })
