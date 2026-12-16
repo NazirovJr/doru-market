@@ -24,6 +24,15 @@ describe('DataTable', () => {
     expect(screen.getByText('Анальгин')).toBeInTheDocument()
   })
 
+  it('обёртка прокручивается по горизонтали и несёт тени прокрутки', () => {
+    const { container } = render(
+      <DataTable columns={COLUMNS} items={ITEMS} getItemKey={(row) => row.id} aria-label="Список" />,
+    )
+    const wrapper = container.firstElementChild as HTMLElement
+    expect(wrapper.style.overflowX).toBe('auto')
+    expect(wrapper.getAttribute('style')).toContain('radial-gradient')
+  })
+
   it('вызывает обработчик клика только у интерактивных строк', () => {
     const onClick = vi.fn()
     render(

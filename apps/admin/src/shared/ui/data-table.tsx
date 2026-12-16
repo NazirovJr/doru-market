@@ -1,3 +1,4 @@
+import { SCROLL_SHADOW_STYLE } from '@dorutj/ui'
 import { Fragment, type KeyboardEvent, type ReactElement, type ReactNode } from 'react'
 
 export interface DataTableColumn<TRow> {
@@ -24,7 +25,7 @@ export interface DataTableProps<TRow> {
 
 /**
  * Единая таблица данных админки. Горизонтальная прокрутка — на обёртке, а не на странице, поэтому
- * на 390px таблица не раздвигает вёрстку. Постраничные списки с «Показать ещё» используют
+ * на 390px таблица не раздвигает вёрстку, а тени у краёв показывают, что есть что прокручивать. Постраничные списки с «Показать ещё» используют
  * `CursorTable` из `@dorutj/ui`, у которого тот же внешний вид.
  */
 export const DataTable = <TRow,>({
@@ -37,7 +38,7 @@ export const DataTable = <TRow,>({
   renderExpanded,
   expandedTestId,
 }: DataTableProps<TRow>): ReactElement => (
-  <div className="overflow-x-auto rounded-card border border-line bg-surface">
+  <div className="rounded-card border border-line" style={SCROLL_SHADOW_STYLE}>
     <table className="w-full border-collapse text-left text-sm text-ink" aria-label={ariaLabel}>
       <thead>
         <tr>

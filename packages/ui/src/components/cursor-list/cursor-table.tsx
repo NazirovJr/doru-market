@@ -9,6 +9,7 @@
  */
 import { type ReactElement, type ReactNode } from 'react'
 import { LoadMoreButton } from './load-more-button'
+import { SCROLL_SHADOW_STYLE } from '../internal/scroll-shadow'
 
 export interface CursorTableColumn<TItem> {
   readonly key: string
@@ -32,10 +33,9 @@ export interface CursorTableProps<TItem> {
 
 const WRAPPER_STYLE = {
   boxSizing: 'border-box' as const,
-  overflowX: 'auto' as const,
   border: '1px solid var(--brand-border)',
   borderRadius: 'var(--radius-md)',
-  background: 'var(--brand-surface)',
+  ...SCROLL_SHADOW_STYLE,
 }
 
 const TABLE_STYLE = {

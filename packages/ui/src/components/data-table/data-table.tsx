@@ -5,6 +5,7 @@
  * кнопкой «Загрузить ещё» есть `CursorTable`; здесь потребитель кладёт кнопку сам.
  */
 import { Fragment, type CSSProperties, type ReactElement, type ReactNode } from 'react'
+import { SCROLL_SHADOW_STYLE } from '../internal/scroll-shadow'
 
 export interface DataTableColumn<TItem> {
   readonly key: string
@@ -37,10 +38,9 @@ export interface DataTableProps<TItem> {
 const WRAPPER_STYLE: CSSProperties = {
   boxSizing: 'border-box',
   maxWidth: '100%',
-  overflowX: 'auto',
   border: '1px solid var(--brand-border)',
   borderRadius: 'var(--radius-md)',
-  background: 'var(--brand-surface)',
+  ...SCROLL_SHADOW_STYLE,
 }
 
 const TABLE_STYLE: CSSProperties = {
