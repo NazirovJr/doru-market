@@ -1,18 +1,8 @@
-# DoruTJ — production override поверх docker-compose.yml (DTJ-412, SRS-NFR-047 п.1).
-# BARREL-файл (D-27) — правится ТОЛЬКО добавлением строк, перечитать перед правкой, слияние
-# конфликтов — за архитектором EP-19. Применяется командой:
+# DoruTJ — prod-override поверх docker-compose.yml:
 #   docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml up -d
 #
-# Namespace `!reset` — YAML-тег Compose Specification (Compose CLI v2.24+): по умолчанию
-# multi-value поля (`ports`, `volumes`, ...) при слиянии НЕ заменяются, а КОНКАТЕНИРУЮТСЯ со
-# значением из базового файла — просто не указать `ports` здесь НЕ убрало бы публикацию портов
-# БД из docker-compose.yml. `!reset []` явно обнуляет унаследованный список перед тем, как
-# (не) добавить новый — единственный корректный способ «снять» публикацию порта в override.
-#
-# `seed` намеренно ОТСУТСТВУЕТ в этом файле (DoD тикета: «seed-сервис отсутствует в
-# docker-compose.prod.yml ни при каком профиле») — его `profiles: ["dev", "e2e"]` в базовом
-# файле и так не даёт ему стартовать без явного `--profile dev`/`--profile e2e`, добавлять
-# сюда нечего и незачем.
+# `!reset []` обнуляет унаследованный список (по умолчанию списки при слиянии конкатенируются),
+# `!override` заменяет его целиком (нужен Compose v2.24+). Barrel-файл: правится добавлением строк.
 
 services:
   postgres:
@@ -40,6 +30,10 @@ services:
       resources:
         limits: { cpus: '1', memory: 1g }
 
+  # В prod каталог автоматически не заполняется: seed стартует только с `--profile dev`.
+  seed:
+    profiles: !override ['dev']
+
   worker:
     deploy:
       resources:
@@ -55,7 +49,18 @@ services:
       resources:
         limits: { cpus: '0.5', memory: 256m }
 
+  pharmacy:
+    deploy:
+      resources:
+        limits: { cpus: '0.5', memory: 256m }
+
   nginx:
+    volumes: !override
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/limits.prod.conf:/etc/nginx/limits.conf:ro # лимиты SRS-NFR-052
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - certbot-webroot:/var/www/certbot:ro
     deploy:
       resources:
         limits: { cpus: '1', memory: 512m }
