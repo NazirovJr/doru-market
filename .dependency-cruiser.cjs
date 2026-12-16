@@ -10,6 +10,9 @@
 const path = require('node:path')
 const fs = require('node:fs')
 const os = require('node:os')
+const crypto = require('node:crypto')
+
+const TMP_NAME_HASH_LENGTH = 12
 
 /**
  * dependency-cruiser резолвит алиасы (`@/...`) через один "основной" tsconfig
@@ -74,7 +77,9 @@ function writeDepcruiseTsconfig(rootDir) {
     },
     include: srcDirs.map((srcDir) => `${toPosixPath(path.join(rootDir, srcDir))}/**/*`),
   }
-  const tmpFile = path.join(os.tmpdir(), 'dorutj-depcruise-tsconfig.json')
+  // Имя зависит от корня: параллельные прогоны в соседних worktree не перетирают друг другу конфиг.
+  const rootHash = crypto.createHash('sha1').update(rootDir).digest('hex').slice(0, TMP_NAME_HASH_LENGTH)
+  const tmpFile = path.join(os.tmpdir(), `dorutj-depcruise-tsconfig-${rootHash}.json`)
   fs.writeFileSync(tmpFile, JSON.stringify(tsconfig))
   return tmpFile
 }
