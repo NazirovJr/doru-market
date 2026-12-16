@@ -27,7 +27,8 @@ afterEach(() => {
 
 describe('ReportExportButton (DTJ-361)', () => {
   it('синхронный экспорт CSV — POST с rows/columns, скачивание триггерится', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(['a,b']), { status: 200 }))
+    // jsdom-овый Blob не реализует stream(), на котором undici строит тело Response, — отдаём строку, blob() соберёт Node.
+    const fetchMock = vi.fn().mockResolvedValue(new Response('a,b', { status: 200, headers: { 'Content-Type': 'text/csv' } }))
     vi.stubGlobal('fetch', fetchMock)
     URL.createObjectURL = vi.fn().mockReturnValue('blob:x')
     URL.revokeObjectURL = vi.fn()
