@@ -1,13 +1,14 @@
 /**
  * `LocalObjectStorageAdapter` (DTJ-065) — ЗАГЛУШКА-адаптер `ObjectStoragePort`
- * для development-среды. Сохраняет файлы в OS-tmpdir, возвращает `file://` URL.
+ * для development-среды. Сохраняет файлы в `rootDir` (ENV `LOCAL_STORAGE_DIR`, по умолчанию
+ * `os.tmpdir()` — только для тестов), возвращает `file://` URL.
  * Временные ссылки — HMAC-подпись с ключом процесса (после рестарта ссылки протухают).
  *
  * В production-сборке ЗАМЕНЯЕТСЯ MinIO/S3-адаптером (`27-module...` §11).
  */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { writeFile, mkdir, readFile } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Injectable, PayloadTooLargeException, UnsupportedMediaTypeException } from '@nestjs/common'
 import type {
@@ -49,6 +50,14 @@ const OBJECT_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 export class LocalObjectStorageAdapter implements ObjectStoragePort {
   private readonly signingKey = randomBytes(SIGNING_KEY_BYTES)
 
+  // Значение по умолчанию — не инжектируемый параметр (см. apps/api/AGENTS.md); в модуле адаптер собирает фабрика.
+  private readonly rootDir: string
+
+  constructor(rootDir: string = tmpdir()) {
+    // Абсолютный путь: он же попадает в `file://` URL, который хранится в БД.
+    this.rootDir = resolve(rootDir)
+  }
+
   async upload(file: UploadFileInput, options: UploadFileOptions): Promise<UploadedFile> {
     if (file.sizeBytes > options.maxSizeBytes) {
       throw new PayloadTooLargeException(`File too large: ${String(file.sizeBytes)} > ${String(options.maxSizeBytes)}`)
@@ -56,7 +65,7 @@ export class LocalObjectStorageAdapter implements ObjectStoragePort {
     if (!options.allowedMimeTypes.some((allowed) => file.mimeType === allowed || matchMimeGlob(allowed, file.mimeType))) {
       throw new UnsupportedMediaTypeException(`MIME not allowed: ${file.mimeType}`)
     }
-    const dir = join(tmpdir(), options.bucket)
+    const dir = join(this.rootDir, options.bucket)
     await mkdir(dir, { recursive: true })
     const filename = `${randomUUID()}.${EXTENSION_BY_MIME[file.mimeType] ?? FALLBACK_EXTENSION}`
     const fullPath = join(dir, filename)
@@ -87,7 +96,7 @@ export class LocalObjectStorageAdapter implements ObjectStoragePort {
       return null
     }
     try {
-      const body = await readFile(join(tmpdir(), input.bucket, input.key))
+      const body = await readFile(join(this.rootDir, input.bucket, input.key))
       return { body, contentType: contentTypeOf(input.key) }
     } catch {
       return null
@@ -101,7 +110,7 @@ export class LocalObjectStorageAdapter implements ObjectStoragePort {
     }
     const path = storedUrl.slice(FILE_URL_PREFIX.length)
     const key = basename(path)
-    return dirname(path) === join(tmpdir(), bucket) && OBJECT_KEY_PATTERN.test(key) ? key : null
+    return dirname(path) === join(this.rootDir, bucket) && OBJECT_KEY_PATTERN.test(key) ? key : null
   }
 
   private sign(bucket: string, key: string, expires: number): string {
