@@ -6,6 +6,9 @@ import { Badge } from '@dorutj/ui'
 import type { PlatformSettingDto } from '@dorutj/contracts'
 import { useLocale } from '@/shared/config/locale-provider'
 import { adminRequest } from '@/shared/api/admin-client'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { PageShell } from '@/shared/ui/page-shell'
 
 const PLATFORM_SETTINGS_PATH = '/platform-settings'
 const PLATFORM_SETTINGS_QUERY_KEY = ['admin', 'platform-settings', 'list'] as const
@@ -23,36 +26,54 @@ export const PlatformSettingsPage = (): ReactElement => {
     queryFn: () => adminRequest<ListResponse>(PLATFORM_SETTINGS_PATH).then((r) => r.data),
   })
 
+  const columns: readonly DataTableColumn<PlatformSettingDto>[] = [
+    {
+      key: 'key',
+      header: t('admin.platform_settings.column.key'),
+      render: (setting) => <code>{setting.key}</code>,
+    },
+    {
+      key: 'value',
+      header: t('admin.platform_settings.column.value'),
+      render: (setting) => setting.currentValue,
+    },
+    {
+      key: 'description',
+      header: t('admin.platform_settings.column.description'),
+      render: (setting) => t(setting.descriptionKey),
+    },
+    {
+      key: 'redeploy',
+      header: t('admin.platform_settings.column.redeploy'),
+      render: () => (
+        <span data-testid="platform-settings-redeploy-badge">
+          <Badge tone="warning">{t('admin.platform_settings.requires_redeploy')}</Badge>
+        </span>
+      ),
+    },
+  ]
+
   return (
-    <section data-testid="platform-settings-page">
-      <h1>{t('admin.platform_settings.title')}</h1>
-      <p>{t('admin.platform_settings.description')}</p>
-      {query.isLoading ? <p role="status">{t('admin.platform_settings.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.platform_settings.error')}</p> : null}
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.platform_settings.column.key')}</th>
-            <th>{t('admin.platform_settings.column.value')}</th>
-            <th>{t('admin.platform_settings.column.description')}</th>
-            <th>{t('admin.platform_settings.column.redeploy')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(query.data ?? []).map((setting) => (
-            <tr key={setting.key} data-testid="platform-settings-row">
-              <td>
-                <code>{setting.key}</code>
-              </td>
-              <td>{setting.currentValue}</td>
-              <td>{t(setting.descriptionKey)}</td>
-              <td data-testid="platform-settings-redeploy-badge">
-                <Badge tone="warning">{t('admin.platform_settings.requires_redeploy')}</Badge>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
+    <PageShell
+      title={t('admin.platform_settings.title')}
+      description={t('admin.platform_settings.description')}
+      testId="platform-settings-page"
+    >
+      <DataState
+        isLoading={query.isLoading}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        loadingLabel={t('admin.platform_settings.loading')}
+        errorKey="admin.platform_settings.error"
+      >
+        <DataTable
+          ariaLabel={t('admin.platform_settings.title')}
+          columns={columns}
+          rows={query.data ?? []}
+          getRowKey={(setting) => setting.key}
+          rowTestId="platform-settings-row"
+        />
+      </DataState>
+    </PageShell>
   )
 }

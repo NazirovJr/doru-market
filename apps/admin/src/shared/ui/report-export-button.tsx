@@ -37,7 +37,14 @@ function triggerBrowserDownload(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url)
 }
 
-export const ReportExportButton = ({ reportType, periodDays, params, rows, columns, fileBaseName }: ReportExportButtonProps): ReactElement => {
+export const ReportExportButton = ({
+  reportType,
+  periodDays,
+  params,
+  rows,
+  columns,
+  fileBaseName,
+}: ReportExportButtonProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const toast = useToast()
@@ -45,7 +52,12 @@ export const ReportExportButton = ({ reportType, periodDays, params, rows, colum
   const [pollingExportJobId, setPollingExportJobId] = useState<string | null>(null)
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
 
-  useEffect(() => () => { clearInterval(pollTimerRef.current) }, [])
+  useEffect(
+    () => () => {
+      clearInterval(pollTimerRef.current)
+    },
+    [],
+  )
 
   const isSync = periodDays <= SYNC_EXPORT_MAX_PERIOD_DAYS
   const isDisabled = isSync && rows.length === 0
@@ -53,7 +65,9 @@ export const ReportExportButton = ({ reportType, periodDays, params, rows, colum
   async function requestExport(format: ExportFormat): Promise<void> {
     setLoadingFormat(format)
     try {
-      const body = isSync ? { periodDays, params: params ?? {}, rows, columns } : { periodDays, params: params ?? {} }
+      const body = isSync
+        ? { periodDays, params: params ?? {}, rows, columns }
+        : { periodDays, params: params ?? {} }
       const response = await httpRequest(`/api/v1/reports/${reportType}/export?format=${format}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -110,11 +124,27 @@ export const ReportExportButton = ({ reportType, periodDays, params, rows, colum
   }
 
   return (
-    <div style={{ display: 'flex', gap: 8 }}>
-      <Button variant="secondary" size="md" loading={loadingFormat === 'csv'} disabled={isDisabled} onClick={() => { void requestExport('csv') }}>
+    <div className="flex gap-2">
+      <Button
+        variant="secondary"
+        size="md"
+        loading={loadingFormat === 'csv'}
+        disabled={isDisabled}
+        onClick={() => {
+          void requestExport('csv')
+        }}
+      >
         {t('admin.report_export.button.csv')}
       </Button>
-      <Button variant="secondary" size="md" loading={loadingFormat === 'xlsx'} disabled={isDisabled} onClick={() => { void requestExport('xlsx') }}>
+      <Button
+        variant="secondary"
+        size="md"
+        loading={loadingFormat === 'xlsx'}
+        disabled={isDisabled}
+        onClick={() => {
+          void requestExport('xlsx')
+        }}
+      >
         {t('admin.report_export.button.xlsx')}
       </Button>
     </div>

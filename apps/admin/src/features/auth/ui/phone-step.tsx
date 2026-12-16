@@ -12,7 +12,12 @@ const PHONE_MASK_FIRST_END = 2
 const PHONE_MASK_SECOND_END = 5
 const PHONE_MASK_THIRD_END = 7
 const PHONE_MASK_FOURTH_END = 9
-const PHONE_MASK_BOUNDARIES = [PHONE_MASK_FIRST_END, PHONE_MASK_SECOND_END, PHONE_MASK_THIRD_END, PHONE_MASK_FOURTH_END]
+const PHONE_MASK_BOUNDARIES = [
+  PHONE_MASK_FIRST_END,
+  PHONE_MASK_SECOND_END,
+  PHONE_MASK_THIRD_END,
+  PHONE_MASK_FOURTH_END,
+]
 
 export function formatPhone(digitsOnly: string): string {
   const cleaned = digitsOnly.replace(/\D/g, '').slice(0, PHONE_MASK_FULL)
@@ -82,7 +87,11 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="phone-step">
+    <form
+      onSubmit={handleSubmit}
+      className="mx-auto flex w-full max-w-sm flex-col gap-3"
+      data-testid="phone-step"
+    >
       <PhoneInput
         label={t('auth.login.phone_title')}
         value={defaultPhone}
@@ -95,7 +104,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       />
       <p className="text-xs text-ink-muted">{t('auth.login.phone_hint')}</p>
       {errorMessage.length > 0 ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="phone-step-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="phone-step-error">
           {errorMessage}
         </p>
       ) : null}

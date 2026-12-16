@@ -1,8 +1,18 @@
-// Нет диалоговой библиотеки в проекте — инлайн-режимы строк, не модалки (тот же приём, что users-page.tsx).
+// Подтверждение деактивации — инлайн-панель под строкой, как в users-page.tsx.
 import { useEffect, useState, type ChangeEvent, type ReactElement, type SubmitEvent } from 'react'
 import { useT } from '@dorutj/i18n'
-import { STAFF_ACCOUNT_ROLE_VALUES, type StaffAccountRole, type StaffAccountSummaryDto } from '@dorutj/contracts'
+import {
+  STAFF_ACCOUNT_ROLE_VALUES,
+  type StaffAccountRole,
+  type StaffAccountSummaryDto,
+} from '@dorutj/contracts'
+import { Badge, Button } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
+import { FIELD_CLASS, FILTER_BAR_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { LoadMore } from '@/shared/ui/load-more'
+import { PageShell } from '@/shared/ui/page-shell'
 import { getCurrentChainId } from '@/shared/auth/current-role'
 import {
   useStaffAccounts,
@@ -40,96 +50,128 @@ export const StaffAccountsPage = (): ReactElement => {
     }
   }
 
+  const columns: readonly DataTableColumn<StaffAccountSummaryDto>[] = [
+    { key: 'fullName', header: t('admin.staff.column.full_name'), render: (item) => item.fullName ?? '—' },
+    { key: 'phone', header: t('admin.staff.column.phone_number'), render: (item) => item.phoneNumber ?? '—' },
+    {
+      key: 'role',
+      header: t('admin.staff.column.role'),
+      render: (item) => t(`admin.staff.role.${item.role}`),
+    },
+    { key: 'pharmacy', header: t('admin.staff.column.pharmacy'), render: (item) => item.pharmacyId ?? '—' },
+    {
+      key: 'status',
+      header: t('admin.staff.column.status'),
+      render: (item) => (
+        <Badge tone={item.isActive ? 'success' : 'neutral'}>
+          {item.isActive ? t('admin.staff.status.active') : t('admin.staff.status.inactive')}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('admin.staff.column.actions'),
+      render: (item) => (
+        <StaffAccountActions
+          item={item}
+          onToggleDeactivate={() => {
+            setDeactivatingId((prev) => (prev === item.id ? null : item.id))
+          }}
+        />
+      ),
+    },
+  ]
+
   return (
-    <section data-testid="staff-accounts-page">
-      <h1>{t('admin.staff.title')}</h1>
-
+    <PageShell title={t('admin.staff.title')} testId="staff-accounts-page">
       <CreateStaffAccountForm chainId={chainId} />
-
-      {query.isLoading ? <p role="status">{t('admin.staff.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.staff.error')}</p> : null}
-
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.staff.column.full_name')}</th>
-            <th>{t('admin.staff.column.phone_number')}</th>
-            <th>{t('admin.staff.column.role')}</th>
-            <th>{t('admin.staff.column.pharmacy')}</th>
-            <th>{t('admin.staff.column.status')}</th>
-            <th>{t('admin.staff.column.actions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <StaffAccountRow
-              key={item.id}
-              item={item}
-              isDeactivating={deactivatingId === item.id}
-              onToggleDeactivate={() => { setDeactivatingId((prev) => (prev === item.id ? null : item.id)) }}
-              onDone={() => { setDeactivatingId(null) }}
-            />
-          ))}
-        </tbody>
-      </table>
-      {!query.isLoading && items.length === 0 ? <p>{t('admin.staff.empty')}</p> : null}
-      {query.data?.hasMore === true ? (
-        <button type="button" onClick={loadMore}>
-          {t('admin.staff.load_more')}
-        </button>
-      ) : null}
-    </section>
+      <DataState
+        isLoading={query.isLoading && items.length === 0}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={items.length === 0 && !query.isLoading}
+        loadingLabel={t('admin.staff.loading')}
+        errorKey="admin.staff.error"
+        emptyKey="admin.staff.empty"
+      >
+        <DataTable
+          ariaLabel={t('admin.staff.title')}
+          columns={columns}
+          rows={items}
+          getRowKey={(item) => item.id}
+          rowTestId="staff-account-row"
+          renderExpanded={(item) =>
+            deactivatingId === item.id ? (
+              <DeactivateConfirm
+                item={item}
+                onDone={() => {
+                  setDeactivatingId(null)
+                }}
+              />
+            ) : null
+          }
+        />
+        {query.data?.hasMore === true ? (
+          <LoadMore label={t('admin.staff.load_more')} onClick={loadMore} />
+        ) : null}
+      </DataState>
+    </PageShell>
   )
 }
 
-interface StaffAccountRowProps {
+interface StaffAccountActionsProps {
   readonly item: StaffAccountSummaryDto
-  readonly isDeactivating: boolean
   readonly onToggleDeactivate: () => void
-  readonly onDone: () => void
 }
 
-const StaffAccountRow = ({ item, isDeactivating, onToggleDeactivate, onDone }: StaffAccountRowProps): ReactElement => {
+const StaffAccountActions = ({ item, onToggleDeactivate }: StaffAccountActionsProps): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  const retryMutation = useProvisionCourierRetry()
+  return (
+    <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={!item.isActive} onClick={onToggleDeactivate}>
+        {t('admin.staff.action.deactivate')}
+      </button>
+      {item.role === 'courier' && item.courierProvisioned === false ? (
+        <button
+          type="button"
+          disabled={retryMutation.isPending}
+          onClick={() => {
+            retryMutation.mutate(item.id)
+          }}
+        >
+          {t('admin.staff.action.retry_provision_courier')}
+        </button>
+      ) : null}
+    </div>
+  )
+}
+
+const DeactivateConfirm = ({
+  item,
+  onDone,
+}: {
+  readonly item: StaffAccountSummaryDto
+  readonly onDone: () => void
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const deactivateMutation = useDeactivateStaffAccount()
-  const retryMutation = useProvisionCourierRetry()
-
   return (
-    <>
-      <tr data-testid="staff-account-row">
-        <td>{item.fullName ?? '—'}</td>
-        <td>{item.phoneNumber ?? '—'}</td>
-        <td>{t(`admin.staff.role.${item.role}`)}</td>
-        <td>{item.pharmacyId ?? '—'}</td>
-        <td>{item.isActive ? t('admin.staff.status.active') : t('admin.staff.status.inactive')}</td>
-        <td>
-          <button type="button" disabled={!item.isActive} onClick={onToggleDeactivate}>
-            {t('admin.staff.action.deactivate')}
-          </button>
-          {item.role === 'courier' && item.courierProvisioned === false ? (
-            <button type="button" disabled={retryMutation.isPending} onClick={() => { retryMutation.mutate(item.id) }}>
-              {t('admin.staff.action.retry_provision_courier')}
-            </button>
-          ) : null}
-        </td>
-      </tr>
-      {isDeactivating ? (
-        <tr data-testid="deactivate-confirm-row">
-          <td colSpan={6}>
-            <p>{t('admin.staff.deactivate.confirm_prompt')}</p>
-            <button
-              type="button"
-              disabled={deactivateMutation.isPending}
-              onClick={() => { deactivateMutation.mutate(item.id, { onSuccess: onDone }) }}
-            >
-              {t('admin.staff.deactivate.confirm')}
-            </button>
-            {deactivateMutation.isError ? <p role="alert">{deactivateMutation.error.message}</p> : null}
-          </td>
-        </tr>
-      ) : null}
-    </>
+    <div data-testid="deactivate-confirm-row" className="flex flex-col items-start gap-3">
+      <p>{t('admin.staff.deactivate.confirm_prompt')}</p>
+      <button
+        type="button"
+        disabled={deactivateMutation.isPending}
+        onClick={() => {
+          deactivateMutation.mutate(item.id, { onSuccess: onDone })
+        }}
+      >
+        {t('admin.staff.deactivate.confirm')}
+      </button>
+      {deactivateMutation.isError ? <p role="alert">{deactivateMutation.error.message}</p> : null}
+    </div>
   )
 }
 
@@ -166,23 +208,37 @@ const CreateStaffAccountForm = ({ chainId }: { readonly chainId: string | null }
   }
 
   return (
-    <form data-testid="create-staff-account-form" onSubmit={handleSubmit}>
-      <label>
+    <form data-testid="create-staff-account-form" onSubmit={handleSubmit} className={FILTER_BAR_CLASS}>
+      <label className={FIELD_CLASS}>
         {t('admin.staff.create.phone_label')}
-        <span>{PHONE_PREFIX}</span>
+        <span className="flex items-center gap-2">
+          <span>{PHONE_PREFIX}</span>
+          <input
+            inputMode="numeric"
+            value={digits}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              setDigits(e.target.value.replace(/\D/g, '').slice(0, PHONE_DIGITS_REQUIRED))
+            }}
+          />
+        </span>
+      </label>
+      <label className={FIELD_CLASS}>
+        {t('admin.staff.create.full_name_label')}
         <input
-          inputMode="numeric"
-          value={digits}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => { setDigits(e.target.value.replace(/\D/g, '').slice(0, PHONE_DIGITS_REQUIRED)) }}
+          value={fullName}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => {
+            setFullName(e.target.value)
+          }}
         />
       </label>
-      <label>
-        {t('admin.staff.create.full_name_label')}
-        <input value={fullName} onChange={(e: ChangeEvent<HTMLInputElement>) => { setFullName(e.target.value) }} />
-      </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.staff.create.role_label')}
-        <select value={role} onChange={(e: ChangeEvent<HTMLSelectElement>) => { setRole(e.target.value as StaffAccountRole) }}>
+        <select
+          value={role}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+            setRole(e.target.value as StaffAccountRole)
+          }}
+        >
           {STAFF_ACCOUNT_ROLE_VALUES.map((value) => (
             <option key={value} value={value}>
               {t(`admin.staff.role.${value}`)}
@@ -191,16 +247,21 @@ const CreateStaffAccountForm = ({ chainId }: { readonly chainId: string | null }
         </select>
       </label>
       {role === 'pharmacist' ? (
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.staff.create.pharmacy_label')}
-          <input value={pharmacyId} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPharmacyId(e.target.value) }} />
+          <input
+            value={pharmacyId}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              setPharmacyId(e.target.value)
+            }}
+          />
         </label>
       ) : null}
-      <button type="submit" disabled={!isValid || mutation.isPending}>
+      <Button type="submit" variant="primary" disabled={!isValid || mutation.isPending}>
         {t('admin.staff.create.submit')}
-      </button>
+      </Button>
       {mutation.isError ? (
-        <p role="alert">
+        <p role="alert" className="w-full text-sm text-danger-text">
           {mutation.error instanceof StaffAccountCreatePartialError
             ? t('admin.staff.create.partial_error')
             : t('admin.staff.create.error')}

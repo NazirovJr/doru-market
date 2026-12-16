@@ -4,7 +4,11 @@ import { Button, OtpInput } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useVerifyOtp } from '@/features/auth/api/use-verify-otp'
 import { HttpError } from '@/shared/api/http-client'
-import { errorCodeToI18nKey, MAX_VERIFY_ATTEMPTS, type LoginFlowState } from '@/features/auth/model/login-flow.model'
+import {
+  errorCodeToI18nKey,
+  MAX_VERIFY_ATTEMPTS,
+  type LoginFlowState,
+} from '@/features/auth/model/login-flow.model'
 
 const OTP_LENGTH = 6
 
@@ -18,7 +22,15 @@ export interface CodeStepProps {
   readonly onCooldownTick: () => void
 }
 
-export const CodeStep = ({ state, onSuccess, onMismatch, onExpired, onLocked, onResend, onCooldownTick }: CodeStepProps): ReactElement => {
+export const CodeStep = ({
+  state,
+  onSuccess,
+  onMismatch,
+  onExpired,
+  onLocked,
+  onResend,
+  onCooldownTick,
+}: CodeStepProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const [networkError, setNetworkError] = useState<string>('')
@@ -73,16 +85,31 @@ export const CodeStep = ({ state, onSuccess, onMismatch, onExpired, onLocked, on
     <div className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="code-step">
       <p className="text-sm text-ink-muted">{t('auth.login.code_sent_to', { phone: state.phone })}</p>
       <div className="flex justify-center">
-        <OtpInput length={OTP_LENGTH} label={t('auth.login.code_title')} error={errorText !== null} locked={isSubmitting} locale={locale} autoFocus onComplete={submit} />
+        <OtpInput
+          length={OTP_LENGTH}
+          label={t('auth.login.code_title')}
+          error={errorText !== null}
+          locked={isSubmitting}
+          locale={locale}
+          autoFocus
+          onComplete={submit}
+        />
       </div>
       {errorText !== null ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="code-step-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="code-step-error">
           {errorText}
         </p>
       ) : null}
       <div className="flex items-center justify-between text-sm">
-        <Button type="button" variant="ghost" onClick={onResend} disabled={state.resendCooldownSeconds > 0 || isSubmitting}>
-          {state.resendCooldownSeconds > 0 ? t('auth.login.resend_countdown', { seconds: state.resendCooldownSeconds }) : t('auth.login.resend_code')}
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onResend}
+          disabled={state.resendCooldownSeconds > 0 || isSubmitting}
+        >
+          {state.resendCooldownSeconds > 0
+            ? t('auth.login.resend_countdown', { seconds: state.resendCooldownSeconds })
+            : t('auth.login.resend_code')}
         </Button>
         <span className="text-ink-muted">
           {state.attemptsLeft} / {MAX_VERIFY_ATTEMPTS}
@@ -92,7 +119,11 @@ export const CodeStep = ({ state, onSuccess, onMismatch, onExpired, onLocked, on
   )
 }
 
-function useErrorText(state: LoginFlowState, t: (key: string, params?: Readonly<Record<string, string | number>>) => string, networkError: string): string | null {
+function useErrorText(
+  state: LoginFlowState,
+  t: (key: string, params?: Readonly<Record<string, string | number>>) => string,
+  networkError: string,
+): string | null {
   if (networkError.length > 0) {
     return networkError
   }

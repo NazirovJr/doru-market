@@ -19,7 +19,10 @@ function stubFetch(response: Response): ReturnType<typeof vi.fn<FetchImpl>> {
 }
 
 // Список и inventory-summary — разные эндпоинты одного мока, роутинг по вхождению пути.
-function stubFetchByPath(listResponse: Response, summaryResponse: Response): ReturnType<typeof vi.fn<FetchImpl>> {
+function stubFetchByPath(
+  listResponse: Response,
+  summaryResponse: Response,
+): ReturnType<typeof vi.fn<FetchImpl>> {
   const fetchMock = vi.fn<FetchImpl>((input) =>
     Promise.resolve(input.includes('/inventory-summary') ? summaryResponse.clone() : listResponse.clone()),
   )
@@ -60,7 +63,9 @@ describe('OwnPharmaciesPage (DTJ-362)', () => {
     const fetchMock = stubFetch(jsonResponse({ data: [OWN_ACCOUNT] }))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
     const url = new URL(fetchMock.mock.calls[0]![0])
     expect(url.searchParams.get('scope')).toBe('own')
     expect(url.searchParams.has('filter[chainId]')).toBe(false)
@@ -69,11 +74,17 @@ describe('OwnPharmaciesPage (DTJ-362)', () => {
 
   // licenseExpiryDate < 30 дней — строка помечена предупреждением.
   it('лицензия истекает через 20 дней — показан badge предупреждения', async () => {
-    const expiringSoon: PharmacyAccountAdminSummaryDto = { ...OWN_ACCOUNT, id: 'pharmacy-2', licenseExpiryDate: daysFromNow(20) }
+    const expiringSoon: PharmacyAccountAdminSummaryDto = {
+      ...OWN_ACCOUNT,
+      id: 'pharmacy-2',
+      licenseExpiryDate: daysFromNow(20),
+    }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [expiringSoon] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
     expect(screen.getByTestId('own-pharmacy-license-warning-badge')).toBeInTheDocument()
   })
 
@@ -81,16 +92,24 @@ describe('OwnPharmaciesPage (DTJ-362)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [OWN_ACCOUNT] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
     expect(screen.queryByTestId('own-pharmacy-license-warning-badge')).not.toBeInTheDocument()
   })
 
   it('licenseExpiryDate: null — без badge предупреждения, прочерк в колонке', async () => {
-    const noLicense: PharmacyAccountAdminSummaryDto = { ...OWN_ACCOUNT, id: 'pharmacy-3', licenseExpiryDate: null }
+    const noLicense: PharmacyAccountAdminSummaryDto = {
+      ...OWN_ACCOUNT,
+      id: 'pharmacy-3',
+      licenseExpiryDate: null,
+    }
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [noLicense] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
     expect(screen.queryByTestId('own-pharmacy-license-warning-badge')).not.toBeInTheDocument()
     expect(screen.getByText('—')).toBeInTheDocument()
   })
@@ -99,26 +118,37 @@ describe('OwnPharmaciesPage (DTJ-362)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Точек пока нет')).toBeInTheDocument()
+    })
     expect(screen.queryAllByTestId('own-pharmacy-row')).toHaveLength(0)
   })
 
   it('ошибка загрузки — показывает alert', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 
   it('клик на название точки раскрывает сводку остатков (skuCount, staleDataSharePercent)', async () => {
     const summary: InventorySummaryDto = { skuCount: 12, staleDataSharePercent: 0 }
     stubFetchByPath(jsonResponse({ data: [OWN_ACCOUNT] }), jsonResponse({ data: summary }))
     renderPage()
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
 
     fireEvent.click(screen.getByTestId('own-pharmacy-name-toggle'))
 
-    await waitFor(() => { expect(screen.getByTestId('own-pharmacy-inventory-summary')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('own-pharmacy-inventory-summary')).toBeInTheDocument()
+    })
     expect(screen.getByTestId('own-pharmacy-inventory-summary').textContent).toContain('12')
     expect(screen.queryByTestId('own-pharmacy-inventory-stale-warning-badge')).not.toBeInTheDocument()
   })
@@ -127,21 +157,29 @@ describe('OwnPharmaciesPage (DTJ-362)', () => {
     const summary: InventorySummaryDto = { skuCount: 5, staleDataSharePercent: 25 }
     stubFetchByPath(jsonResponse({ data: [OWN_ACCOUNT] }), jsonResponse({ data: summary }))
     renderPage()
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
 
     fireEvent.click(screen.getByTestId('own-pharmacy-name-toggle'))
 
-    await waitFor(() => { expect(screen.getByTestId('own-pharmacy-inventory-stale-warning-badge')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('own-pharmacy-inventory-stale-warning-badge')).toBeInTheDocument()
+    })
   })
 
   it('повторный клик на название сворачивает сводку обратно', async () => {
     const summary: InventorySummaryDto = { skuCount: 1, staleDataSharePercent: 0 }
     stubFetchByPath(jsonResponse({ data: [OWN_ACCOUNT] }), jsonResponse({ data: summary }))
     renderPage()
-    await waitFor(() => { expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('own-pharmacy-row')).toHaveLength(1)
+    })
 
     fireEvent.click(screen.getByTestId('own-pharmacy-name-toggle'))
-    await waitFor(() => { expect(screen.getByTestId('own-pharmacy-inventory-summary-row')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('own-pharmacy-inventory-summary-row')).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByTestId('own-pharmacy-name-toggle'))
 
     expect(screen.queryByTestId('own-pharmacy-inventory-summary-row')).not.toBeInTheDocument()

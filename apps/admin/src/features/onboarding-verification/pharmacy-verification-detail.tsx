@@ -1,11 +1,15 @@
 import type { ReactElement } from 'react'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
-import { Card } from '@dorutj/ui'
+import { Card, ErrorState, Skeleton } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
-import { formatIsoDate, useLicenseScanBlobUrl, usePharmacyVerificationDetail, type PharmacyVerificationDetail } from './use-pharmacy-verification-detail'
+import {
+  formatIsoDate,
+  useLicenseScanBlobUrl,
+  usePharmacyVerificationDetail,
+  type PharmacyVerificationDetail,
+} from './use-pharmacy-verification-detail'
 
 const PDF_CONTENT_TYPE = 'application/pdf'
-const PREVIEW_HEIGHT_PX = 480
 
 interface ScanPreviewProps {
   readonly scan: PharmacyVerificationDetail['licenseScan']
@@ -16,20 +20,32 @@ const LicenseScanPreview = ({ scan, t }: ScanPreviewProps): ReactElement => {
   const blob = useLicenseScanBlobUrl(scan)
   const title = t('admin.onboarding_detail.scan_title')
   if (scan === null) {
-    return <p>{t('admin.onboarding_detail.scan_missing')}</p>
+    return <p className="text-sm text-ink-muted">{t('admin.onboarding_detail.scan_missing')}</p>
   }
   if (blob.failed) {
-    return <p role="alert">{t('admin.onboarding_detail.error')}</p>
+    return (
+      <ErrorState
+        t={t}
+        variant="inline"
+        titleKey="admin.onboarding_detail.error"
+        descriptionKey="ux.error.generic_500"
+      />
+    )
   }
   if (blob.url === null) {
-    return <p role="status">{t('admin.onboarding_detail.loading')}</p>
+    return (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">{t('admin.onboarding_detail.loading')}</span>
+        <Skeleton variant="card" />
+      </div>
+    )
   }
   return (
     <div data-testid="onboarding-document-preview">
       {scan.contentType === PDF_CONTENT_TYPE ? (
-        <iframe src={blob.url} title={title} width="100%" height={PREVIEW_HEIGHT_PX} />
+        <iframe src={blob.url} title={title} className="h-[480px] w-full rounded-sm border border-line" />
       ) : (
-        <img src={blob.url} alt={t('admin.onboarding_detail.scan_alt')} style={{ maxWidth: '100%' }} />
+        <img src={blob.url} alt={t('admin.onboarding_detail.scan_alt')} className="max-w-full rounded-sm" />
       )}
     </div>
   )
@@ -41,10 +57,23 @@ export const PharmacyVerificationDetailView = ({ id }: { readonly id: string }):
   const detail = usePharmacyVerificationDetail(id)
 
   if (detail.isError) {
-    return <p role="alert">{t('admin.onboarding_detail.error')}</p>
+    return (
+      <ErrorState
+        t={t}
+        variant="inline"
+        titleKey="admin.onboarding_detail.error"
+        descriptionKey="ux.error.generic_500"
+        onRetry={() => void detail.refetch()}
+      />
+    )
   }
   if (detail.data === undefined) {
-    return <p role="status">{t('admin.onboarding_detail.loading')}</p>
+    return (
+      <div role="status" aria-busy="true">
+        <span className="sr-only">{t('admin.onboarding_detail.loading')}</span>
+        <Skeleton variant="card" />
+      </div>
+    )
   }
   const data = detail.data
   const fields: readonly (readonly [string, string])[] = [
@@ -57,17 +86,17 @@ export const PharmacyVerificationDetailView = ({ id }: { readonly id: string }):
     [t('admin.onboarding_detail.status'), data.status],
   ]
   return (
-    <Card>
-      <h3>{t('admin.onboarding_detail.section')}</h3>
-      <dl>
+    <Card className="flex flex-col gap-4">
+      <h2 className="text-lg font-semibold">{t('admin.onboarding_detail.section')}</h2>
+      <dl className="grid gap-3 sm:grid-cols-2">
         {fields.map(([label, value]) => (
           <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
+            <dt className="text-xs text-ink-muted">{label}</dt>
+            <dd className="text-sm">{value}</dd>
           </div>
         ))}
       </dl>
-      <h3>{t('admin.onboarding_detail.scan_title')}</h3>
+      <h2 className="text-lg font-semibold">{t('admin.onboarding_detail.scan_title')}</h2>
       <LicenseScanPreview scan={data.licenseScan} t={t} />
     </Card>
   )

@@ -28,9 +28,85 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   Object.defineProperty(window, 'location', { writable: true, configurable: true, value: originalLocation })
   localStorage.clear()
+})
+
+describe('httpRequest — обновление сессии до первого запроса', () => {
+  it('только refreshToken: refresh уходит первым, запрос с новым Bearer, параллельные запросы делят один refresh', async () => {
+    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+    const fetchMock = vi.fn((input: string, _init?: RequestInit) =>
+      input === REFRESH_URL
+        ? new Response(JSON.stringify({ accessToken: 'a2' }), { status: 200 })
+        : okResponse(),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await Promise.all([httpRequest('/one'), httpRequest('/two')])
+
+    const urls = fetchMock.mock.calls.map(([url]) => url)
+    expect(urls[0]).toBe(REFRESH_URL)
+    expect(urls.filter((u) => u === REFRESH_URL)).toHaveLength(1)
+    const dataCalls = fetchMock.mock.calls.filter(([url]) => url !== REFRESH_URL) as [string, RequestInit][]
+    expect(dataCalls).toHaveLength(2)
+    for (const [, init] of dataCalls) {
+      expect(new Headers(init.headers).get('authorization')).toBe('Bearer a2')
+    }
+  })
+
+  it('запросы к /api/v1/auth/* не вызывают предварительный refresh', async () => {
+    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await httpRequest('/api/v1/auth/otp/request', { method: 'POST' })
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('httpRequest — X-Tenant-Slug', () => {
+  it('с VITE_TENANT_SLUG добавляет заголовок X-Tenant-Slug', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await httpRequest('/whoami')
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(new Headers(init.headers).get('x-tenant-slug')).toBe('sifat')
+  })
+
+  it('без VITE_TENANT_SLUG заголовка нет (в т.ч. для super_admin)', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', '')
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await httpRequest('/whoami')
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(new Headers(init.headers).has('x-tenant-slug')).toBe(false)
+  })
+
+  it('запрос refresh тоже несёт X-Tenant-Slug', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
+    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+    const fetchMock = vi.fn((input: string, _init?: RequestInit) =>
+      input === REFRESH_URL
+        ? new Response(JSON.stringify({ accessToken: 'a2' }), { status: 200 })
+        : tokenExpiredResponse(),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    stubLocationAssign()
+
+    await httpRequest('/whoami').catch(() => undefined)
+
+    const refreshCall = fetchMock.mock.calls.find(([url]) => url === REFRESH_URL)
+    expect(refreshCall).toBeDefined()
+    expect(new Headers((refreshCall as [string, RequestInit])[1].headers).get('x-tenant-slug')).toBe('sifat')
+  })
 })
 
 describe('httpRequest', () => {
@@ -129,13 +205,18 @@ describe('httpRequest', () => {
   })
 
   it('после перезагрузки (есть refreshToken, нет accessToken) 401 UNAUTHENTICATED лечится refresh-ом и повтором', async () => {
-    useAuthStore.setState({ refreshToken: 'persisted-refresh', user: { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null } })
+    useAuthStore.setState({
+      refreshToken: 'persisted-refresh',
+      user: { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null },
+    })
     const fetchMock = vi.fn((input: string, init?: RequestInit) => {
       if (input === REFRESH_URL) {
         return new Response(JSON.stringify({ accessToken: 'refreshed-token' }), { status: 200 })
       }
       const isRefreshed = new Headers(init?.headers).get('authorization') === 'Bearer refreshed-token'
-      return isRefreshed ? okResponse() : new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED' } }), { status: 401 })
+      return isRefreshed
+        ? okResponse()
+        : new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED' } }), { status: 401 })
     })
     vi.stubGlobal('fetch', fetchMock)
 
@@ -147,7 +228,14 @@ describe('httpRequest', () => {
 
   it('401 с другим кодом (не TOKEN_EXPIRED) — не вызывает refresh и не редиректит', async () => {
     const assignSpy = stubLocationAssign()
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED' } }), { status: 401 }))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED' } }), { status: 401 }),
+        ),
+      ),
+    )
 
     const response = await httpRequest('/protected')
 
@@ -158,7 +246,10 @@ describe('httpRequest', () => {
 
 describe('httpGetJson / httpPostJson (envelope, DTJ-283, без изменений)', () => {
   it('httpGetJson распаковывает data из конверта', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: [{ id: '1' }] }), { status: 200 }))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: [{ id: '1' }] }), { status: 200 }))),
+    )
 
     const result = await httpGetJson<readonly { id: string }[]>('/api/v1/admin/tenants')
 
@@ -166,7 +257,12 @@ describe('httpGetJson / httpPostJson (envelope, DTJ-283, без изменени
   })
 
   it('ошибка конверта бросает HttpError с кодом и статусом', async () => {
-    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: 'FORBIDDEN' } }), { status: 403 }))))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(new Response(JSON.stringify({ error: { code: 'FORBIDDEN' } }), { status: 403 })),
+      ),
+    )
 
     await expect(httpPostJson('/api/v1/admin/tenants', {})).rejects.toBeInstanceOf(HttpError)
   })

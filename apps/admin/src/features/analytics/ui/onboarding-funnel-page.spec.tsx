@@ -37,7 +37,9 @@ describe('OnboardingFunnelPage (DTJ-384)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: FUNNEL_BODY })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getByTestId('onboarding-funnel-bar-approved')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-funnel-bar-approved')).toBeInTheDocument()
+    })
     expect(screen.getByTestId('onboarding-funnel-bar-approved')).toHaveTextContent('30')
     expect(screen.getByTestId('onboarding-funnel-bar-approved')).toHaveTextContent('7')
     expect(screen.getByTestId('onboarding-funnel-bar-rejected')).toHaveTextContent('12')
@@ -48,15 +50,26 @@ describe('OnboardingFunnelPage (DTJ-384)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Нет решённых заявок за период')).toBeInTheDocument()
+    })
     expect(screen.queryByTestId('onboarding-funnel-chart')).not.toBeInTheDocument()
   })
 
   it('только approved (нет rejected за период) — approved-бар рендерится, rejected-бар без падения показывает прочерк', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [{ decision: 'approved', averageDurationHours: 10, count: 1 }] })))
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ data: [{ decision: 'approved', averageDurationHours: 10, count: 1 }] }),
+        ),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByTestId('onboarding-funnel-bar-approved')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('onboarding-funnel-bar-approved')).toBeInTheDocument()
+    })
     expect(screen.getByTestId('onboarding-funnel-bar-rejected')).toHaveTextContent('—')
   })
 
@@ -64,20 +77,29 @@ describe('OnboardingFunnelPage (DTJ-384)', () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: FUNNEL_BODY }))
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
 
     fireEvent.click(screen.getByRole('tab', { name: 'Неделя' }))
 
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2) })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
     const secondCall = fetchMock.mock.calls[1] as [string]
     const url = new URL(secondCall[0])
     expect(url.searchParams.get('period')).toMatch(/^\d{4}-W\d{2}$/)
   })
 
   it('ошибка загрузки — alert, без падения компонента', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 })

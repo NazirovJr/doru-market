@@ -1,17 +1,16 @@
 import { useEffect, useState, type ChangeEvent, type ReactElement } from 'react'
 import { Link } from 'react-router'
-import { useT, toIntlLocale } from '@dorutj/i18n'
+import { useT } from '@dorutj/i18n'
+import { Button } from '@dorutj/ui'
 import { PAYOUT_SCHEDULE_STATUS_VALUES, type FinancePayoutScheduleEntryDto } from '@dorutj/contracts'
 import { useLocale } from '@/shared/config/locale-provider'
-import { ADMIN_LOCALE } from '@/shared/config/locale'
+import { formatIsoDateOrDash, formatSomoni } from '@/shared/lib/format'
+import { FIELD_CLASS, FILTER_BAR_CLASS, LINK_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { LoadMore } from '@/shared/ui/load-more'
+import { PageShell } from '@/shared/ui/page-shell'
 import { usePayoutSchedule, type PayoutScheduleFilters } from '../api/use-finance-ledger'
-
-const DIRAM_PER_SOMONI = 100
-const SOMONI_FRACTION_DIGITS = 2
-
-function formatSomoni(diram: number): string {
-  return new Intl.NumberFormat(toIntlLocale(ADMIN_LOCALE), { maximumFractionDigits: SOMONI_FRACTION_DIGITS }).format(diram / DIRAM_PER_SOMONI)
-}
 
 const EMPTY_FILTERS: PayoutScheduleFilters = { status: undefined, pharmacyId: undefined }
 
@@ -41,17 +40,70 @@ export const PayoutSchedulePage = (): ReactElement => {
     }
   }
 
+  const columns: readonly DataTableColumn<FinancePayoutScheduleEntryDto>[] = [
+    {
+      key: 'order',
+      header: t('admin.finance.payout_schedule.column.order'),
+      render: (row) => (
+        <Link className={LINK_CLASS} to={`/admin/orders/${row.orderId}`}>
+          {row.orderNumber}
+        </Link>
+      ),
+    },
+    {
+      key: 'pharmacy',
+      header: t('admin.finance.payout_schedule.column.pharmacy'),
+      render: (row) => row.pharmacyId,
+    },
+    {
+      key: 'gross',
+      header: t('admin.finance.payout_schedule.column.gross'),
+      align: 'end',
+      render: (row) => formatSomoni(row.grossAmountDiram),
+    },
+    {
+      key: 'commission',
+      header: t('admin.finance.payout_schedule.column.commission'),
+      align: 'end',
+      render: (row) => formatSomoni(row.commissionDiram),
+    },
+    {
+      key: 'net',
+      header: t('admin.finance.payout_schedule.column.net'),
+      align: 'end',
+      render: (row) => formatSomoni(row.netAmountDiram),
+    },
+    {
+      key: 'status',
+      header: t('admin.finance.payout_schedule.column.status'),
+      render: (row) => t(`admin.finance.payout_schedule.status.${row.status}`),
+    },
+    {
+      key: 'dueAt',
+      header: t('admin.finance.payout_schedule.column.due_at'),
+      render: (row) => formatIsoDateOrDash(row.dueAt),
+    },
+    {
+      key: 'paidAt',
+      header: t('admin.finance.payout_schedule.column.paid_at'),
+      render: (row) => formatIsoDateOrDash(row.paidAt),
+    },
+  ]
+
   return (
-    <section data-testid="payout-schedule-page">
-      <h1>{t('admin.finance.payout_schedule.title')}</h1>
+    <PageShell title={t('admin.finance.payout_schedule.title')} testId="payout-schedule-page">
       <form
+        className={FILTER_BAR_CLASS}
         data-testid="payout-schedule-filters"
         onSubmit={(e) => {
           e.preventDefault()
-          setFilters((prev) => ({ ...prev, pharmacyId: pharmacyIdDraft.trim() === '' ? undefined : pharmacyIdDraft.trim() }))
+          setFilters((prev) => ({
+            ...prev,
+            pharmacyId: pharmacyIdDraft.trim() === '' ? undefined : pharmacyIdDraft.trim(),
+          }))
         }}
       >
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.finance.payout_schedule.filter.status')}
           <select
             value={filters.status ?? ''}
@@ -67,61 +119,50 @@ export const PayoutSchedulePage = (): ReactElement => {
             ))}
           </select>
         </label>
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.finance.payout_schedule.filter.pharmacy_id')}
-          <input value={pharmacyIdDraft} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPharmacyIdDraft(e.target.value) }} />
+          <input
+            value={pharmacyIdDraft}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              setPharmacyIdDraft(e.target.value)
+            }}
+          />
         </label>
-        <button type="submit">{t('admin.finance.payout_schedule.filter.apply')}</button>
-        <button
+        <Button type="submit" variant="primary">
+          {t('admin.finance.payout_schedule.filter.apply')}
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           onClick={() => {
             setPharmacyIdDraft('')
             setFilters(EMPTY_FILTERS)
           }}
         >
           {t('admin.finance.payout_schedule.filter.reset')}
-        </button>
+        </Button>
       </form>
 
-      {query.isLoading ? <p role="status">{t('admin.finance.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.finance.error')}</p> : null}
-
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.finance.payout_schedule.column.order')}</th>
-            <th>{t('admin.finance.payout_schedule.column.pharmacy')}</th>
-            <th>{t('admin.finance.payout_schedule.column.gross')}</th>
-            <th>{t('admin.finance.payout_schedule.column.commission')}</th>
-            <th>{t('admin.finance.payout_schedule.column.net')}</th>
-            <th>{t('admin.finance.payout_schedule.column.status')}</th>
-            <th>{t('admin.finance.payout_schedule.column.due_at')}</th>
-            <th>{t('admin.finance.payout_schedule.column.paid_at')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((row) => (
-            <tr key={row.orderId} data-testid="payout-schedule-row">
-              <td>
-                <Link to={`/admin/orders/${row.orderId}`}>{row.orderNumber}</Link>
-              </td>
-              <td>{row.pharmacyId}</td>
-              <td>{formatSomoni(row.grossAmountDiram)}</td>
-              <td>{formatSomoni(row.commissionDiram)}</td>
-              <td>{formatSomoni(row.netAmountDiram)}</td>
-              <td>{t(`admin.finance.payout_schedule.status.${row.status}`)}</td>
-              <td>{row.dueAt !== null ? new Date(row.dueAt).toLocaleDateString() : '—'}</td>
-              <td>{row.paidAt !== null ? new Date(row.paidAt).toLocaleDateString() : '—'}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {!query.isLoading && items.length === 0 ? <p>{t('admin.finance.payout_schedule.empty')}</p> : null}
-      {query.data?.hasMore === true ? (
-        <button type="button" onClick={loadMore}>
-          {t('admin.finance.load_more')}
-        </button>
-      ) : null}
-    </section>
+      <DataState
+        isLoading={query.isLoading && items.length === 0}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={items.length === 0 && !query.isLoading}
+        loadingLabel={t('admin.finance.loading')}
+        errorKey="admin.finance.error"
+        emptyKey="admin.finance.payout_schedule.empty"
+      >
+        <DataTable
+          ariaLabel={t('admin.finance.payout_schedule.title')}
+          columns={columns}
+          rows={items}
+          getRowKey={(row) => row.orderId}
+          rowTestId="payout-schedule-row"
+        />
+        {query.data?.hasMore === true ? (
+          <LoadMore label={t('admin.finance.load_more')} onClick={loadMore} />
+        ) : null}
+      </DataState>
+    </PageShell>
   )
 }

@@ -1,9 +1,28 @@
-// Нет диалоговой библиотеки в проекте — действия строки открывают инлайн-режим, не модалку.
+// Действия строки открывают инлайн-панель под строкой, а не модалку.
 import { useEffect, useState, type ChangeEvent, type ReactElement } from 'react'
 import { useT } from '@dorutj/i18n'
-import { STAFF_ROLE_VALUES, PLATFORM_ROLE_VALUES, USER_ROLES, type StaffRole, type PlatformRole, type UserSummaryDto } from '@dorutj/contracts'
+import {
+  STAFF_ROLE_VALUES,
+  PLATFORM_ROLE_VALUES,
+  USER_ROLES,
+  type StaffRole,
+  type PlatformRole,
+  type UserSummaryDto,
+} from '@dorutj/contracts'
+import { Badge, Button } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
-import { useUsers, useUsersFilters, useDeactivateUser, useChangeStaffRole, useGrantPlatformRole } from '../api/use-users'
+import { ALERT_BANNER_CLASS, FIELD_CLASS, FILTER_BAR_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { LoadMore } from '@/shared/ui/load-more'
+import { PageShell } from '@/shared/ui/page-shell'
+import {
+  useUsers,
+  useUsersFilters,
+  useDeactivateUser,
+  useChangeStaffRole,
+  useGrantPlatformRole,
+} from '../api/use-users'
 
 type RowAction = 'none' | 'deactivate' | 'change-role' | 'grant-role'
 
@@ -14,7 +33,10 @@ export const UsersPage = (): ReactElement => {
   const [phoneDraft, setPhoneDraft] = useState(filters.phoneNumber ?? '')
   const [cursor, setCursor] = useState<string | null>(null)
   const [items, setItems] = useState<readonly UserSummaryDto[]>([])
-  const [openAction, setOpenAction] = useState<{ readonly userId: string; readonly action: RowAction }>({ userId: '', action: 'none' })
+  const [openAction, setOpenAction] = useState<{ readonly userId: string; readonly action: RowAction }>({
+    userId: '',
+    action: 'none',
+  })
 
   const query = useUsers(filters, cursor)
 
@@ -29,7 +51,9 @@ export const UsersPage = (): ReactElement => {
   }, [query.data])
 
   function toggleAction(userId: string, action: RowAction): void {
-    setOpenAction((prev) => (prev.userId === userId && prev.action === action ? { userId: '', action: 'none' } : { userId, action }))
+    setOpenAction((prev) =>
+      prev.userId === userId && prev.action === action ? { userId: '', action: 'none' } : { userId, action },
+    )
   }
 
   function loadMore(): void {
@@ -38,21 +62,86 @@ export const UsersPage = (): ReactElement => {
     }
   }
 
+  const columns: readonly DataTableColumn<UserSummaryDto>[] = [
+    { key: 'phone', header: t('admin.users.column.phone_number'), render: (user) => user.phoneNumber ?? '—' },
+    {
+      key: 'role',
+      header: t('admin.users.column.role'),
+      render: (user) => t(`admin.users.role.${user.role}`),
+    },
+    { key: 'tenant', header: t('admin.users.column.tenant_id'), render: (user) => user.tenantId },
+    {
+      key: 'status',
+      header: t('admin.users.column.status'),
+      render: (user) => (
+        <Badge tone={user.isActive ? 'success' : 'neutral'}>
+          {user.isActive ? t('admin.users.status.active') : t('admin.users.status.inactive')}
+        </Badge>
+      ),
+    },
+    {
+      key: 'actions',
+      header: t('admin.users.column.actions'),
+      render: (user) => (
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            disabled={!user.isActive}
+            onClick={() => {
+              toggleAction(user.id, 'deactivate')
+            }}
+          >
+            {t('admin.users.action.deactivate')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              toggleAction(user.id, 'change-role')
+            }}
+          >
+            {t('admin.users.action.change_role')}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              toggleAction(user.id, 'grant-role')
+            }}
+          >
+            {t('admin.users.action.grant_platform_role')}
+          </button>
+        </div>
+      ),
+    },
+  ]
+
+  function renderActionPanel(user: UserSummaryDto): ReactElement | null {
+    if (openAction.userId !== user.id) return null
+    const done = (): void => {
+      setOpenAction({ userId: '', action: 'none' })
+    }
+    if (openAction.action === 'deactivate') return <DeactivatePanel userId={user.id} onDone={done} />
+    if (openAction.action === 'change-role') return <ChangeRolePanel userId={user.id} onDone={done} />
+    if (openAction.action === 'grant-role') return <GrantPlatformRolePanel userId={user.id} onDone={done} />
+    return null
+  }
+
   return (
-    <section data-testid="users-page">
-      <h1>{t('admin.users.title')}</h1>
+    <PageShell title={t('admin.users.title')} testId="users-page">
       <form
+        className={FILTER_BAR_CLASS}
         data-testid="users-filters"
         onSubmit={(e) => {
           e.preventDefault()
           setFilter('phoneNumber', phoneDraft.trim() === '' ? undefined : phoneDraft.trim())
         }}
       >
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.users.filter.role')}
           <select
             value={filters.role ?? ''}
-            onChange={(e: ChangeEvent<HTMLSelectElement>) => { setFilter('role', e.target.value === '' ? undefined : e.target.value) }}
+            onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+              setFilter('role', e.target.value === '' ? undefined : e.target.value)
+            }}
           >
             <option value="">{t('admin.users.filter.role_all')}</option>
             {USER_ROLES.map((role) => (
@@ -62,155 +151,142 @@ export const UsersPage = (): ReactElement => {
             ))}
           </select>
         </label>
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.users.filter.phone_number')}
-          <input value={phoneDraft} onChange={(e: ChangeEvent<HTMLInputElement>) => { setPhoneDraft(e.target.value) }} />
+          <input
+            value={phoneDraft}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              setPhoneDraft(e.target.value)
+            }}
+          />
         </label>
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.users.filter.tenant_id')}
           <input
             value={filters.tenantId ?? ''}
-            onChange={(e: ChangeEvent<HTMLInputElement>) => { setFilter('tenantId', e.target.value.trim() === '' ? undefined : e.target.value.trim()) }}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => {
+              setFilter('tenantId', e.target.value.trim() === '' ? undefined : e.target.value.trim())
+            }}
           />
         </label>
-        <button type="submit">{t('admin.users.filter.apply')}</button>
-        <button
+        <Button type="submit" variant="primary">
+          {t('admin.users.filter.apply')}
+        </Button>
+        <Button
           type="button"
+          variant="secondary"
           onClick={() => {
             setPhoneDraft('')
             resetFilters()
           }}
         >
           {t('admin.users.filter.reset')}
-        </button>
+        </Button>
       </form>
 
-      {query.isLoading ? <p role="status">{t('admin.users.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.users.error')}</p> : null}
-
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.users.column.phone_number')}</th>
-            <th>{t('admin.users.column.role')}</th>
-            <th>{t('admin.users.column.tenant_id')}</th>
-            <th>{t('admin.users.column.status')}</th>
-            <th>{t('admin.users.column.actions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((user) => (
-            <UserRow
-              key={user.id}
-              user={user}
-              openAction={openAction.userId === user.id ? openAction.action : 'none'}
-              onToggleAction={(action) => { toggleAction(user.id, action) }}
-              onDone={() => { setOpenAction({ userId: '', action: 'none' }) }}
-            />
-          ))}
-        </tbody>
-      </table>
-      {!query.isLoading && items.length === 0 ? <p>{t('admin.users.empty')}</p> : null}
-      {query.data?.hasMore === true ? (
-        <button type="button" onClick={loadMore}>
-          {t('admin.users.load_more')}
-        </button>
-      ) : null}
-    </section>
+      <DataState
+        isLoading={query.isLoading && items.length === 0}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={items.length === 0 && !query.isLoading}
+        loadingLabel={t('admin.users.loading')}
+        errorKey="admin.users.error"
+        emptyKey="admin.users.empty"
+      >
+        <DataTable
+          ariaLabel={t('admin.users.title')}
+          columns={columns}
+          rows={items}
+          getRowKey={(user) => user.id}
+          rowTestId="user-row"
+          renderExpanded={renderActionPanel}
+        />
+        {query.data?.hasMore === true ? (
+          <LoadMore label={t('admin.users.load_more')} onClick={loadMore} />
+        ) : null}
+      </DataState>
+    </PageShell>
   )
 }
 
-interface UserRowProps {
-  readonly user: UserSummaryDto
-  readonly openAction: RowAction
-  readonly onToggleAction: (action: RowAction) => void
+const DeactivatePanel = ({
+  userId,
+  onDone,
+}: {
+  readonly userId: string
   readonly onDone: () => void
-}
-
-const UserRow = ({ user, openAction, onToggleAction, onDone }: UserRowProps): ReactElement => {
-  const { locale } = useLocale()
-  const { t } = useT(locale)
-  return (
-    <>
-      <tr data-testid="user-row">
-        <td>{user.phoneNumber ?? '—'}</td>
-        <td>{t(`admin.users.role.${user.role}`)}</td>
-        <td>{user.tenantId}</td>
-        <td>{user.isActive ? t('admin.users.status.active') : t('admin.users.status.inactive')}</td>
-        <td>
-          <button type="button" disabled={!user.isActive} onClick={() => { onToggleAction('deactivate') }}>
-            {t('admin.users.action.deactivate')}
-          </button>
-          <button type="button" onClick={() => { onToggleAction('change-role') }}>
-            {t('admin.users.action.change_role')}
-          </button>
-          <button type="button" onClick={() => { onToggleAction('grant-role') }}>
-            {t('admin.users.action.grant_platform_role')}
-          </button>
-        </td>
-      </tr>
-      {openAction === 'deactivate' ? <DeactivateRow userId={user.id} onDone={onDone} /> : null}
-      {openAction === 'change-role' ? <ChangeRoleRow userId={user.id} onDone={onDone} /> : null}
-      {openAction === 'grant-role' ? <GrantPlatformRoleRow userId={user.id} onDone={onDone} /> : null}
-    </>
-  )
-}
-
-const DeactivateRow = ({ userId, onDone }: { readonly userId: string; readonly onDone: () => void }): ReactElement => {
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const mutation = useDeactivateUser()
   return (
-    <tr data-testid="deactivate-confirm-row">
-      <td colSpan={5}>
-        <p>{t('admin.users.deactivate.confirm_prompt')}</p>
-        <button
-          type="button"
-          disabled={mutation.isPending}
-          onClick={() => { mutation.mutate(userId, { onSuccess: onDone }) }}
-        >
-          {t('admin.users.deactivate.confirm')}
-        </button>
-        {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
-      </td>
-    </tr>
+    <div data-testid="deactivate-confirm-row" className="flex flex-col items-start gap-3">
+      <p>{t('admin.users.deactivate.confirm_prompt')}</p>
+      <button
+        type="button"
+        disabled={mutation.isPending}
+        onClick={() => {
+          mutation.mutate(userId, { onSuccess: onDone })
+        }}
+      >
+        {t('admin.users.deactivate.confirm')}
+      </button>
+      {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+    </div>
   )
 }
 
-const ChangeRoleRow = ({ userId, onDone }: { readonly userId: string; readonly onDone: () => void }): ReactElement => {
+const ChangeRolePanel = ({
+  userId,
+  onDone,
+}: {
+  readonly userId: string
+  readonly onDone: () => void
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const mutation = useChangeStaffRole()
   const [role, setRole] = useState<StaffRole>(STAFF_ROLE_VALUES[0])
   return (
-    <tr data-testid="change-role-row">
-      <td colSpan={5}>
-        <label>
-          {t('admin.users.change_role.select_label')}
-          <select value={role} onChange={(e: ChangeEvent<HTMLSelectElement>) => { setRole(e.target.value as StaffRole) }}>
-            {STAFF_ROLE_VALUES.map((value) => (
-              <option key={value} value={value}>
-                {t(`admin.users.role.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="button"
-          disabled={mutation.isPending}
-          onClick={() => { mutation.mutate({ userId, newRole: role }, { onSuccess: onDone }) }}
+    <div data-testid="change-role-row" className="flex flex-col items-start gap-3">
+      <label className={FIELD_CLASS}>
+        {t('admin.users.change_role.select_label')}
+        <select
+          value={role}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+            setRole(e.target.value as StaffRole)
+          }}
         >
-          {t('admin.users.change_role.submit')}
-        </button>
-        {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
-      </td>
-    </tr>
+          {STAFF_ROLE_VALUES.map((value) => (
+            <option key={value} value={value}>
+              {t(`admin.users.role.${value}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        disabled={mutation.isPending}
+        onClick={() => {
+          mutation.mutate({ userId, newRole: role }, { onSuccess: onDone })
+        }}
+      >
+        {t('admin.users.change_role.submit')}
+      </button>
+      {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+    </div>
   )
 }
 
 const GRANT_REASON_MIN_LENGTH = 10
 
-const GrantPlatformRoleRow = ({ userId, onDone }: { readonly userId: string; readonly onDone: () => void }): ReactElement => {
+const GrantPlatformRolePanel = ({
+  userId,
+  onDone,
+}: {
+  readonly userId: string
+  readonly onDone: () => void
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const mutation = useGrantPlatformRole()
@@ -218,34 +294,45 @@ const GrantPlatformRoleRow = ({ userId, onDone }: { readonly userId: string; rea
   const [reason, setReason] = useState('')
   const reasonValid = reason.trim().length >= GRANT_REASON_MIN_LENGTH
   return (
-    <tr data-testid="grant-platform-role-row">
-      <td colSpan={5}>
-        <p role="alert" data-testid="grant-platform-role-warning">
-          {t('admin.users.grant_platform_role.warning')}
-        </p>
-        <label>
-          {t('admin.users.grant_platform_role.select_label')}
-          <select value={role} onChange={(e: ChangeEvent<HTMLSelectElement>) => { setRole(e.target.value as PlatformRole) }}>
-            {PLATFORM_ROLE_VALUES.map((value) => (
-              <option key={value} value={value}>
-                {t(`admin.users.role.${value}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t('admin.users.grant_platform_role.reason_label')}
-          <textarea value={reason} onChange={(e) => { setReason(e.target.value) }} required />
-        </label>
-        <button
-          type="button"
-          disabled={!reasonValid || mutation.isPending}
-          onClick={() => { mutation.mutate({ userId, role, reason: reason.trim() }, { onSuccess: onDone }) }}
+    <div data-testid="grant-platform-role-row" className="flex flex-col items-start gap-3">
+      <p role="alert" data-testid="grant-platform-role-warning" className={ALERT_BANNER_CLASS}>
+        {t('admin.users.grant_platform_role.warning')}
+      </p>
+      <label className={FIELD_CLASS}>
+        {t('admin.users.grant_platform_role.select_label')}
+        <select
+          value={role}
+          onChange={(e: ChangeEvent<HTMLSelectElement>) => {
+            setRole(e.target.value as PlatformRole)
+          }}
         >
-          {t('admin.users.grant_platform_role.submit')}
-        </button>
-        {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
-      </td>
-    </tr>
+          {PLATFORM_ROLE_VALUES.map((value) => (
+            <option key={value} value={value}>
+              {t(`admin.users.role.${value}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={FIELD_CLASS}>
+        {t('admin.users.grant_platform_role.reason_label')}
+        <textarea
+          value={reason}
+          onChange={(e) => {
+            setReason(e.target.value)
+          }}
+          required
+        />
+      </label>
+      <button
+        type="button"
+        disabled={!reasonValid || mutation.isPending}
+        onClick={() => {
+          mutation.mutate({ userId, role, reason: reason.trim() }, { onSuccess: onDone })
+        }}
+      >
+        {t('admin.users.grant_platform_role.submit')}
+      </button>
+      {mutation.isError ? <p role="alert">{mutation.error.message}</p> : null}
+    </div>
   )
 }

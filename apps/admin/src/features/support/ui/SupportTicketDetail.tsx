@@ -16,6 +16,10 @@ import { useLocale } from '@/shared/config/locale-provider'
 import { useSupportTicketDetail } from '../api/use-support-ticket-detail'
 import { useRespondTicket } from '../api/use-respond-ticket'
 import { useChangeTicketStatus, type StatusTransition } from '../api/use-change-ticket-status'
+import { Button } from '@dorutj/ui'
+import { ALERT_BANNER_CLASS, CARD_CLASS, FIELD_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { PageShell } from '@/shared/ui/page-shell'
 import { SlaBadge } from './SlaBadge'
 
 const TERMINAL_STATUS: SupportTicketStatus = 'closed'
@@ -31,6 +35,32 @@ export interface SupportTicketDetailProps {
   readonly ticketId: string
 }
 
+interface TicketDetailFallbackProps {
+  readonly isLoading: boolean
+  readonly onRetry: () => void
+}
+
+const TicketDetailFallback = ({ isLoading, onRetry }: TicketDetailFallbackProps): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  return (
+    <PageShell title={t('admin.support.detail.title')}>
+      <DataState
+        isLoading={isLoading}
+        error={isLoading ? null : new Error('ticket not loaded')}
+        onRetry={onRetry}
+        isEmpty={false}
+        loadingLabel={t('admin.support.detail.loading')}
+        errorKey="admin.support.detail.error"
+        emptyKey="admin.support.detail.error"
+        skeleton="cards"
+      >
+        {null}
+      </DataState>
+    </PageShell>
+  )
+}
+
 export const SupportTicketDetail = ({ ticketId }: SupportTicketDetailProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
@@ -39,11 +69,10 @@ export const SupportTicketDetail = ({ ticketId }: SupportTicketDetailProps): Rea
   const changeStatus = useChangeTicketStatus(ticketId)
   const [replyBody, setReplyBody] = useState('')
 
-  if (detailQuery.isLoading) {
-    return <p role="status">{t('admin.support.detail.loading')}</p>
-  }
-  if (detailQuery.error !== null || detailQuery.data === undefined) {
-    return <p role="alert">{t('admin.support.detail.error')}</p>
+  if (detailQuery.data === undefined) {
+    return (
+      <TicketDetailFallback isLoading={detailQuery.isLoading} onRetry={() => void detailQuery.refetch()} />
+    )
   }
 
   const ticket = detailQuery.data
@@ -55,64 +84,99 @@ export const SupportTicketDetail = ({ ticketId }: SupportTicketDetailProps): Rea
     if (replyBody.trim().length === 0) {
       return
     }
-    respond.mutate(replyBody, { onSuccess: () => { setReplyBody('') } })
+    respond.mutate(replyBody, {
+      onSuccess: () => {
+        setReplyBody('')
+      },
+    })
   }
 
   return (
-    <section data-testid="support-ticket-detail">
-      <h1>{t('admin.support.detail.title')}</h1>
-      <dl>
-        <dt>{t('admin.support.detail.category')}</dt>
-        <dd>{t(`support.category.${ticket.category}`)}</dd>
-        <dt>{t('admin.support.detail.channel')}</dt>
-        <dd>{ticket.channel}</dd>
-        <dt>{t('admin.support.detail.status')}</dt>
-        <dd>{t(`support.status.${ticket.status}`)}</dd>
-        {ticket.orderId !== null ? (
-          <>
-            <dt>{t('admin.support.detail.order')}</dt>
-            <dd>{ticket.orderId}</dd>
-          </>
-        ) : null}
-        {ticket.description !== null ? (
-          <>
-            <dt>{t('admin.support.detail.description')}</dt>
-            <dd>{ticket.description}</dd>
-          </>
-        ) : null}
-      </dl>
-      <SlaBadge firstResponseDueAt={ticket.firstResponseDueAt} firstRespondedAt={ticket.firstRespondedAt} />
-      <ul data-testid="support-ticket-messages">
-        {ticket.messages.map((message) => (
-          <li key={message.id}>
-            <strong>{t(`admin.support.author_role.${message.authorRole}`)}</strong>: {message.body}
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={handleReplySubmit} data-testid="support-ticket-reply-form">
-        <label>
-          {t('admin.support.detail.reply_label')}
-          <textarea value={replyBody} onChange={(event) => { setReplyBody(event.target.value) }} />
-        </label>
-        <button type="submit" disabled={respond.isPending || replyBody.trim().length === 0}>
-          {t('admin.support.detail.reply_submit')}
-        </button>
-        {respond.error !== null ? <p role="alert">{t('admin.support.detail.reply_error')}</p> : null}
-      </form>
-      {!isTerminal && nextStatuses.length > 0 ? (
-        <div data-testid="support-ticket-status-actions">
-          {nextStatuses.map((status) => (
-            <button
-              key={status}
-              type="button"
-              onClick={() => { changeStatus.mutate(status) }}
-              disabled={changeStatus.isPending}
-            >
-              {t(`admin.support.status_action.${status}`)}
-            </button>
-          ))}
+    <PageShell title={t('admin.support.detail.title')} testId="support-ticket-detail">
+      <div className="flex flex-col gap-4">
+        <dl
+          className={`${CARD_CLASS} grid grid-cols-[minmax(0,10rem)_1fr] gap-x-4 gap-y-2 text-sm [&_dt]:text-ink-muted [&_dd]:text-ink`}
+        >
+          <dt>{t('admin.support.detail.category')}</dt>
+          <dd>{t(`support.category.${ticket.category}`)}</dd>
+          <dt>{t('admin.support.detail.channel')}</dt>
+          <dd>{ticket.channel}</dd>
+          <dt>{t('admin.support.detail.status')}</dt>
+          <dd>{t(`support.status.${ticket.status}`)}</dd>
+          {ticket.orderId !== null ? (
+            <>
+              <dt>{t('admin.support.detail.order')}</dt>
+              <dd className="break-all">{ticket.orderId}</dd>
+            </>
+          ) : null}
+          {ticket.description !== null ? (
+            <>
+              <dt>{t('admin.support.detail.description')}</dt>
+              <dd>{ticket.description}</dd>
+            </>
+          ) : null}
+        </dl>
+        <div>
+          <SlaBadge
+            firstResponseDueAt={ticket.firstResponseDueAt}
+            firstRespondedAt={ticket.firstRespondedAt}
+          />
         </div>
-      ) : null}
-    </section>
+        <ul data-testid="support-ticket-messages" className={`${CARD_CLASS} flex flex-col gap-3 text-sm`}>
+          {ticket.messages.map((message) => (
+            <li key={message.id} className="text-ink">
+              <strong>{t(`admin.support.author_role.${message.authorRole}`)}</strong>: {message.body}
+            </li>
+          ))}
+        </ul>
+        <form
+          onSubmit={handleReplySubmit}
+          data-testid="support-ticket-reply-form"
+          className={`${CARD_CLASS} flex flex-col gap-3`}
+        >
+          <label className={FIELD_CLASS}>
+            {t('admin.support.detail.reply_label')}
+            <textarea
+              rows={4}
+              value={replyBody}
+              onChange={(event) => {
+                setReplyBody(event.target.value)
+              }}
+            />
+          </label>
+          <div>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={respond.isPending || replyBody.trim().length === 0}
+            >
+              {t('admin.support.detail.reply_submit')}
+            </Button>
+          </div>
+          {respond.error !== null ? (
+            <p role="alert" className={ALERT_BANNER_CLASS}>
+              {t('admin.support.detail.reply_error')}
+            </p>
+          ) : null}
+        </form>
+        {!isTerminal && nextStatuses.length > 0 ? (
+          <div data-testid="support-ticket-status-actions" className="flex flex-wrap gap-3">
+            {nextStatuses.map((status) => (
+              <Button
+                key={status}
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  changeStatus.mutate(status)
+                }}
+                disabled={changeStatus.isPending}
+              >
+                {t(`admin.support.status_action.${status}`)}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    </PageShell>
   )
 }

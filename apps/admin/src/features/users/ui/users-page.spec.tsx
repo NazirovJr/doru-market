@@ -40,7 +40,9 @@ describe('UsersPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [USER] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('user-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('user-row')).toHaveLength(1)
+    })
     expect(screen.getByText('+992900000001')).toBeInTheDocument()
   })
 
@@ -60,7 +62,7 @@ describe('UsersPage', () => {
     // укладываются в 1с — не баг компонента, а нагрузка среды.
     await waitFor(
       () => {
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByText('Пользователи не найдены')).toBeInTheDocument()
       },
       { timeout: 5000 },
     )
@@ -68,10 +70,15 @@ describe('UsersPage', () => {
   })
 
   it('ошибка загрузки — показывает alert', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 
   it('«Деактивировать» открывает подтверждение, повторный клик подтверждает вызов PATCH', async () => {
@@ -83,13 +90,17 @@ describe('UsersPage', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('user-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('user-row')).toHaveLength(1)
+    })
     fireEvent.click(screen.getByText('Деактивировать'))
     expect(screen.getByTestId('deactivate-confirm-row')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Подтвердить деактивацию'))
 
-    await waitFor(() => { expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2) })
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
     const [, patchInit] = fetchMock.mock.calls[1] as [string, RequestInit]
     expect(patchInit.method).toBe('PATCH')
   })
@@ -98,7 +109,9 @@ describe('UsersPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [USER] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('user-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('user-row')).toHaveLength(1)
+    })
     fireEvent.click(screen.getByText('Выдать платформенную роль'))
 
     expect(screen.getByTestId('grant-platform-role-warning')).toBeInTheDocument()
@@ -119,12 +132,16 @@ describe('UsersPage', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('user-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('user-row')).toHaveLength(1)
+    })
     fireEvent.click(screen.getByText('Сменить роль'))
     fireEvent.change(screen.getByLabelText('Новая роль'), { target: { value: 'courier' } })
     fireEvent.click(screen.getByText('Сохранить роль'))
 
-    await waitFor(() => { expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2) })
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
     const [url, patchInit] = fetchMock.mock.calls[1] as [string, RequestInit]
     expect(url).toContain('/users/user-1/role')
     expect(JSON.parse(patchInit.body as string)).toEqual({ newRole: 'courier' })
