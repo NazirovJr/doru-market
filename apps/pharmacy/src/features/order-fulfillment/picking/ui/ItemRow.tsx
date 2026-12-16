@@ -31,13 +31,21 @@ const StatusBadge = ({ item }: { readonly item: PharmacyTerminalOrderItemDto }):
       : item.fulfillmentStatus === 'unavailable'
         ? 'text-brand-danger'
         : 'text-ink-muted'
+  const statusLabel = t(`pharmacy.picking.item.status.${item.fulfillmentStatus}`)
+  const reasonSuffix =
+    item.fulfillmentStatus === 'unavailable' && item.itemIssueReason !== null
+      ? ` — ${t(`pharmacy.picking.report_issue.reason.${item.itemIssueReason}`)}`
+      : ''
   return (
     <span className={`flex items-center gap-1 text-xs font-medium ${colorClass}`} data-testid="picking-item-badge">
-      <span aria-hidden="true">{STATUS_GLYPH[item.fulfillmentStatus]}</span>
-      {t(`pharmacy.picking.item.status.${item.fulfillmentStatus}`)}
-      {item.fulfillmentStatus === 'unavailable' && item.itemIssueReason !== null
-        ? ` — ${t(`pharmacy.picking.report_issue.reason.${item.itemIssueReason}`)}`
-        : null}
+      {/* Читалка получает полный статус из aria-label глифа; видимый текст скрыт от неё, чтобы не читать дважды. */}
+      <span role="img" aria-label={`${statusLabel}${reasonSuffix}`} data-testid="picking-item-glyph">
+        {STATUS_GLYPH[item.fulfillmentStatus]}
+      </span>
+      <span aria-hidden="true">
+        {statusLabel}
+        {reasonSuffix}
+      </span>
     </span>
   )
 }

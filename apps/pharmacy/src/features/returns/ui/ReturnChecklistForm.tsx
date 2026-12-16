@@ -89,7 +89,7 @@ export const ReturnChecklistForm = ({ returnId, controlCategory, onClose }: Retu
           disabled={confirmReturn.isPending}
           loading={confirmReturn.isPending}
           data-testid="checklist-submit"
-          style={{ flex: 1 }}
+          className="flex-1"
         >
           {t('pharmacy.returns.checklist.submit')}
         </Button>

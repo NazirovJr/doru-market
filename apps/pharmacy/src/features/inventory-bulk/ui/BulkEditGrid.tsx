@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import { useT } from '@dorutj/i18n'
-import { Button, EmptyState } from '@dorutj/ui'
+import { Button, DataTable, type DataTableColumn, EmptyState, ErrorState, Skeleton } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useAuthStore } from '@/shared/api/auth-store'
 import { canSaveInventory } from '@/shared/auth/inventory-permissions'
@@ -33,86 +33,131 @@ function makeRowId(): string {
   return `bulk-row-${Math.random().toString(RANDOM_ID_RADIX).slice(2)}-${String(Date.now())}`
 }
 
-// Ячейки — сырые <input>: Input (packages/ui) обязан показать видимый label, задвоив подпись колонки.
-const GridRow = ({
-  row,
-  today,
-  readOnly,
-  onChange,
-  onRemove,
-}: {
-  readonly row: BulkGridRow
+type EditableField = 'priceTjs' | 'quantity' | 'expiryDate' | 'batchNumber'
+
+interface FieldConfig {
+  readonly field: EditableField
+  readonly type: 'number' | 'date' | 'text'
+  readonly step?: string
+  readonly testId: string
+  readonly labelKey: string
+  readonly widthClass: string
+  readonly isInvalid: (row: BulkGridRow, today: string) => boolean
+}
+
+const NEVER_INVALID = (): boolean => false
+
+const FIELD_CONFIGS: readonly FieldConfig[] = [
+  {
+    field: 'priceTjs',
+    type: 'number',
+    step: '0.01',
+    testId: 'bulk-grid-price-input',
+    labelKey: 'pharmacy.inventory.bulk_edit.grid_price_column',
+    widthClass: 'w-24',
+    isInvalid: (row) => row.priceTjs.length > 0 && !isRowPriceValid(row.priceTjs),
+  },
+  {
+    field: 'quantity',
+    type: 'number',
+    step: '1',
+    testId: 'bulk-grid-quantity-input',
+    labelKey: 'pharmacy.inventory.bulk_edit.grid_quantity_column',
+    widthClass: 'w-20',
+    isInvalid: (row) => row.quantity.length > 0 && !isRowQuantityValid(row.quantity),
+  },
+  {
+    field: 'expiryDate',
+    type: 'date',
+    testId: 'bulk-grid-expiry-input',
+    labelKey: 'pharmacy.inventory.bulk_edit.grid_expiry_column',
+    widthClass: '',
+    isInvalid: (row, today) => row.expiryDate.length > 0 && !isRowExpiryValid(row.expiryDate, today),
+  },
+  {
+    field: 'batchNumber',
+    type: 'text',
+    testId: 'bulk-grid-batch-input',
+    labelKey: 'pharmacy.inventory.bulk_edit.grid_batch_column',
+    widthClass: 'w-24',
+    isInvalid: NEVER_INVALID,
+  },
+]
+
+interface GridContext {
   readonly today: string
   readonly readOnly: boolean
   readonly onChange: (rowId: string, patch: Partial<BulkGridRow>) => void
   readonly onRemove: (rowId: string) => void
-}): ReactElement => {
+}
+
+// Ячейки — сырые <input>: Input (packages/ui) обязан показать видимый label, задвоив подпись колонки.
+const FieldCell = ({ row, config, context }: { readonly row: BulkGridRow; readonly config: FieldConfig; readonly context: GridContext }): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
-  const priceInvalid = row.priceTjs.length > 0 && !isRowPriceValid(row.priceTjs)
-  const quantityInvalid = row.quantity.length > 0 && !isRowQuantityValid(row.quantity)
-  const expiryInvalid = row.expiryDate.length > 0 && !isRowExpiryValid(row.expiryDate, today)
-
   return (
-    <tr data-testid="bulk-grid-row" data-row-id={row.rowId}>
-      <td className="px-2 py-1 text-sm text-ink">{row.medicineLabel}</td>
-      <td className="px-2 py-1">
-        <input
-          type="number"
-          step="0.01"
-          value={row.priceTjs}
-          data-testid="bulk-grid-price-input"
-          aria-invalid={priceInvalid}
-          aria-label={t('pharmacy.inventory.bulk_edit.grid_price_column')}
-          disabled={readOnly}
-          className="w-24 rounded-md border border-line bg-surface px-2 py-1 text-sm text-ink disabled:opacity-50"
-          onChange={(event) => { onChange(row.rowId, { priceTjs: event.target.value }) }}
-        />
-      </td>
-      <td className="px-2 py-1">
-        <input
-          type="number"
-          step="1"
-          value={row.quantity}
-          data-testid="bulk-grid-quantity-input"
-          aria-invalid={quantityInvalid}
-          aria-label={t('pharmacy.inventory.bulk_edit.grid_quantity_column')}
-          disabled={readOnly}
-          className="w-20 rounded-md border border-line bg-surface px-2 py-1 text-sm text-ink disabled:opacity-50"
-          onChange={(event) => { onChange(row.rowId, { quantity: event.target.value }) }}
-        />
-      </td>
-      <td className="px-2 py-1">
-        <input
-          type="date"
-          value={row.expiryDate}
-          data-testid="bulk-grid-expiry-input"
-          aria-invalid={expiryInvalid}
-          aria-label={t('pharmacy.inventory.bulk_edit.grid_expiry_column')}
-          disabled={readOnly}
-          className="rounded-md border border-line bg-surface px-2 py-1 text-sm text-ink disabled:opacity-50"
-          onChange={(event) => { onChange(row.rowId, { expiryDate: event.target.value }) }}
-        />
-      </td>
-      <td className="px-2 py-1">
-        <input
-          type="text"
-          value={row.batchNumber}
-          data-testid="bulk-grid-batch-input"
-          aria-label={t('pharmacy.inventory.bulk_edit.grid_batch_column')}
-          disabled={readOnly}
-          className="w-24 rounded-md border border-line bg-surface px-2 py-1 text-sm text-ink disabled:opacity-50"
-          onChange={(event) => { onChange(row.rowId, { batchNumber: event.target.value }) }}
-        />
-      </td>
-      <td className="px-2 py-1">
-        {readOnly ? null : (
-          <Button type="button" variant="ghost" onClick={() => { onRemove(row.rowId) }} data-testid="bulk-grid-remove-row">
-            {t('pharmacy.inventory.bulk_edit.grid_remove_row')}
-          </Button>
-        )}
-      </td>
-    </tr>
+    <input
+      type={config.type}
+      step={config.step}
+      value={row[config.field]}
+      data-testid={config.testId}
+      aria-invalid={config.isInvalid(row, context.today)}
+      aria-label={t(config.labelKey)}
+      disabled={context.readOnly}
+      className={`${config.widthClass} rounded-md border border-line bg-surface px-2 py-1 text-sm text-ink disabled:opacity-50`}
+      onChange={(event) => { context.onChange(row.rowId, { [config.field]: event.target.value }) }}
+    />
+  )
+}
+
+const RemoveCell = ({ row, context }: { readonly row: BulkGridRow; readonly context: GridContext }): ReactElement | null => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  if (context.readOnly) {
+    return null
+  }
+  return (
+    <Button type="button" variant="ghost" onClick={() => { context.onRemove(row.rowId) }} data-testid="bulk-grid-remove-row">
+      {t('pharmacy.inventory.bulk_edit.grid_remove_row')}
+    </Button>
+  )
+}
+
+function buildGridColumns(t: (key: string) => string, context: GridContext): readonly DataTableColumn<BulkGridRow>[] {
+  return [
+    { key: 'medicine', header: t('pharmacy.inventory.bulk_edit.grid_medicine_column'), render: (row) => row.medicineLabel },
+    ...FIELD_CONFIGS.map((config) => ({
+      key: config.field,
+      header: t(config.labelKey),
+      render: (row: BulkGridRow) => <FieldCell row={row} config={config} context={context} />,
+    })),
+    { key: 'actions', header: '', render: (row) => <RemoveCell row={row} context={context} /> },
+  ]
+}
+
+// Пустая сетка: загрузка, ошибка с повтором или «строк пока нет» — по одному состоянию на экран.
+const GridPlaceholder = ({ isPending, isError, onRetry }: { readonly isPending: boolean; readonly isError: boolean; readonly onRetry: () => void }): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  if (isPending) {
+    return (
+      <div role="status" aria-label={t('pharmacy.inventory.bulk_edit.grid_title')} className="flex flex-col gap-2" data-testid="bulk-grid-loading">
+        <Skeleton variant="row" />
+        <Skeleton variant="row" />
+      </div>
+    )
+  }
+  if (isError) {
+    return (
+      <div data-testid="bulk-grid-error">
+        <ErrorState t={t} titleKey="pharmacy.inventory.bulk_edit.grid_load_error" variant="inline" onRetry={onRetry} />
+      </div>
+    )
+  }
+  return (
+    <div data-testid="bulk-grid-empty">
+      <EmptyState t={t} titleKey="pharmacy.inventory.bulk_edit.grid_empty" />
+    </div>
   )
 }
 
@@ -158,6 +203,7 @@ export const BulkEditGrid = (): ReactElement => {
   const totalPages = totalPageCount(rows.length, BULK_GRID_PAGE_SIZE)
   const visibleRows = paginateRows(rows, page, BULK_GRID_PAGE_SIZE)
   const dirtyRows = selectDirtyRows(rows)
+  const columns = buildGridColumns(t, { today, readOnly: !hasEditPermission, onChange: handleRowChange, onRemove: handleRemoveRow })
   const canSave = hasEditPermission && dirtyRows.length > 0 && dirtyRows.every((row) => isRowValid(row, today)) && !bulkSave.isPending
 
   function handleAddMedicine(item: MedicineSuggestionItem): void {
@@ -216,30 +262,17 @@ export const BulkEditGrid = (): ReactElement => {
       {isPickerOpen ? <MedicinePicker onSelect={handleAddMedicine} onCancel={() => { setIsPickerOpen(false) }} /> : null}
 
       {rows.length === 0 ? (
-        <div data-testid="bulk-grid-empty">
-          <EmptyState t={t} titleKey="pharmacy.inventory.bulk_edit.grid_empty" />
-        </div>
+        <GridPlaceholder isPending={inventoryList.isPending} isError={inventoryList.isError} onRetry={() => { void inventoryList.refetch() }} />
       ) : (
         <>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-max table-auto border-collapse">
-              <thead>
-                <tr className="text-left text-xs text-ink-muted">
-                  <th className="px-2 py-1">{t('pharmacy.inventory.bulk_edit.grid_medicine_column')}</th>
-                  <th className="px-2 py-1">{t('pharmacy.inventory.bulk_edit.grid_price_column')}</th>
-                  <th className="px-2 py-1">{t('pharmacy.inventory.bulk_edit.grid_quantity_column')}</th>
-                  <th className="px-2 py-1">{t('pharmacy.inventory.bulk_edit.grid_expiry_column')}</th>
-                  <th className="px-2 py-1">{t('pharmacy.inventory.bulk_edit.grid_batch_column')}</th>
-                  <th className="px-2 py-1" />
-                </tr>
-              </thead>
-              <tbody>
-                {visibleRows.map((row) => (
-                  <GridRow key={row.rowId} row={row} today={today} readOnly={!hasEditPermission} onChange={handleRowChange} onRemove={handleRemoveRow} />
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            columns={columns}
+            items={visibleRows}
+            getItemKey={(row) => row.rowId}
+            aria-label={t('pharmacy.inventory.bulk_edit.grid_title')}
+            minWidthPx={640}
+            getRowProps={(row) => ({ 'data-testid': 'bulk-grid-row', 'data-row-id': row.rowId })}
+          />
 
           <div className="flex items-center justify-between text-sm text-ink-muted">
             <Button type="button" variant="ghost" disabled={page === 0} onClick={() => { goToPage(page - 1) }} data-testid="bulk-grid-prev-page">

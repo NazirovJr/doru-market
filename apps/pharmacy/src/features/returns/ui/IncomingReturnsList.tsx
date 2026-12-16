@@ -27,7 +27,12 @@ export const IncomingReturnsList = (): ReactElement => {
 
   if (query.isPending) {
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-8" data-testid="incoming-returns-loading">
+      <div
+        role="status"
+        aria-label={t('pharmacy.returns.page.title')}
+        className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-2 md:py-4"
+        data-testid="incoming-returns-loading"
+      >
         <Skeleton variant="row" />
         <Skeleton variant="row" />
       </div>
@@ -36,13 +41,13 @@ export const IncomingReturnsList = (): ReactElement => {
   if (query.isError) {
     return (
       <div data-testid="incoming-returns-error">
-        <ErrorState t={t} titleKey="pharmacy.returns.list.error" variant="inline" />
+        <ErrorState t={t} titleKey="pharmacy.returns.list.error" variant="inline" onRetry={() => { void query.refetch() }} />
       </div>
     )
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-8" data-testid="incoming-returns-list">
+    <section className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-2 md:py-4" data-testid="incoming-returns-list">
       <h1 className="text-lg font-semibold text-ink">{t('pharmacy.returns.page.title')}</h1>
       <ReturnSection
         titleKey="pharmacy.returns.list.section.in_transit"
@@ -122,7 +127,7 @@ const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardPr
         <p className="text-xs text-ink-muted">{t('pharmacy.returns.card.requested_at', { date: formatRequestedAt(item.requestedAt, locale) })}</p>
 
         {allowActions && activeAction === null ? (
-          <div className="flex gap-2 pt-1">
+          <div className="flex flex-wrap gap-2 pt-1">
             <Button
               type="button"
               onClick={() => { onAction({ returnId: item.id, mode: 'confirm' }) }}

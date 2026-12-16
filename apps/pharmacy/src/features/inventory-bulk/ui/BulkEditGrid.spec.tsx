@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BULK_GRID_PAGE_SIZE } from '@/features/inventory-bulk/api/use-bulk-grid'
 import { LocaleProvider } from '@/shared/config/locale-provider'
@@ -133,11 +133,19 @@ afterEach(() => {
 })
 
 describe('<BulkEditGrid /> (DTJ-168)', () => {
-  it('пустая сетка показывает состояние "нет строк"', () => {
+  it('пока остатки грузятся, показывает скелетон, затем состояние "нет строк"', async () => {
     stubApi()
     renderGrid()
-    expect(screen.getByTestId('bulk-grid-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('bulk-grid-loading')).toBeInTheDocument()
+    await waitFor(() => { expect(screen.getByTestId('bulk-grid-empty')).toBeInTheDocument() })
     expect(screen.getByTestId('bulk-grid-save-button')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('при ошибке загрузки остатков показывает ErrorState с повтором', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ error: { code: 'INTERNAL' } }), { status: 500 }))))
+    renderGrid()
+    await waitFor(() => { expect(screen.getByTestId('bulk-grid-error')).toBeInTheDocument() })
+    expect(within(screen.getByTestId('bulk-grid-error')).getByRole('button')).toBeInTheDocument()
   })
 
   it('добавление строки через выбор медикамента делает её видимой и readonly по названию', async () => {

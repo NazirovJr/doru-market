@@ -2,7 +2,7 @@ import { type ReactElement } from 'react'
 import { useLocation, useNavigate, Outlet } from 'react-router'
 import type { UserRole } from '@dorutj/contracts'
 import { useT } from '@dorutj/i18n'
-import { Button, LanguageSwitcher, Tabs, TenantBrandLogo, type TabItem } from '@dorutj/ui'
+import { Button, LanguageSwitcher, SkipLink, Tabs, TenantBrandLogo, type TabItem } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useAuthStore } from '@/shared/api/auth-store'
 
@@ -30,6 +30,9 @@ const NAV_ITEMS: readonly NavItem[] = [
     roles: ['pharmacist', 'pharmacy_admin', 'super_admin'],
   },
 ]
+
+/** Цель skip-link: `<main>` получает фокус программно (tabIndex=-1). */
+const MAIN_CONTENT_ID = 'main-content'
 
 const DEFAULT_TAB_ID = NAV_ITEMS[0]?.id ?? 'order-queue'
 
@@ -65,15 +68,16 @@ export const AppLayout = (): ReactElement => {
 
   return (
     <div className="flex min-h-screen flex-col bg-surface text-ink">
-      <header className="flex flex-col gap-3 border-b border-line px-4 py-3">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+      <SkipLink targetId={MAIN_CONTENT_ID}>{t('pharmacy.shell.skip_to_content')}</SkipLink>
+      <header className="flex flex-col gap-3 border-b border-line px-4 py-3 md:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="flex min-w-0 items-center gap-2">
             <TenantBrandLogo fallbackName={t('brand.name')} size={32} />
-            <span className="text-sm text-ink-muted" data-testid="shell-staff-label">
+            <span className="truncate text-sm text-ink-muted" data-testid="shell-staff-label">
               {user?.fullName ?? t('pharmacy.shell.staff_fallback')}
             </span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2 sm:gap-4">
             <LanguageSwitcher
               currentLocale={locale}
               onChange={setLocale}
@@ -93,7 +97,7 @@ export const AppLayout = (): ReactElement => {
           />
         ) : null}
       </header>
-      <main className="flex-1 p-4">
+      <main id={MAIN_CONTENT_ID} tabIndex={-1} className="flex-1 px-4 py-4 md:px-6 md:py-6">
         <Outlet />
       </main>
     </div>

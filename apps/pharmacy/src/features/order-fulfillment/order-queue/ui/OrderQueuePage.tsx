@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react'
-import { useT } from '@dorutj/i18n'
+import { useT, type TranslationKey } from '@dorutj/i18n'
+import { EmptyState, ErrorState, Skeleton } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import type { PharmacyTerminalQueueItemDto } from '@dorutj/contracts'
 import { useAuthStore } from '@/shared/api/auth-store'
@@ -38,7 +39,7 @@ export const OrderQueuePage = (): ReactElement => {
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-8" data-testid="order-queue-page">
+    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-2 md:py-4" data-testid="order-queue-page">
       <header>
         <h1 className="text-lg font-semibold text-ink">{t('pharmacy.order_queue.page.title')}</h1>
       </header>
@@ -48,9 +49,14 @@ export const OrderQueuePage = (): ReactElement => {
       <OfflineBanner visible={shouldShowOfflineBanner(query.failureCount)} />
 
       {query.isPending ? (
-        <p className="text-sm text-ink-muted" data-testid="order-queue-loading">{t('pharmacy.order_queue.loading')}</p>
+        <div role="status" aria-label={t('pharmacy.order_queue.loading')} className="flex flex-col gap-3" data-testid="order-queue-loading">
+          <Skeleton variant="card" />
+          <Skeleton variant="card" />
+        </div>
       ) : query.isError && query.data === undefined ? (
-        <p role="alert" className="text-sm text-brand-danger" data-testid="order-queue-error">{t('pharmacy.order_queue.error')}</p>
+        <div data-testid="order-queue-error">
+          <ErrorState t={t} titleKey="pharmacy.order_queue.error" variant="inline" onRetry={() => { void query.refetch() }} />
+        </div>
       ) : (
         <>
           <QueueSection
@@ -77,7 +83,7 @@ export const OrderQueuePage = (): ReactElement => {
 
 interface QueueSectionProps {
   readonly titleKey: string
-  readonly emptyKey: string
+  readonly emptyKey: TranslationKey
   readonly items: readonly PharmacyTerminalQueueItemDto[]
   readonly currentUserId: string
   readonly onAccept: (orderId: string) => void
@@ -91,7 +97,7 @@ const QueueSection = ({ titleKey, emptyKey, items, currentUserId, onAccept, isAc
     <div className="flex flex-col gap-3" data-testid="order-queue-section">
       <h2 className="text-sm font-semibold text-ink-muted">{t(titleKey, { count: items.length })}</h2>
       {items.length === 0 ? (
-        <p className="text-sm text-ink-muted">{t(emptyKey)}</p>
+        <EmptyState t={t} titleKey={emptyKey} />
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((item) => (

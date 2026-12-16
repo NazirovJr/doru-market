@@ -2,12 +2,13 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   type ReactElement,
   type ReactNode,
 } from 'react'
-import type { Locale } from '@dorutj/i18n'
+import { applyDocumentLang, type Locale } from '@dorutj/i18n'
 
 // Портировано из apps/web/shared/config/locale-provider.tsx; свой ключ localStorage.
 const DEFAULT_LOCALE: Locale = 'tj'
@@ -49,6 +50,11 @@ interface LocaleProviderProps {
 
 export const LocaleProvider = ({ children }: LocaleProviderProps): ReactElement => {
   const [locale, setLocaleState] = useState<Locale>(readStoredLocale)
+
+  // <html lang> следует за локалью интерфейса (читалки, браузерный перевод).
+  useEffect(() => {
+    applyDocumentLang(locale)
+  }, [locale])
 
   const setLocale = useCallback((next: Locale): void => {
     setLocaleState(next)

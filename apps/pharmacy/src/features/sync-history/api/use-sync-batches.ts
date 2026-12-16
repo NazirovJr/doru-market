@@ -65,6 +65,7 @@ export interface UseSyncBatchesResult {
   readonly hasNextPage: boolean
   readonly error: HttpError | null
   readonly fetchNextPage: () => void
+  readonly refetch: () => void
 }
 
 export function useSyncBatches(channel: SyncChannelFilter): UseSyncBatchesResult {
@@ -86,6 +87,9 @@ export function useSyncBatches(channel: SyncChannelFilter): UseSyncBatchesResult
     error: query.error ?? null,
     fetchNextPage: (): void => {
       void query.fetchNextPage()
+    },
+    refetch: (): void => {
+      void query.refetch()
     },
   }
 }

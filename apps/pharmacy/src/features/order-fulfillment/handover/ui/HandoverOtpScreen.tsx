@@ -1,7 +1,7 @@
 import { useLocale } from '@/shared/config/locale-provider'
 import { useEffect, useState, type ReactElement } from 'react'
 import { useT } from '@dorutj/i18n'
-import { Button, CountdownTimer } from '@dorutj/ui'
+import { Button, CountdownTimer, ErrorState, Skeleton } from '@dorutj/ui'
 import type { HandoverOtpDto } from '@dorutj/contracts'
 import { HttpError } from '@/shared/api/http-client'
 import { useHandoverOtp, useRegenerateHandoverOtp } from '@/features/order-fulfillment/handover/api/handover-otp.api'
@@ -18,7 +18,6 @@ const TICK_MS = 1_000
 // Порог оповещения — 60с до истечения 15-минутного TTL (`HANDOVER_OTP_TTL_SECONDS`, бэкенд); danger=0 — просрочка (см. `CountdownTimer` JSDoc, packages/ui).
 const WARNING_THRESHOLD_SECONDS = 60
 const DANGER_THRESHOLD_SECONDS = 0
-const MONO_FONT_STACK = "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace"
 
 /** `HandoverOtpScreen` (DTJ-312, SRS-PHT-027/028/029) — крупный код вручения + обновление по истечении (НЕ автоматическое, риск тикета — регенерация тратит лимит). */
 export const HandoverOtpScreen = ({ orderId, initialOtp, onNextOrder }: HandoverOtpScreenProps): ReactElement => {
@@ -34,11 +33,31 @@ export const HandoverOtpScreen = ({ orderId, initialOtp, onNextOrder }: Handover
   }, [])
 
   if (otpQuery.isPending) {
-    return <p className="p-8 text-sm text-ink-muted" data-testid="handover-otp-loading">{t('pharmacy.handover.loading')}</p>
+    return (
+      <div
+        role="status"
+        aria-label={t('pharmacy.handover.loading')}
+        className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 py-10"
+        data-testid="handover-otp-loading"
+      >
+        <Skeleton variant="text" width="60%" />
+        <Skeleton variant="row" />
+        <Skeleton variant="text" width="40%" />
+      </div>
+    )
   }
 
   if (otpQuery.isError && otpQuery.data === undefined) {
-    return <p role="alert" className="p-8 text-sm text-brand-danger" data-testid="handover-otp-error">{t('pharmacy.handover.error')}</p>
+    return (
+      <div data-testid="handover-otp-error">
+        <ErrorState
+          t={t}
+          titleKey="pharmacy.handover.error"
+          variant="inline"
+          onRetry={() => { void otpQuery.refetch() }}
+        />
+      </div>
+    )
   }
 
   // isPending/isError уже отфильтрованы выше — otpQuery.data здесь гарантированно определён (см. picking.model.ts/PickingPage, тот же приём).
@@ -55,21 +74,14 @@ export const HandoverOtpScreen = ({ orderId, initialOtp, onNextOrder }: Handover
       : null
 
   return (
-    <section className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 py-16 text-center" data-testid="handover-otp-screen">
+    <section className="mx-auto flex w-full max-w-sm flex-col items-center gap-4 py-8 text-center md:py-16" data-testid="handover-otp-screen">
       <h1 className="text-base font-semibold text-ink">{t('pharmacy.handover.title')}</h1>
       <p className="text-sm text-ink-muted">{t('pharmacy.handover.instructions')}</p>
 
       <span
         key={otp.code}
         data-testid="handover-otp-code"
-        style={{
-          fontFamily: MONO_FONT_STACK,
-          fontVariantNumeric: 'tabular-nums',
-          fontSize: 'var(--font-size-3xl)',
-          fontWeight: 'var(--font-weight-bold)',
-          letterSpacing: '0.2em',
-          color: 'var(--brand-text)',
-        }}
+        className="font-mono text-[length:var(--font-size-3xl)] font-bold tracking-[0.2em] text-ink tabular-nums"
       >
         {otp.code}
       </span>

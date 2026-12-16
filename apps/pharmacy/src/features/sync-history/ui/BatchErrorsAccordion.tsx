@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import { useT } from '@dorutj/i18n'
-import { Button } from '@dorutj/ui'
+import { Button, EmptyState, ErrorState, Skeleton } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import type { InventorySyncBatchListItemDto, InventorySyncRowErrorResponseDto } from '@dorutj/contracts'
 import { downloadSyncErrorReport, useBatchRowErrors } from '@/features/sync-history/api/use-sync-batches'
@@ -15,19 +15,25 @@ interface ErrorsListProps {
   readonly isPending: boolean
   readonly isError: boolean
   readonly rows: readonly InventorySyncRowErrorResponseDto[] | undefined
+  readonly onRetry: () => void
 }
 
-const ErrorsList = ({ isPending, isError, rows }: ErrorsListProps): ReactElement => {
+const ErrorsList = ({ isPending, isError, rows, onRetry }: ErrorsListProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   if (isPending) {
-    return <p className="text-sm text-ink-muted">{t('pharmacy.inventory.sync_history.errors.loading')}</p>
+    return (
+      <div role="status" aria-label={t('pharmacy.inventory.sync_history.errors.loading')} className="flex flex-col gap-2">
+        <Skeleton variant="text" />
+        <Skeleton variant="text" width="70%" />
+      </div>
+    )
   }
   if (isError) {
-    return <p role="alert" className="text-sm text-brand-danger">{t('pharmacy.inventory.sync_history.errors.error')}</p>
+    return <ErrorState t={t} titleKey="pharmacy.inventory.sync_history.errors.error" variant="inline" onRetry={onRetry} />
   }
   if (rows === undefined || rows.length === 0) {
-    return <p className="text-sm text-ink-muted">{t('pharmacy.inventory.sync_history.errors.empty')}</p>
+    return <EmptyState t={t} titleKey="pharmacy.inventory.sync_history.errors.empty" />
   }
   return (
     <ul className="flex flex-col gap-1">
@@ -85,7 +91,7 @@ export const BatchErrorsAccordion = ({ batch, isOpen, onToggle }: BatchErrorsAcc
 
       {isOpen ? (
         <div className="flex flex-col gap-2 rounded-md border border-line p-3" data-testid={`batch-errors-panel-${batch.batchId}`}>
-          <ErrorsList isPending={errorsQuery.isPending} isError={errorsQuery.isError} rows={errorsQuery.data} />
+          <ErrorsList isPending={errorsQuery.isPending} isError={errorsQuery.isError} rows={errorsQuery.data} onRetry={() => { void errorsQuery.refetch() }} />
           {canDownloadReport && batch.sourceUploadId !== null ? (
             <DownloadReportButton batchId={batch.batchId} sourceUploadId={batch.sourceUploadId} />
           ) : null}

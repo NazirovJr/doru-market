@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
-import { CountdownTimer, PriceTag } from '@dorutj/ui'
+import { CountdownTimer, ErrorState, PriceTag, Skeleton } from '@dorutj/ui'
 import type { HandoverOtpDto, OrderDto } from '@dorutj/contracts'
 import { orderDetailQueryKey, useOrderDetail } from '@/features/order-fulfillment/api/order-items.api'
 import { useCompletePicking } from '@/features/order-fulfillment/api/complete-picking.api'
@@ -90,15 +90,30 @@ export const PickingPage = (): ReactElement => {
   const completePicking = useCompletePicking(orderId ?? '')
 
   if (orderId === undefined) {
-    return <p role="alert" className="p-8 text-sm text-brand-danger">{t('pharmacy.picking.error')}</p>
+    return <ErrorState t={t} titleKey="pharmacy.picking.error" variant="inline" />
   }
 
   if (query.isPending) {
-    return <p className="p-8 text-sm text-ink-muted" data-testid="picking-loading">{t('pharmacy.picking.loading')}</p>
+    return (
+      <div
+        role="status"
+        aria-label={t('pharmacy.picking.loading')}
+        className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-2 md:py-4"
+        data-testid="picking-loading"
+      >
+        <Skeleton variant="text" width="50%" />
+        <Skeleton variant="card" />
+        <Skeleton variant="card" />
+      </div>
+    )
   }
 
   if (query.isError && query.data === undefined) {
-    return <p role="alert" className="p-8 text-sm text-brand-danger" data-testid="picking-error">{t('pharmacy.picking.error')}</p>
+    return (
+      <div data-testid="picking-error">
+        <ErrorState t={t} titleKey="pharmacy.picking.error" variant="inline" onRetry={() => { void query.refetch() }} />
+      </div>
+    )
   }
 
   // isPending/isError уже отфильтрованы выше — query.data здесь гарантированно определён.
@@ -135,8 +150,8 @@ export const PickingPage = (): ReactElement => {
   const expiredStockItemIds = resolveExpiredStockItemIds(completePicking.error)
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-8" data-testid="picking-page">
-      <header className="flex items-center justify-between">
+    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-2 md:py-4" data-testid="picking-page">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-lg font-semibold text-ink">{t('pharmacy.picking.page.title', { orderNumber: order.orderNumber })}</h1>
         <SlaCountdown deadlineAt={order.slaDeadlineAt} />
       </header>

@@ -16,9 +16,6 @@ import {
 } from '@/features/inventory-manual/model/manual-entry-form.model'
 import { MedicineAutocomplete } from './MedicineAutocomplete'
 
-/** Тап-зона кабинета аптеки, `32-design-reference.md`. */
-const MIN_TAP_ZONE_PX = 56
-
 function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 'YYYY-MM-DD'.length)
 }
@@ -150,7 +147,8 @@ export const PointEditForm = (): ReactElement => {
           loading={manualEntry.isPending}
           size="lg"
           data-testid="point-edit-submit"
-          style={{ minHeight: MIN_TAP_ZONE_PX }}
+          // Тап-зона кабинета аптеки 56px (`32-design-reference.md`).
+          className="min-h-14"
         >
           {t('pharmacy.inventory.point_edit.submit')}
         </Button>

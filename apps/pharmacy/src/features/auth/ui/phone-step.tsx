@@ -112,7 +112,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
         </p>
       ) : null}
       <Button type="submit" disabled={!isValid || isSubmitting} loading={isSubmitting}>
-        {t('auth.login.resend_code')}
+        {t('auth.login.send_code')}
       </Button>
     </form>
   )

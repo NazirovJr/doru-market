@@ -52,6 +52,7 @@ export const BarcodeScanForm = ({ orderId, itemId, onScanned }: BarcodeScanFormP
         onChange={(event) => { setRawBarcode(event.target.value) }}
         inputMode="numeric"
         placeholder={t('pharmacy.picking.scan.input_placeholder')}
+        aria-label={t('pharmacy.picking.scan.input_placeholder')}
         data-testid="barcode-scan-input"
         className="min-h-[56px] rounded-md border border-line px-3 text-lg text-ink"
       />
