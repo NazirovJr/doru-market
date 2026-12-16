@@ -1,7 +1,8 @@
 /**
  * `GetCartUseCase` (EP-09, DTJ-225, SRS-ORD-010..012).
  *
- * Единственное место, где живая цена (`CatalogFacadePort.getMedicineSnapshot`) и живой остаток
+ * Единственное место, где живая цена аптеки (`CatalogFacadePort.getPharmacyUnitPrices`, как её спишет
+ * checkout; справочная `getMedicineSnapshot` — лишь запасной вариант) и живой остаток
  * (`AvailabilityCalculator.getAvailableQuantity`, DTJ-224) собираются в ответ, сгруппированный
  * по аптекам (`SplitCartByPharmacyUseCase`, DTJ-223), с честными предупреждениями о нехватке
  * остатка. Сравнение «изменилась ли цена с последнего просмотра» (SRS-ORD-011) —
@@ -31,7 +32,12 @@
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { NotFoundError } from '@dorutj/contracts'
-import { CATALOG_FACADE_PORT, type CatalogFacadePort, type MedicineOrderSnapshot } from '../ports/catalog-facade.port.js'
+import {
+  CATALOG_FACADE_PORT,
+  pharmacyPriceKey,
+  type CatalogFacadePort,
+  type MedicineOrderSnapshot,
+} from '../ports/catalog-facade.port.js'
 import { ONBOARDING_FACADE_PORT, type OnboardingFacadePort } from '../ports/onboarding-facade.port.js'
 import { AvailabilityCalculator } from './availability-calculator.service.js'
 import { SplitCartByPharmacyUseCase, type PricedCartLineItem } from './split-cart-by-pharmacy.use-case.js'
@@ -54,6 +60,8 @@ interface CartRowLookups {
   readonly snapshots: ReadonlyMap<string, MedicineOrderSnapshot>
   readonly pharmacyNames: ReadonlyMap<string, string>
   readonly availableQuantities: readonly number[]
+  /** Цена выбранной аптеки (`pharmacyPriceKey`); пары без лота берут справочную цену снимка. */
+  readonly pharmacyPrices: ReadonlyMap<string, bigint>
 }
 
 /** Объект-параметр `toItemView`/`toPricedLine` (C5) — резолвнутые для ОДНОЙ строки значения. */
@@ -61,6 +69,7 @@ interface ResolvedRow {
   readonly snapshot: MedicineOrderSnapshot
   readonly pharmacyName: string | null
   readonly availableQuantity: number
+  readonly unitPriceDiram: bigint
 }
 
 @Injectable()
@@ -91,7 +100,7 @@ export class GetCartUseCase {
   private async buildView(items: readonly CartItemRecord[]): Promise<CartViewDto> {
     const medicineIds = [...new Set(items.map((item) => item.medicineId))]
     const pharmacyIds = [...new Set(items.map((item) => item.pharmacyId))]
-    const [snapshots, pharmacyNames, availableQuantities] = await Promise.all([
+    const [snapshots, pharmacyNames, availableQuantities, pharmacyPrices] = await Promise.all([
       this.catalogFacadePort.getMedicineSnapshot(medicineIds),
       this.onboardingFacadePort.getPharmacyNames(pharmacyIds),
       Promise.all(
@@ -99,9 +108,22 @@ export class GetCartUseCase {
           this.availabilityCalculator.getAvailableQuantity(item.pharmacyId, item.medicineId, item.id),
         ),
       ),
+      // Цена аптеки из инвентаря — та же, что спишет checkout; справочная цена снимка берётся по всем аптекам.
+      this.catalogFacadePort.getPharmacyUnitPrices(
+        items.map((item) => ({
+          pharmacyId: item.pharmacyId,
+          medicineId: item.medicineId,
+          quantity: item.quantity,
+        })),
+      ),
     ])
 
-    const { itemViews, warnings, pricedLines } = this.assembleRows(items, { snapshots, pharmacyNames, availableQuantities })
+    const { itemViews, warnings, pricedLines } = this.assembleRows(items, {
+      snapshots,
+      pharmacyNames,
+      availableQuantities,
+      pharmacyPrices,
+    })
     const pharmacyGroups = this.splitCartByPharmacy.execute(pricedLines)
     return { items: itemViews, meta: { pharmacyGroups, warnings } }
   }
@@ -121,6 +143,9 @@ export class GetCartUseCase {
         snapshot,
         pharmacyName: lookups.pharmacyNames.get(item.pharmacyId) ?? null,
         availableQuantity: lookups.availableQuantities[index] ?? 0,
+        unitPriceDiram:
+          lookups.pharmacyPrices.get(pharmacyPriceKey(item.pharmacyId, item.medicineId)) ??
+          snapshot.unitPriceDiram,
       }
       itemViews.push(toItemView(item, resolved))
       if (item.quantity > resolved.availableQuantity) {
@@ -145,7 +170,7 @@ function toItemView(item: CartItemRecord, resolved: ResolvedRow): CartItemViewDt
     pharmacyId: item.pharmacyId,
     pharmacyName: resolved.pharmacyName,
     quantity: item.quantity,
-    priceDiram: resolved.snapshot.unitPriceDiram,
+    priceDiram: resolved.unitPriceDiram,
     availableQuantity: resolved.availableQuantity,
     addedAt: item.addedAt,
   }
@@ -158,6 +183,6 @@ function toPricedLine(item: CartItemRecord, resolved: ResolvedRow): PricedCartLi
     pharmacyId: item.pharmacyId,
     pharmacyName: resolved.pharmacyName,
     quantity: item.quantity,
-    unitPriceDiram: resolved.snapshot.unitPriceDiram,
+    unitPriceDiram: resolved.unitPriceDiram,
   }
 }
