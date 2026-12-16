@@ -4,16 +4,28 @@ import { useAuthStore } from '@/shared/auth/auth-store'
 
 interface Env {
   readonly apiBaseUrl: string
+  /** Только dev: `X-Tenant-Slug` для запросов, когда Host (localhost) не определяет тенанта. */
+  readonly tenantSlug: string | null
 }
 
 const DEFAULT_API_BASE_URL = 'http://localhost:3000'
 
 export function getClientEnv(): Env {
   const raw: unknown = import.meta.env.VITE_API_BASE_URL
-  if (typeof raw === 'string' && raw.length > 0) {
-    return { apiBaseUrl: raw }
+  const rawSlug: unknown = import.meta.env.VITE_TENANT_SLUG
+  return {
+    apiBaseUrl: typeof raw === 'string' && raw.length > 0 ? raw : DEFAULT_API_BASE_URL,
+    tenantSlug: typeof rawSlug === 'string' && rawSlug.length > 0 ? rawSlug : null,
   }
-  return { apiBaseUrl: DEFAULT_API_BASE_URL }
+}
+
+const TENANT_SLUG_HEADER = 'X-Tenant-Slug'
+
+function applyTenantSlug(headers: Headers): void {
+  const { tenantSlug } = getClientEnv()
+  if (tenantSlug !== null) {
+    headers.set(TENANT_SLUG_HEADER, tenantSlug)
+  }
 }
 
 type HttpClientOptions = RequestInit
@@ -49,6 +61,7 @@ function buildHeaders(init?: HeadersInit): Headers {
   if (accessToken !== null) {
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
+  applyTenantSlug(headers)
   return headers
 }
 
@@ -117,10 +130,12 @@ function applyRefreshResult(parsed: ParsedRefreshPayload): void {
 async function refreshAccessToken(): Promise<boolean> {
   const currentRefresh = useAuthStore.getState().refreshToken
   try {
+    const headers = new Headers({ 'Content-Type': 'application/json' })
+    applyTenantSlug(headers)
     // eslint-disable-next-line no-restricted-globals -- см. performRequest.
     const response = await fetch(`${getClientEnv().apiBaseUrl}${AUTH_REFRESH_PATH}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({ refreshToken: currentRefresh }),
     })
     if (!response.ok) {

@@ -28,9 +28,50 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   vi.restoreAllMocks()
   Object.defineProperty(window, 'location', { writable: true, configurable: true, value: originalLocation })
   localStorage.clear()
+})
+
+describe('httpRequest — X-Tenant-Slug', () => {
+  it('с VITE_TENANT_SLUG добавляет заголовок X-Tenant-Slug', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await httpRequest('/whoami')
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(new Headers(init.headers).get('x-tenant-slug')).toBe('sifat')
+  })
+
+  it('без VITE_TENANT_SLUG заголовка нет (в т.ч. для super_admin)', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', '')
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await httpRequest('/whoami')
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(new Headers(init.headers).has('x-tenant-slug')).toBe(false)
+  })
+
+  it('запрос refresh тоже несёт X-Tenant-Slug', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
+    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+    const fetchMock = vi.fn((input: string, _init?: RequestInit) =>
+      input === REFRESH_URL ? new Response(JSON.stringify({ accessToken: 'a2' }), { status: 200 }) : tokenExpiredResponse(),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    stubLocationAssign()
+
+    await httpRequest('/whoami').catch(() => undefined)
+
+    const refreshCall = fetchMock.mock.calls.find(([url]) => url === REFRESH_URL)
+    expect(refreshCall).toBeDefined()
+    expect(new Headers((refreshCall as [string, RequestInit])[1].headers).get('x-tenant-slug')).toBe('sifat')
+  })
 })
 
 describe('httpRequest', () => {
