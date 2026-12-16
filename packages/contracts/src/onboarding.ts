@@ -9,11 +9,14 @@
  */
 import { z } from 'zod'
 
-/** Валидация формата телефона РТ: 9 цифр, опционально с `+992` префиксом. */
-const PHONE_REGEX = /^\+?992\d{9}$|^9\d{8}$/u
+/**
+ * Телефон РТ — только E.164 `+992` + 9 цифр с первой `3..9`. Правило совпадает с `PhoneNumber.parse`
+ * (apps/api, модуль auth) в части канонической формы: контактный номер, сохранённый заявкой, затем
+ * уходит в OTP как `subject_ref`, и форма хранения обязана быть одной.
+ */
+const PHONE_REGEX = /^\+992[3-9]\d{8}$/u
 
-export const PHONE_NUMBER_MESSAGE =
-  'Phone must be in format +992XXXXXXXXX or 9XXXXXXXX (Tajikistan)'
+export const PHONE_NUMBER_MESSAGE = 'Phone must be in format +992XXXXXXXXX (Tajikistan)'
 
 const TIN_INN_MIN = 9
 const TIN_INN_MAX = 20

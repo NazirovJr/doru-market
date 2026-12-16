@@ -73,11 +73,21 @@ describe('SubmitChainApplicationRequestSchema', () => {
     }
   })
 
-  it.each(['+992987654321', '987654321'])('contactPhone: %s — валидный формат РТ проходит', (phone) => {
+  it('contactPhone: E.164 +992XXXXXXXXX проходит', () => {
+    const phone = '+992987654321'
     expect(SubmitChainApplicationRequestSchema.parse({ ...validChainApplication, contactPhone: phone }).contactPhone).toBe(
       phone,
     )
   })
+
+  it.each(['987654321', '992987654321', '+99298765432', '+9929876543210', '+992087654321', '+7987654321'])(
+    'contactPhone: %s — не E.164 РТ, отклоняется',
+    (phone) => {
+      expect(SubmitChainApplicationRequestSchema.safeParse({ ...validChainApplication, contactPhone: phone }).success).toBe(
+        false,
+      )
+    },
+  )
 
   it('contactPhone неверного формата → ZodError с сообщением PHONE_NUMBER_MESSAGE', () => {
     const result = SubmitChainApplicationRequestSchema.safeParse({ ...validChainApplication, contactPhone: '12345' })
@@ -170,6 +180,10 @@ const validPharmacyApplication = {
 }
 
 describe('SubmitPharmacyApplicationRequestSchema', () => {
+  it.each(['987654321', '992987654321'])('phone: %s без «+» отклоняется', (phone) => {
+    expect(SubmitPharmacyApplicationRequestSchema.safeParse({ ...validPharmacyApplication, phone }).success).toBe(false)
+  })
+
   it('валидный объект (solo pharmacy, tinInn задан) проходит с дефолтом isOpen247=false', () => {
     const parsed = SubmitPharmacyApplicationRequestSchema.parse(validPharmacyApplication)
     expect(parsed.isOpen247).toBe(false)
