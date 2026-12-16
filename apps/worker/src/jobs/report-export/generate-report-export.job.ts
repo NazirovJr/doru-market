@@ -3,11 +3,13 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Inject, Injectable, Logger } from '@nestjs/common'
-import type { Job } from 'bullmq'
+import { UnrecoverableError, type Job } from 'bullmq'
 import { buildReportExportObjectKey, renderCsvRows, type ReportExportJobData } from '@dorutj/contracts'
 import { REPORT_EXPORT_DATA_BUILDER, REPORT_EXPORT_STORE } from './report-export.constants.js'
 import type { ReportExportDataBuilderPort } from './report-export-data-builder.port.js'
 import type { ReportExportStorePort } from './report-export-store.port.js'
+import { UnsupportedReportTypeError } from './registry-report-export-data-builder.adapter.js'
+import { InvalidReportParamsError } from './report-period.util.js'
 
 export const REPORT_EXPORT_LOCAL_DIR = join(tmpdir(), 'dorutj-report-exports')
 
@@ -30,6 +32,10 @@ export class GenerateReportExportJob {
     } catch (error) {
       this.logger.error(`report-export: job ${exportJobId} failed — ${error instanceof Error ? error.message : String(error)}`)
       await this.store.markFailed(exportJobId, new Date())
+      // Неподдерживаемый тип и неверные params не лечатся ретраем — BullMQ не повторяет UnrecoverableError.
+      if (error instanceof UnsupportedReportTypeError || error instanceof InvalidReportParamsError) {
+        throw new UnrecoverableError(error.message)
+      }
       throw error
     }
   }

@@ -1,9 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import type { Job } from 'bullmq'
+import { UnrecoverableError, type Job } from 'bullmq'
 import type { ReportExportJobData } from '@dorutj/contracts'
 import { GenerateReportExportJob } from './generate-report-export.job.js'
 import type { ReportExportDataBuilderPort } from './report-export-data-builder.port.js'
 import type { ReportExportStorePort } from './report-export-store.port.js'
+import { UnsupportedReportTypeError } from './registry-report-export-data-builder.adapter.js'
 
 const writeFileMock = vi.fn<(path: string, buffer: Buffer) => Promise<void>>().mockResolvedValue(undefined)
 const mkdirMock = vi.fn<(path: string, options?: unknown) => Promise<void>>().mockResolvedValue(undefined)
@@ -77,6 +78,15 @@ describe('GenerateReportExportJob', () => {
 
     await expect(job.process(buildJob({ format: 'xlsx' }))).rejects.toThrow(/xlsx/)
     expect(buildMock).not.toHaveBeenCalled()
+    expect(markFailedMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('неподдерживаемый reportType → markFailed и UnrecoverableError (без ретраев BullMQ)', async () => {
+    const { job, buildMock, markFailedMock } = buildHarness()
+    markFailedMock.mockResolvedValue(undefined)
+    buildMock.mockRejectedValue(new UnsupportedReportTypeError('pharmacy-sales', ['top-analogs']))
+
+    await expect(job.process(buildJob({ reportType: 'pharmacy-sales' }))).rejects.toThrow(UnrecoverableError)
     expect(markFailedMock).toHaveBeenCalledTimes(1)
   })
 })

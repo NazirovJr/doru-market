@@ -5,7 +5,7 @@ export interface ReportExportDataset {
   readonly columns: readonly ReportExportColumnDto[]
 }
 
-// Конкретные reportType регистрируются потребителем (TODO(DTJ-366)) — см. NullReportExportDataBuilder.
+// Реализация — RegistryReportExportDataBuilder: неизвестный reportType → UnsupportedReportTypeError.
 export interface ReportExportDataBuilderPort {
   build(reportType: string, params: Readonly<Record<string, unknown>>): Promise<ReportExportDataset>
 }
