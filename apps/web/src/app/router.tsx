@@ -80,6 +80,29 @@ const routes: RouteObject[] = [
         },
       },
       {
+        // Мои заказы покупателя: список и карточка заказа (`GET /orders/mine`).
+        path: 'orders',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/orders/orders-page')
+          return { Component }
+        },
+      },
+      {
+        path: 'orders/:id',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/orders/order-detail-page')
+          return { Component }
+        },
+      },
+      {
+        // Пункт назначения `RequestReturnButton`/кнопки возврата на карточке заказа (`?orderId=`).
+        path: 'order-returns/new',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/order-returns/order-return-new-page')
+          return { Component }
+        },
+      },
+      {
         // DTJ-284: список своих обращений в поддержку + вход в создание нового.
         path: 'support',
         lazy: async () => {

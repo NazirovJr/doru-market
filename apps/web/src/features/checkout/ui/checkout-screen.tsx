@@ -96,17 +96,22 @@ const SubmitErrorBanner = ({ error, t }: { readonly error: HttpError | null; rea
     </p>
   )
 
-function useCheckoutNavigation(navigate: NavigateFunction): { readonly goHome: () => void; readonly goLogin: () => void } {
+function useCheckoutNavigation(navigate: NavigateFunction): {
+  readonly goHome: () => void
+  readonly goLogin: () => void
+  readonly goOrder: (orderId: string) => void
+} {
   const goHome = useCallback(() => { void navigate('/') }, [navigate])
   const goLogin = useCallback(() => { void navigate('/login') }, [navigate])
-  return { goHome, goLogin }
+  const goOrder = useCallback((orderId: string) => { void navigate(`/orders/${encodeURIComponent(orderId)}`) }, [navigate])
+  return { goHome, goLogin, goOrder }
 }
 
 export const CheckoutScreen = (): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const navigate = useNavigate()
-  const { goHome, goLogin } = useCheckoutNavigation(navigate)
+  const { goHome, goLogin, goOrder } = useCheckoutNavigation(navigate)
 
   const isAuthenticated = useAuthStore((authState) => authState.accessToken !== null)
   const cartQuery = useCheckoutCart(isAuthenticated)
@@ -152,6 +157,7 @@ export const CheckoutScreen = (): ReactElement => {
         pharmacyNameById={buildPharmacyNameById(cartQuery.data.pharmacyGroups)}
         locale={locale}
         onContinue={goHome}
+        onViewOrder={goOrder}
         t={t}
       />
     )
