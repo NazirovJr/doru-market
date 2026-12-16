@@ -1,31 +1,14 @@
 /**
- * Playwright-конфиг (DTJ-417, «Что сделать» п.1). Только Chromium в R1 (`SRS-NFR-059`) —
- * `projects` намеренно содержит ровно один проект.
+ * Playwright-конфиг. В R1 только Chromium (SRS-NFR-059) — ровно один проект.
  *
- * `testMatch: '**\/*.pw.spec.ts'` — отделяет Playwright-спеки (`self-check/**`, `smoke/**`,
- * будущие `specs/**` из DTJ-418..423) от Vitest-самопроверок хелперов (`helpers/*.spec.ts`,
- * `tests/e2e/vitest.config.ts`) — оба используют один и тот же корень пакета, разное
- * расширение исключает конфликт «playwright пытается запустить vitest-спек и наоборот».
+ * `testMatch: '**\/*.pw.spec.ts'` отделяет Playwright-спеки от Vitest-самопроверок хелперов (`helpers/*.spec.ts`).
+ * `retries`: 0 локально / 1 в CI — компенсируют сетевую флакиность Docker-стека, не маскируют баги (SRS-NFR-030:
+ * детерминированность через `FixedClockAdapter`/`FixedOtpGeneratorAdapter`/`SequentialTestIdGenerator` обязательна).
+ * Таймауты выше дефолтов Playwright (30s/5s) — запас под медленную мобильную сеть.
  *
- * `retries`: `0` локально / `1` в CI (`process.env.CI`) — КОМПЕНСИРУЕТ редкую сетевую
- * флакиность Docker-стека (задержка старта контейнера, холодный TCP-connect), НЕ МАСКИРУЕТ
- * реальные баги — `SRS-NFR-030` (детерминированность через `FixedClockAdapter`/
- * `FixedOtpGeneratorAdapter`/`SequentialTestIdGenerator`, `packages/testing-kit`) остаётся
- * обязательным для каждого сценария независимо от ретраев.
- *
- * Таймауты — с запасом под Slow-3G-подобные сценарии (`SRS-NFR-0xx`, мобильный трафик РТ):
- * `timeout` (весь тест) и `expect.timeout` (одно ожидание) заметно выше Playwright-дефолтов
- * (30s/5s), чтобы не ловить ложные красные на медленной сети, а не потому что сценарии сами
- * по себе долгие.
- *
- * `executablePath` — окружение этого тикета предустанавливает Chromium ПО ФИКСИРОВАННОЙ
- * ревизии (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`, `chromium-1194`, живым прогоном
- * подтверждено: `playwright-core@1.62.1` по умолчанию ищет headless-shell ревизию `1234`,
- * которой там нет — `browserType.launch` падает с «Executable doesn't exist» без явного пути).
- * Указываем ПОЛНЫЙ Chromium (`chrome-linux/chrome`, а не headless-shell) — та единственная
- * ревизия, что реально установлена. Если версия `@playwright/test` в `package.json` этого
- * пакета изменится и путь перестанет резолвиться — заменить ревизию в пути ниже на актуальную
- * (`ls $PLAYWRIGHT_BROWSERS_PATH`).
+ * `executablePath`: окружение предустанавливает Chromium фиксированной ревизии (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`,
+ * `chromium-1194`), а `playwright-core` по умолчанию ищет другую. При смене версии `@playwright/test` обновить ревизию
+ * в пути (`ls $PLAYWRIGHT_BROWSERS_PATH`).
  */
 import { defineConfig, devices } from '@playwright/test'
 

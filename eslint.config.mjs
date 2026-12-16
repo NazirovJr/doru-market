@@ -39,16 +39,12 @@ export default tseslint.config(
       '**/test-results/**',
       '**/*.gen.ts',
       '**/drizzle/**',
-      // Локальное состояние инструментов, уже перечисленное в .gitignore. ESLint во flat-config
-      // .gitignore НЕ читает, а `.claude/worktrees/**` содержит ПОЛНЫЕ копии репозитория от
-      // агентских worktree — без этой строки `pnpm lint` линтит проект трижды, выдаёт 998
-      // дублирующихся ошибок поверх 69 настоящих и падает с «JavaScript heap out of memory»
-      // на 4 ГБ куче, то есть гейт физически не может завершиться.
+      // Локальное состояние инструментов (есть в .gitignore, но flat-config его не читает): `.claude/worktrees/**`
+      // содержит полные копии репозитория, и без исключения линт дублируется и падает по памяти.
       '.claude/**',
       '.serena/**',
       'apps/*_mobile/**',
-      // Канвас Claude Design и его рантайм — сторонний артефакт, не наш продуктовый код.
-      // Является обязательной визуальной ссылкой (docs/spec/32-design-reference.md), но не собирается.
+      // Канвас Claude Design — сторонний артефакт и визуальная ссылка (docs/spec/32-design-reference.md), не собирается.
       'docs/product/design/claude-design-canvas/**',
       // DTJ-415: фикстуры-нарушители tests/arch/fixtures/** ДОЛЖНЫ падать при линте — это их
       // единственное назначение. Исключены из обычного `pnpm lint`/`pnpm verify`, чтобы не ронять
@@ -74,23 +70,16 @@ export default tseslint.config(
       ecmaVersion: 2023,
       sourceType: 'module',
       parserOptions: {
-        // `allowDefaultProject` (DTJ-404): `*.stories.tsx` намеренно исключены из
-        // `tsconfig.json` каждого пакета (Storybook собирается отдельно, не участвует в
-        // `tsc --noEmit` продуктовой сборки) — без этого typescript-eslint падает с
-        // parsing error «was not found by the project service» на каждом файле историй.
-        // Глобы без `**` (typescript-eslint запрещает рекурсивный `**` в этой опции) —
-        // перечислены явно по фактической глубине `src/components/<component>/*.stories.tsx`.
+        // `*.stories.tsx` исключены из `tsconfig.json` пакетов (Storybook собирается отдельно), поэтому без
+        // `allowDefaultProject` typescript-eslint не находит для них проект. Глобы без `**` (запрещён опцией),
+        // по фактической глубине `src/components/<component>/*.stories.tsx`.
         projectService: {
           allowDefaultProject: [
             'packages/ui/src/components/*/*.stories.tsx',
             'packages/ui/src/components/*/*/*.stories.tsx',
           ],
           defaultProject: 'packages/ui/.storybook/tsconfig.json',
-          // DTJ-405: DTJ-404 создал 8 файлов `*.stories.tsx` — ровно порог `allowDefaultProject`
-          // по умолчанию (typescript-eslint предупреждает про производительность при >8). DTJ-405
-          // добавил ещё 2 (`otp-input`/`phone-input`), порог превышен — явный числовой лимит вместо
-          // ошибки парсинга. `*.stories.tsx` — Storybook-демонстрация, не продуктовый код,
-          // производительность линтинга остаётся приемлемой при этом количестве файлов.
+          // Историй больше дефолтного порога `allowDefaultProject` (8); лимит поднят явно, на скорость линта почти не влияет.
           maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 20,
         },
         tsconfigRootDir: import.meta.dirname,

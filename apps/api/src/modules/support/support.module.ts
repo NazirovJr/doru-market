@@ -1,52 +1,14 @@
 /**
- * NestJS-модуль `support` (EP-14, DTJ-270). Barrel-файл (D-27): правится ТОЛЬКО добавлением
- * строк, перечитать перед правкой, конфликты слияния — за архитектором.
+ * NestJS-модуль `support` (EP-14). Barrel-файл (D-27): правится только добавлением строк.
  *
- * DTJ-270 наполняет `providers`/`controllers` ПУСТЫМИ массивами намеренно (тот же приём, что
- * `payments.module.ts` DTJ-236/`returns.module.ts` DTJ-270) — на этом шаге модуль несёт только
- * физический каркас (Drizzle-схема `db/schema/support.ts`, публичный фасад `index.ts`). Ни
- * одного use case/адаптера этого модуля ещё не существует — биндить нечего. Модуль тем не менее
- * ЗАРЕГИСТРИРОВАН в `AppModule.imports` (см. `app.module.ts`), тот же приём, что `ReturnsModule`
- * (правило 2 AGENTS.md — «пустой, но подключённый» модуль отличается от «написанного, но
- * неподключённого кода»).
+ * `SUPPORT_FACADE` (`index.ts`) биндится `useFactory`, оборачивающим use case'ы `CreateSupportTicketUseCase`,
+ * `CreateAutoSupportTicketUseCase` и `EscalateTicketPriorityUseCase` (тот же приём, что `PAYMENTS_FACADE`);
+ * поэтому он объявлен ПОСЛЕ них. `EscalateTicketPriorityController` (internal-мост `apps/worker → apps/api`)
+ * вызывает use case только через фасад. `SupportTicketsController` использует `AuthGuard`/`RolesGuard`, отсюда
+ * `imports: [AuthModule]`.
  *
- * DTJ-278 (домен `SupportTicket`/`SupportTicketMessage`, VO, ошибки) — ЧИСТЫЙ `domain/`, ноль
- * `@nestjs/*`-импортов (`02` §2.6) — НЕ требует правки этого файла.
- *
- * DTJ-279 (`CreateSupportTicketUseCase` + порты + адаптеры) добавляет провайдеры сюда строками
- * (D-27) — единственная точка создания обращения (SRS-ADM-053/074).
- *
- * DTJ-280 (`EscalateTicketPriorityUseCase` + `EscalateTicketPriorityController` internal-мост
- * `apps/worker → apps/api`) добавляет провайдер/контроллер той же строчной аддитивной техникой.
- *
- * DTJ-281 (`SupportFacade` реальный, `CreateAutoSupportTicketUseCase`) — `SUPPORT_FACADE`
- * (`index.ts`) забинжен `useFactory`, оборачивающим три use case'а модуля в форму `SupportFacade`
- * (тот же приём, что `PAYMENTS_FACADE` в `payments.module.ts`, DTJ-249). С этого тикета
- * `EscalateTicketPriorityController` тоже вызывает `EscalateTicketPriorityUseCase` ТОЛЬКО через
- * этот фасад (единообразие точки входа, ticket «Что сделать» п.3) — поэтому порядок объявления
- * провайдеров ниже важен: `SUPPORT_FACADE` объявлен ПОСЛЕ трёх use case'ов, от которых зависит.
- *
- * Модуль `disputes` (EP-14, `order_disputes`/`dispute_status_history`) НЕ заводится этим файлом
- * и НЕ входит в этот диапазон тикетов (D-EP11-6) — таблицы существуют как фундамент
- * (`db/schema/support.ts`), домен/use case поверх них — R3-3 за флагом
- * `disputes_workflow_enabled`.
- *
- * DTJ-282 — `SupportTicketsController` (REST API обращений, `GET`/`POST .../messages`/
- * `POST .../status`, `presentation/support-tickets.controller.ts`) + 3 новых use case'а
- * (`ListSupportTicketsUseCase`/`GetSupportTicketUseCase`/`AddSupportTicketMessageUseCase`/
- * `ChangeSupportTicketStatusUseCase` — сверх буквального `files_owned` тикета, см. их JSDoc, тот
- * же приём, что `support-unit-of-work.port.ts` DTJ-279). `imports: [AuthModule]` — ДОБАВЛЕНО:
- * контроллер первый в этом модуле использующий `AuthGuard`/`RolesGuard` (`EscalateTicketPriorityController`,
- * DTJ-280, использует отдельный `SupportInternalServiceGuard`, не `AuthModule`) — тот же приём,
- * что `imports: [AuthModule, ...]` в `payments.module.ts`/`orders.module.ts`.
- *
- * При слиянии `feat/ep-11-returns-flow` (EP-11, DTJ-273) в `development`: та ветка независимо
- * добавляла ПЕРВЫЙ провайдер `SUPPORT_FACADE` через `useFactory`, оборачивающий только
- * `CreateSupportTicketUseCase.execute` в метод `createAutoOrManualTicket` — более ранний и бедный
- * вариант той же идеи, что уже реализованный ниже (DTJ-281) трёхметодный фасад. Оставлена версия
- * DTJ-281 (полнее, независимо верифицирована `pnpm verify` — apps/api 2171 тестов, см.
- * `docs/history/state-log-to-2026-09-06.md` §13.25); `returns`-сторона (`ReturnsSupportFacadeAdapter`)
- * адаптирована под неё при разрешении конфликта.
+ * Модуль `disputes` (`order_disputes`, `dispute_status_history`) здесь не заводится: таблицы есть в
+ * `db/schema/support.ts`, домен поверх них — R3-3 за флагом `disputes_workflow_enabled` (D-EP11-6).
  */
 import { Module } from '@nestjs/common'
 import { AuthModule } from '@/modules/auth/index.js'
