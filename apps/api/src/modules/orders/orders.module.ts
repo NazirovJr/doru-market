@@ -1,114 +1,18 @@
 /**
- * NestJS-модуль `orders` (EP-09, DTJ-220). Barrel-файл (D-27): правится ТОЛЬКО добавлением
- * строк, перечитать перед правкой, конфликты слияния — за архитектором.
+ * NestJS-модуль `orders`. Barrel-файл (D-27): правится ТОЛЬКО добавлением строк, перечитать
+ * перед правкой.
  *
- * DTJ-223 (корзина) наполняет `providers` первый раз — `CartRepository` (Drizzle,
- * `unique_cart_medicine_pharmacy`) и 4 use case'а `application/cart/**`. Остальные провайдеры
- * (домен `Order`/`OrderItem` — DTJ-221/222, checkout — DTJ-227+, адаптеры оставшихся портов
- * `application/ports/*.port.ts` к `inventory`/`prescriptions`/`onboarding`/`tenancy`/
- * `delivery`/`payments`) — последующими тикетами по мере готовности, см.
- * `tickets/ep06-cart-checkout-money/README.md` «Порядок выполнения».
+ * Межмодульные порты (`CATALOG_FACADE_PORT`, `INVENTORY_FACADE_PORT`, `ONBOARDING_FACADE_PORT`,
+ * `TENANCY_FACADE_PORT`, `PAYMENT_INVOICE_PORT`, `REFUND_FACADE_PORT`, ...) привязаны к реальным
+ * адаптерам в `infrastructure/**` или `useExisting` на реализации `payments`. Исключение без
+ * реального модуля — `PRESCRIPTIONS_FACADE_PORT` (`NoVerifiedPrescriptionsFacadeAdapter`: в R1
+ * верифицированных рецептов не существует, Rx-позиции исключаются из checkout по SRS-ORD-015).
  *
- * `CATALOG_FACADE_PORT` — TODO(DTJ-227): `AddCartItemUseCase` (DTJ-223) — ПЕРВЫЙ реальный
- * потребитель этого порта (объявлен в DTJ-220 «на будущее», для `CheckoutUseCase`). Без
- * провайдера на этот токен `AddCartItemUseCase` не резолвится Nest'ом и `node dist/main.js`
- * не стартует — правило 10 AGENTS.md («Зависишь от несделанного тикета → застабь порт
- * null-адаптером с TODO и ссылкой на тикет») предписывает именно это, а не отказ от
- * регистрации use case'а (что было бы «написанным, но неподключённым компонентом», правило 2
- * AGENTS.md). `UnimplementedCatalogFacadeAdapter` ниже — временная безопасная деградация
- * (пустые `Map`, никаких бросков): реальный адаптер поверх `CatalogFacade`
- * (`modules/catalog/index.ts`, уже полностью реализован DTJ-096/097) заводит DTJ-227 —
- * явно вне периметра DTJ-223 («Риски»: «здесь только контракт + мок в тестах»). Конфликт
- * между буквальным текстом тикета DTJ-223 (не заводить адаптер) и правилом 2 AGENTS.md
- * (не оставлять написанное неподключённым) решён в пользу AGENTS.md — документ стоит выше
- * `tickets/` в иерархии конфликтов самого же `AGENTS.md` («Карта документов»).
- *
- * `INVENTORY_FACADE_PORT` (DTJ-224) — тот же приём: `AvailabilityCalculator.getStockQuantity`
- * первый реальный потребитель, реального адаптера поверх `modules/inventory` ещё нет (нет даже
- * публичного фасада `modules/inventory/index.ts` на момент DTJ-224 — проверено). `0` от
- * `UnimplementedInventoryFacadeAdapter.getStockQuantity` безопасен: `AvailabilityCalculator`
- * НИКОГДА не блокирует покупку своим результатом (D-EP09-12 §2) — временно `availableQuantity`
- * в ответе `GetCartUseCase` будет `0` для ВСЕХ товаров до DTJ-227, что лишь консервативно
- * предупреждает пользователя, не мешает добавить товар в корзину или оформить заказ.
- * `reserveStock`/`releaseStock` — ЗАПИСЬ (D-EP09-11): бросают, не no-op.
- *
- * `ONBOARDING_FACADE_PORT` (DTJ-225, доработка по замечанию CTO) — `GetCartUseCase` первый
- * реальный потребитель `getPharmacyNames`. `UnimplementedOnboardingFacadeAdapter.getPharmacyNames`
- * → пустая `Map` (ЧТЕНИЕ, D-EP09-11) — `GetCartUseCase` трактует отсутствие записи как «имя
- * неизвестно» (`pharmacyName: null`), НЕ подставляет `pharmacyId` — именно это и было
- * замечанием CTO по исходной версии тикета.
- *
- * D-EP09-16 (`docs/history/briefs/ep09-cto-brief.md`, решение CTO, отменяет прежние дефолты
- * `isPharmacyActive`/`hasExpiredReservedBatch` этого файла): уточнение D-EP09-11 — «чтение
- * данных» (пустое значение честно значит «данных нет») и «чтение-разрешение» (вопрос «можно
- * ли») — РАЗНЫЕ категории. У чтения-разрешения нет безопасного дефолта: `true` пропускает
- * запрещённое, `false` изображает отказ, которого никто не выносил. Обе заглушки ниже —
- * `UnimplementedOnboardingFacadeAdapter.isPharmacyActive` (SRS-DOM-012, обход
- * `PharmacySuspendedError`) и `UnimplementedInventoryFacadeAdapter.hasExpiredReservedBatch`
- * (REQ-REG-6, обход запрета продажи просроченного) — теперь БРОСАЮТ, как запись.
- *
- * `REFUND_FACADE_PORT` (DTJ-232) — контракт к EP-11, заморожен до волны 8
- * (`docs/history/briefs/ep09-cto-brief.md` D-EP09-28). `UnimplementedRefundFacadeAdapter.refundFull` —
- * ЗАПИСЬ (возврат денег) — БРОСАЕТ, не «успешно» возвращает ноль сомони (D-EP09-16/28).
- * Владелец маркера — `TODO(EP-11)` (эпик документирован, не нарезан на тикеты — тот же приём,
- * утверждённый CTO для `TODO(R2-4)`, D-EP09-8).
- *
- * **РЕШЕНО (DTJ-227, D-EP09-19).** Все четыре абзаца выше (`CATALOG_FACADE_PORT`/
- * `INVENTORY_FACADE_PORT`/`ONBOARDING_FACADE_PORT`/`ORDER_REPOSITORY_PORT`) описывают
- * ИСТОРИЮ — почему заглушки появились и какая деградация была безопасна. Этим тикетом все
- * четыре null-адаптера СНЯТЫ из `providers` (реальные `CatalogFacadeAdapter`/
- * `InventoryFacadeAdapter`/`OnboardingFacadeAdapter`/`DrizzleOrderRepository`,
- * `infrastructure/adapters|repositories/**`). `UnimplementedInventoryFacadeAdapter`/
- * `UnimplementedOnboardingFacadeAdapter` остаются в файле (экспортированы, конструируются
- * НАПРЯМУЮ юнит-тестом `orders.module.spec.ts`, не через DI) — их поведение (D-EP09-16, бросок
- * на чтении-разрешении) по-прежнему проверяется, просто больше не забинжено в `@Module`. Также
- * добавлены: `PAYMENT_INVOICE_PORT` (`NullPaymentInvoiceAdapter` — по-прежнему бросает,
- * TODO(DTJ-242)), `ORDERS_UNIT_OF_WORK` (Drizzle, D-EP09-21), `IDEMPOTENCY_ATTEMPT_ADAPTER`
- * (D-EP09-18) и `CheckoutUseCase` сам.
- *
- * **РЕШЕНО (DTJ-228/229/230).** `CalculateOrderCostService`/`ResolveBillingStrategyService`
- * (DTJ-228), `ResolveDeliveryAddressService`/`CodPolicyService`/`PaymentMethodEnabledPolicyService`
- * + реальные `TENANCY_FACADE_PORT`/`USER_ADDRESS_FACADE_PORT` (DTJ-229),
- * `ExcludeUnverifiedRxItemsService` (DTJ-230) добавлены в `providers` и подключены в
- * `CheckoutUseCase`. `DELIVERY_FACADE_PORT`/`PRESCRIPTIONS_FACADE_PORT` — НОВЫЕ null-адаптеры
- * (реальных модулей `delivery`/`prescriptions` всё ещё нет, см. их JSDoc ниже перед `@Module`).
- *
- * **РЕШЕНО (DTJ-241).** `NullPaymentInvoiceAdapter` СНЯТ — `PAYMENT_INVOICE_PORT` биндится
- * `{ useExisting: PaymentInvoiceAdapter }` (реализация `payments`-модуля, ре-экспортирована
- * `payments/index.js`). `imports` получил `PaymentsModule` (одностороннее — `orders → payments`
- * уже существовало с DTJ-227, сам порт; `forwardRef` НЕ нужен — `payments` НЕ импортирует
- * `orders` в обратную сторону, см. JSDoc `payments.module.ts`, раздел про
- * `RetryPaymentUseCase`/`no-circular`).
- *
- * `RetryPaymentUseCase`/`RetryPaymentController`/`OrderNotRetryableError` (DTJ-241, SRS-PAY-041,
- * `POST /orders/:id/retry-payment`) — размещены ЗДЕСЬ (`orders`), а НЕ в `payments`, вопреки
- * буквальному `files_owned` тикета DTJ-241: буквальное размещение потребовало бы `payments`
- * читать заказ через `OrdersFacade` (`orders`), что при уже существующей `orders → payments`
- * дало бы циклическую зависимость МОДУЛЕЙ на уровне статических ES-импортов — `pnpm arch:check`
- * (`dependency-cruiser`, встроенное правило `no-circular`) отклоняет это как ошибку, `forwardRef`
- * циклический ES-импорт не убирает (только DI-резолвинг Nest). Реализовано вместо этого:
- * `RetryPaymentUseCase` вызывает УЖЕ существующий `PAYMENT_INVOICE_PORT` (тот же порт, что
- * `CheckoutUseCase`) через `OrdersFacade`/`ORDER_REPOSITORY_PORT` этого же модуля — граф остаётся
- * ОДНОНАПРАВЛЕННЫМ (`orders → payments`). См. DISPUTED в отчёте сдачи DTJ-241.
- *
- * **РЕШЕНО (DTJ-245).** `UnimplementedRefundFacadeAdapter` СНЯТ (класс удалён целиком, не
- * оставлен неиспользуемым — не тестируется напрямую нигде, в отличие от `UnimplementedInventory
- * FacadeAdapter`/`UnimplementedOnboardingFacadeAdapter` выше) — `REFUND_FACADE_PORT` биндится
- * `{ useExisting: RefundFacadeAdapter }` (реализация `payments`-модуля, ре-экспортирована
- * `payments/index.js`, тот же приём, что `PAYMENT_INVOICE_PORT`/DTJ-241). Полный рефанд теперь
- * реально возвращает деньги через `PaymentProvider.refund()` + пишет `escrow_ledger` —
- * `CancelOrderUseCase` больше не бросает на non-cash отмене.
+ * `RetryPaymentUseCase`/`RetryPaymentController` (SRS-PAY-041) живут здесь, а не в `payments`:
+ * `orders → payments` уже есть, обратная зависимость замкнула бы ES-цикл (`no-circular` в
+ * `arch:check`; `forwardRef` его не убирает).
  */
 import { Global, Module } from '@nestjs/common'
-import {
-  type InventoryFacadePort,
-  type InventoryFacadeError,
-  type BatchSubstitutionError,
-  type ReleaseStockItemCommand,
-  type ReserveStockItemCommand,
-  type ReservedStockLine,
-} from './application/ports/inventory-facade.port.js'
-import { type OnboardingFacadePort } from './application/ports/onboarding-facade.port.js'
 import { CART_REPOSITORY_DRIZZLE_PROVIDER } from './infrastructure/repositories/cart.repository.js'
 import { CART_HOLD_STORE_REDIS_PROVIDER } from './infrastructure/adapters/redis-cart-hold-store.adapter.js'
 import { AddCartItemUseCase } from './application/cart/add-cart-item.use-case.js'
@@ -124,7 +28,6 @@ import { REFUND_FACADE_PORT } from './application/ports/refund-facade.port.js'
 import { OrdersFacade } from './application/orders.facade.js'
 import { ORDERS_FACADE, ORDER_CANCELLATION, PHARMACY_ORDERS_CANCELLATION } from './index.js'
 import { CancelOrderUseCase } from './application/order-lifecycle/cancel-order.use-case.js'
-import type { Result } from '@dorutj/domain-kernel'
 // DTJ-227 (checkout) — снимает 4 null-адаптера ниже (D-EP09-19) и добавляет оркестрацию.
 import { CatalogModule } from '@/modules/catalog/catalog.module.js'
 import { OnboardingModule } from '@/modules/onboarding/onboarding.module.js'
@@ -153,14 +56,9 @@ import { MergeGuestCartUseCase } from './application/cart/merge-guest-cart.use-c
 import { CartIdentityGuard } from './presentation/cart/guards/cart-identity.guard.js'
 import { CartController } from './presentation/cart/cart.controller.js'
 import { AuthModule } from '@/modules/auth/auth.module.js'
-// DTJ-228/229/230 (расчёт стоимости, адрес/COD/способ оплаты, Rx-исключение) — снимает
-// DELIVERY_FACADE_PORT/PRESCRIPTIONS_FACADE_PORT null-адаптерами ниже (порты DTJ-220,
-// реальных модулей `delivery`/`prescriptions` ещё нет, тот же приём D-EP09-19/правило 3
-// AGENTS.md) и добавляет TENANCY_FACADE_PORT/USER_ADDRESS_FACADE_PORT (реальные адаптеры) +
-// все шесть application-сервисов расчёта/политик.
-import type { DeliveryFacadePort } from './application/ports/delivery-facade.port.js'
+// Расчёт стоимости, адрес/COD/способ оплаты, Rx-исключение (DTJ-228/229/230).
 import { DELIVERY_FACADE_PORT } from './application/ports/delivery-facade.port.js'
-import type { PrescriptionsFacadePort } from './application/ports/prescriptions-facade.port.js'
+import { NoVerifiedPrescriptionsFacadeAdapter } from './infrastructure/adapters/no-verified-prescriptions-facade.adapter.js'
 import { PRESCRIPTIONS_FACADE_PORT } from './application/ports/prescriptions-facade.port.js'
 import { TenancyModule } from '@/modules/tenancy/tenancy.module.js'
 import { DeliveryModule } from '@/modules/delivery/delivery.module.js'
@@ -263,161 +161,6 @@ import { ANALYTICS_FACADE_PORT_PROVIDER } from './infrastructure/adapters/analyt
 import { RecordOrdersPlacedService } from './application/checkout/record-orders-placed.service.js'
 
 /**
- * `UnimplementedCatalogFacadeAdapter`/`UnimplementedOrderRepositoryAdapter` (DTJ-220/222) —
- * СНЯТЫ этим тикетом (D-EP09-19): реальные `CatalogFacadeAdapter`
- * (`infrastructure/adapters/catalog-facade.adapter.ts`) и `DrizzleOrderRepository`
- * (`infrastructure/repositories/order.repository.ts`) заменяют их провайдеры целиком в
- * `@Module` ниже — см. `CATALOG_FACADE_PORT_PROVIDER`/`ORDER_REPOSITORY_DRIZZLE_PROVIDER`.
- *
- * NullAdapter (DTJ-224, тот же приём, что выше — правило 15 AGENTS.md, TODO(DTJ-227) в JSDoc
- * модуля). `reserveStock`/`releaseStock` — ЗАПИСЬ (D-EP09-11) — бросают. `getStockQuantity` —
- * ЧТЕНИЕ ДАННЫХ (D-EP09-11/16) — `0`, безопасно: результат `AvailabilityCalculator` никогда не
- * блокирует покупку (D-EP09-12 §2), временный `0` — консервативное предупреждение, не отказ в
- * обслуживании. `hasExpiredReservedBatch` — ЧТЕНИЕ-РАЗРЕШЕНИЕ (D-EP09-16, решение CTO,
- * ОТМЕНЯЕТ прежнее «`always false`» — у вопроса «просрочена ли партия» нет безопасного дефолта:
- * `false` от заглушки означало бы «нет» и обходило бы REQ-REG-6) — теперь БРОСАЕТ, как запись.
- * Экспортирован для юнит-теста (`orders.module.spec.ts`) — иначе поведение заглушки
- * непроверяемо, класс жил только внутри модуля.
- */
-export class UnimplementedInventoryFacadeAdapter implements InventoryFacadePort {
-  reserveStock(
-    _pharmacyId: string,
-    _items: readonly ReserveStockItemCommand[],
-  ): Promise<Result<readonly ReservedStockLine[], InventoryFacadeError>> {
-    return Promise.reject(
-      new Error('InventoryFacadePort.reserveStock() has no implementation yet — TODO(DTJ-227): bind a real adapter.'),
-    )
-  }
-
-  releaseStock(_items: readonly ReleaseStockItemCommand[]): Promise<void> {
-    return Promise.reject(
-      new Error('InventoryFacadePort.releaseStock() has no implementation yet — TODO(DTJ-227): bind a real adapter.'),
-    )
-  }
-
-  hasExpiredReservedBatch(_orderId: string): Promise<boolean> {
-    return Promise.reject(
-      new Error(
-        'InventoryFacadePort.hasExpiredReservedBatch() has no implementation yet — TODO(DTJ-227): bind a real adapter. ' +
-          'D-EP09-16: чтение-разрешение без безопасного дефолта, false обошёл бы REQ-REG-6.',
-      ),
-    )
-  }
-
-  /** ДОБАВЛЕНО (DTJ-312 доработка) — тот же класс решения, что `hasExpiredReservedBatch` выше: пустой массив означало бы «ничего не просрочено», обходя REQ-REG-6. */
-  findExpiredReservedItemIds(_orderId: string): Promise<readonly string[]> {
-    return Promise.reject(
-      new Error('InventoryFacadePort.findExpiredReservedItemIds() has no implementation yet — TODO(DTJ-227): bind a real adapter.'),
-    )
-  }
-
-  getStockQuantity(_pharmacyId: string, _medicineId: string): Promise<number> {
-    return Promise.resolve(0)
-  }
-
-  /**
-   * DTJ-302 — метод добавлен в интерфейс ПОСЛЕ того, как DTJ-227 заменил этот класс в DI (см.
-   * JSDoc файла выше «РЕШЕНО (DTJ-227)») — этот стаб больше нигде не биндится, кроме прямого
-   * конструирования в `orders.module.spec.ts`; реальная реализация уже есть в
-   * `InventoryFacadeAdapter.reserveForOrder` (`infrastructure/adapters/inventory-facade.adapter.ts`).
-   * Бросает, как `reserveStock`/`releaseStock` выше (та же категория — ЗАПИСЬ/резервирование,
-   * D-EP09-11) — существует исключительно чтобы `implements InventoryFacadePort` продолжал типиться.
-   */
-  // eslint-disable-next-line max-params -- сигнатура фиксирована интерфейсом `InventoryFacadePort.reserveForOrder` (позиционные параметры порта, не выбор этого файла).
-  reserveForOrder(
-    _pharmacyId: string,
-    _medicineId: string,
-    _batchNumber: string,
-    _quantity: number,
-  ): Promise<Result<{ readonly batchId: string }, BatchSubstitutionError>> {
-    return Promise.reject(
-      new Error(
-        'InventoryFacadePort.reserveForOrder() has no implementation on this legacy stub — see ' +
-          'InventoryFacadeAdapter for the real implementation (DTJ-302/DTJ-227).',
-      ),
-    )
-  }
-
-  /** DTJ-303 — тот же приём, что `reserveForOrder` выше: метод добавлен интерфейсом после того, как DTJ-227 заменил этот класс в DI. Бросает — та же категория ЗАПИСЬ (сигнализирует расхождение остатка), что `reserveStock`/`releaseStock`/`reserveForOrder`. */
-  reconcileZeroStock(_medicineId: string, _batchId: string): Promise<void> {
-    return Promise.reject(
-      new Error(
-        'InventoryFacadePort.reconcileZeroStock() has no implementation on this legacy stub — see ' +
-          'InventoryFacadeAdapter for the real implementation (DTJ-303/DTJ-227).',
-      ),
-    )
-  }
-}
-
-/**
- * NullAdapter (DTJ-225, доработка по замечанию CTO — тот же приём, что выше, правило 15
- * AGENTS.md, TODO(DTJ-227) в JSDoc модуля). `getPharmacyNames` — ЧТЕНИЕ ДАННЫХ (D-EP09-11) —
- * пустая `Map`, безопасно: `GetCartUseCase` трактует отсутствие записи как «имя неизвестно» и
- * отдаёт `pharmacyName: null`, НИКОГДА не подставляет `pharmacyId`. `isPharmacyActive` —
- * ЧТЕНИЕ-РАЗРЕШЕНИЕ (D-EP09-16, решение CTO, ОТМЕНЯЕТ прежнее «`true` — консервативный дефолт»
- * — для вопроса «можно ли продавать через эту аптеку» консервативно ровно наоборот: `true` от
- * заглушки означало бы отключённую проверку приостановки аптеки, SRS-DOM-012, обход
- * `PharmacySuspendedError`) — теперь БРОСАЕТ, как запись. Экспортирован для юнит-теста.
- */
-export class UnimplementedOnboardingFacadeAdapter implements OnboardingFacadePort {
-  isPharmacyActive(_pharmacyId: string): Promise<boolean> {
-    return Promise.reject(
-      new Error(
-        'OnboardingFacadePort.isPharmacyActive() has no implementation yet — TODO(DTJ-227): bind a real adapter. ' +
-          'D-EP09-16: чтение-разрешение без безопасного дефолта, true обошёл бы SRS-DOM-012.',
-      ),
-    )
-  }
-
-  getPharmacyNames(): Promise<ReadonlyMap<string, string>> {
-    return Promise.resolve(new Map())
-  }
-}
-
-/**
- * NullAdapter (DTJ-228, тот же приём — правило 15 AGENTS.md, TODO(EP-13) в JSDoc модуля).
- * Реального модуля `delivery` физически нет (EP-13, JSDoc порта: «стартует волной 9»).
- * `calculateFee` — НЕ вызывается сегодня в проде вовсе: `CalculateOrderCostService.
- * resolveDeliveryFee` короtит на `pharmacyGeoPoint === null` (известный пробел
- * `OnboardingFacadePort`, `CalculateOrderCostInput` JSDoc) — этот адаптер существует ТОЛЬКО
- * чтобы `TENANCY_FACADE_PORT`-соседний токен `DELIVERY_FACADE_PORT` резолвился Nest'ом (иначе
- * `CalculateOrderCostService`/`CheckoutUseCase` не собираются). Бросает, не «правдоподобный
- * 0» — если предположение «порт не вызывается» когда-нибудь перестанет быть верным (`Onboarding
- * FacadePort` начнёт нести геоточку аптеки), тихий `0` дал бы неверную (заниженную) стоимость
- * доставки клиенту молча — тот же класс риска, что D-EP09-16 для чтения-разрешения.
- */
-export class UnimplementedDeliveryFacadeAdapter implements DeliveryFacadePort {
-  calculateFee(): Promise<bigint> {
-    return Promise.reject(
-      new Error('DeliveryFacadePort.calculateFee() has no implementation yet — TODO(EP-13): bind a real adapter.'),
-    )
-  }
-}
-
-/**
- * NullAdapter (DTJ-230, тот же приём). Модуль `prescriptions` не закреплён ни за одним EP
- * (`prescriptions-facade.port.ts` JSDoc) — владелец/срок неизвестны. В ОТЛИЧИЕ от
- * `UnimplementedDeliveryFacadeAdapter` выше, ЭТОТ порт РЕАЛЬНО вызывается в проде уже сегодня
- * (`ExcludeUnverifiedRxItemsService` — на КАЖДОЙ Rx-позиции корзины). `isVerifiedFor` —
- * ЧТЕНИЕ-РАЗРЕШЕНИЕ (D-EP09-16, та же формулировка, что в шапке файла: «`true` пропускает
- * запрещённое, `false` изображает отказ, которого никто не выносил») — БРОСАЕТ, НЕ `false`:
- * `false`-заглушка тихо исключала бы ЛЮБУЮ Rx-позицию ЛЮБОГО customer'а из ЛЮБОГО checkout
- * без базы для этого решения, неотличимо от «этот конкретный рецепт не верифицирован».
- * Практическое следствие — checkout корзины с Rx-позицией ломается 500-кой до появления
- * реального модуля; корзины без Rx-позиций не затронуты (порт не вызывается для них вовсе).
- */
-export class UnimplementedPrescriptionsFacadeAdapter implements PrescriptionsFacadePort {
-  isVerifiedFor(): Promise<boolean> {
-    return Promise.reject(
-      new Error(
-        'PrescriptionsFacadePort.isVerifiedFor() has no implementation yet — TODO(prescriptions module, owner TBD): bind a real adapter. ' +
-          'D-EP09-16: чтение-разрешение без безопасного дефолта, false «изобразил» бы отказ, которого никто не выносил.',
-      ),
-    )
-  }
-}
-
-/**
  * **РЕШЕНО (DTJ-242).** `@Global()` — добавлено ЗДЕСЬ, не правкой `payments.module.ts` под
  * `imports: [OrdersModule]`. `HandlePaymentWebhookUseCase`/`OrdersFacadeAdapter` (DTJ-242,
  * `payments`) — ПЕРВЫЙ реальный потребитель `ORDERS_FACADE` за пределами `orders`,
@@ -500,14 +243,13 @@ export class UnimplementedPrescriptionsFacadeAdapter implements PrescriptionsFac
     MergeGuestCartUseCase,
     CartIdentityGuard,
     // DTJ-228/229/230 — расчёт стоимости checkout, снэпшот billing_strategy, адрес/COD/способ
-    // оплаты, Rx-исключение (см. JSDoc импортов выше про null-адаптеры DELIVERY_FACADE_PORT/
-    // PRESCRIPTIONS_FACADE_PORT).
+    // оплаты, Rx-исключение.
     TENANCY_FACADE_PORT_PROVIDER,
     { provide: ORDERS_PAYMENTS_FACADE_PORT, useExisting: COMMISSION_RATE_RESOLVER },
     USER_ADDRESS_FACADE_PORT_PROVIDER,
     DeliveryFacadeAdapter,
     { provide: DELIVERY_FACADE_PORT, useClass: DeliveryFacadeAdapter },
-    { provide: PRESCRIPTIONS_FACADE_PORT, useClass: UnimplementedPrescriptionsFacadeAdapter },
+    { provide: PRESCRIPTIONS_FACADE_PORT, useClass: NoVerifiedPrescriptionsFacadeAdapter },
     CalculateOrderCostService,
     ResolveBillingStrategyService,
     ResolveDeliveryAddressService,
