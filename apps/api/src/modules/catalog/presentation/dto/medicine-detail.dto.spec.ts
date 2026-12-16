@@ -12,7 +12,7 @@
  *   3. `imageUrl: null` сохраняется как `null` (НЕ подменяется на плейсхолдер — SRS-CAT-007:
  *      бэкенд не рендерит SVG, фронт по `dosageFormClass`).
  *   4. `controlCategory` строковый enum уже в БД-форме (`prescription_only`, не `prescriptionOnly`).
- *   5. `offers: []` и `hasAnalogs: false` проходят как есть (TODO-стабы).
+ *   5. `offers` и `hasAnalogs` проходят как есть.
  *
  * @see docs/spec/20-module-catalog-search.md SRS-CAT-049
  */
@@ -103,7 +103,7 @@ describe('toMedicineDetailDto (DTJ-095, SRS-CAT-049)', () => {
     expect(dto.controlCategory).toBe('prescription_only')
   })
 
-  it('5. offers: [] и hasAnalogs: false проходят как есть (TODO-стабы DTJ-101)', () => {
+  it('5. offers и hasAnalogs проходят как есть', () => {
     const record = makeRecord()
     const dto = toMedicineDetailDto(makeDetail(record, null))
     expect(dto.offers).toEqual([])

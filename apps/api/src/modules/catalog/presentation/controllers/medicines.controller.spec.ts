@@ -114,7 +114,7 @@ async function captureLocale(
     { execute: executeSpy } as unknown as GetMedicineDetailUseCase,
     listMedicines,
   )
-  await controller.getById(id, rawLocale)
+  await controller.getById(id, rawLocale, undefined, undefined, undefined)
   // `holder.value` — это `ExecuteArg | null`, и его `locale` — конкретное
   // `'tj' | 'ru' | undefined` через опциональную цепочку.
   return holder.value === null ? undefined : holder.value.locale
@@ -123,7 +123,7 @@ async function captureLocale(
 describe('MedicinesController.getById (DTJ-095, SRS-CAT-049)', () => {
   it('1. возвращает { data: MedicineDetailDto } со всеми полями SRS-CAT-049', async () => {
     const { controller } = makeControllerWithMock({})
-    const result = await controller.getById('00000000-0000-4000-8000-000000000001', 'tj')
+    const result = await controller.getById('00000000-0000-4000-8000-000000000001', 'tj', undefined, undefined, undefined)
     expect(result.data.id).toBe('00000000-0000-4000-8000-000000000001')
     expect(result.data.tradeName).toBe('Nurofen')
     expect(result.data.dosageFormClass).toBe('tablet')
@@ -148,7 +148,7 @@ describe('MedicinesController.getById (DTJ-095, SRS-CAT-049)', () => {
       detailError: new NotFoundError({ resource: 'medicine' }),
     })
     await expect(
-      controller.getById('00000000-0000-4000-8000-000000000099', 'tj'),
+      controller.getById('00000000-0000-4000-8000-000000000099', 'tj', undefined, undefined, undefined),
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 
@@ -160,7 +160,7 @@ describe('MedicinesController.getById (DTJ-095, SRS-CAT-049)', () => {
       detailError: new NotFoundError({ resource: 'medicine' }),
     })
     await expect(
-      controller.getById('00000000-0000-4000-8000-000000000001', 'tj'),
+      controller.getById('00000000-0000-4000-8000-000000000001', 'tj', undefined, undefined, undefined),
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 })

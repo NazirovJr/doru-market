@@ -8,15 +8,17 @@
  *   3. `controlCategory = psychotropic`/`narcotic` → `NotFoundError` (НЕ 422, SRS-CAT-006).
  *      `bypassVisibilityCheck = true` → запись возвращается.
  *   4. Резолв fallback описания (4 комбинации `tj/ru` × заполнено/пусто).
- *   5. `hasAnalogs: false`, `offers: []` (TODO-стаб для DTJ-101, EP-07).
+ *   5. `offers` из `AnalogOfferLookupPort`, `hasAnalogs` из `FindAnalogsUseCase` (limit 1).
  *
  * Репозиторий замокирован in-memory — unit-тест без БД.
  *
  * @see tickets/ep03-catalog-analogs/DTJ-095.md
  * @see docs/history/state-log-to-2026-09-06.md §11.4 задача 3.2
  */
-import { describe, expect, it } from 'vitest'
-import { NotFoundError } from '@dorutj/contracts'
+import { describe, expect, it, vi } from 'vitest'
+import { NotFoundError, type PharmacyOfferPublic } from '@dorutj/contracts'
+import type { AnalogOfferLookupPort } from '@/modules/catalog/application/ports/analog-offer-lookup.port.js'
+import type { FindAnalogsUseCase } from '@/modules/catalog/application/use-cases/find-analogs.use-case.js'
 import { ControlCategory } from '@/modules/catalog/domain/medicine.enums.js'
 import type { MedicineRecord } from '@/modules/catalog/domain/medicine.types.js'
 import type { CatalogRepository } from '@/modules/catalog/application/ports/catalog-repository.port.js'
@@ -79,13 +81,47 @@ function makeRecord(overrides: Partial<MedicineRecord> = {}): MedicineRecord {
   return { ...base, ...overrides }
 }
 
-function makeUseCase(seed: MedicineRecord[] = []): {
+const OFFER: PharmacyOfferPublic = {
+  pharmacyId: '00000000-0000-4000-8000-0000000000aa',
+  priceDiram: 1500,
+  distanceMeters: null,
+  isStale: false,
+  lastSyncedAt: null,
+}
+
+function makeUseCase(
+  seed: MedicineRecord[] = [],
+  opts: { readonly offers?: readonly PharmacyOfferPublic[]; readonly analogCount?: number } = {},
+): {
   readonly useCase: GetMedicineDetailUseCase
   readonly repo: FakeCatalogRepository
+  readonly lookup: ReturnType<typeof vi.fn>
+  readonly analogs: ReturnType<typeof vi.fn>
 } {
   const repo = new FakeCatalogRepository()
   for (const r of seed) repo.setRecord(r)
-  return { useCase: new GetMedicineDetailUseCase(repo), repo }
+  const lookup = vi.fn((input: { medicineIds: readonly string[] }) =>
+    Promise.resolve(
+      new Map<string, readonly PharmacyOfferPublic[]>(
+        opts.offers === undefined || opts.offers.length === 0
+          ? []
+          : [[input.medicineIds[0] ?? '', opts.offers]],
+      ),
+    ),
+  )
+  const analogs = vi.fn(() =>
+    Promise.resolve({
+      referenceMedicineId: '',
+      items: Array.from({ length: opts.analogCount ?? 0 }, () => ({})),
+      savingsDiram: null,
+    }),
+  )
+  const useCase = new GetMedicineDetailUseCase(
+    repo,
+    { getOffersForMedicines: lookup } as unknown as AnalogOfferLookupPort,
+    { execute: analogs } as unknown as FindAnalogsUseCase,
+  )
+  return { useCase, repo, lookup, analogs }
 }
 
 describe('GetMedicineDetailUseCase (DTJ-095, SRS-CAT-005/006/008/049/050)', () => {
@@ -229,7 +265,7 @@ describe('GetMedicineDetailUseCase (DTJ-095, SRS-CAT-005/006/008/049/050)', () =
     expect(detail.description).toBe('русское описание')
   })
 
-  it('5a. offers и hasAnalogs — TODO-стабы для DTJ-101 (пустой массив и false)', async () => {
+  it('5a. нет офферов и аналогов → offers: [], hasAnalogs: false', async () => {
     const record = makeRecord()
     const { useCase } = makeUseCase([record])
     const detail = await useCase.execute({
@@ -239,6 +275,38 @@ describe('GetMedicineDetailUseCase (DTJ-095, SRS-CAT-005/006/008/049/050)', () =
     })
     expect(detail.offers).toEqual([])
     expect(detail.hasAnalogs).toBe(false)
+  })
+
+  it('5b. офферы из порта и hasAnalogs=true при аналоге; гео и радиус пробрасываются, limit=1', async () => {
+    const record = makeRecord()
+    const { useCase, lookup, analogs } = makeUseCase([record], { offers: [OFFER], analogCount: 1 })
+    const detail = await useCase.execute({
+      medicineId: record.id,
+      locale: 'tj',
+      bypassVisibilityCheck: false,
+      geo: { lat: 38.5, lon: 68.7 },
+      radiusMeters: 3000,
+    })
+    expect(detail.offers).toEqual([OFFER])
+    expect(detail.hasAnalogs).toBe(true)
+    expect(lookup).toHaveBeenCalledWith({
+      medicineIds: [record.id],
+      geo: { lat: 38.5, lon: 68.7 },
+      radiusMeters: 3000,
+    })
+    expect(analogs).toHaveBeenCalledWith(expect.objectContaining({ medicineId: record.id, limit: 1 }))
+  })
+
+  it('5c. скрытая запись при bypass: офферы есть, аналоги не ищутся', async () => {
+    const record = makeRecord({ isPublished: false })
+    const { useCase, analogs } = makeUseCase([record], { offers: [OFFER], analogCount: 1 })
+    const detail = await useCase.execute({
+      medicineId: record.id,
+      locale: 'tj',
+      bypassVisibilityCheck: true,
+    })
+    expect(detail.hasAnalogs).toBe(false)
+    expect(analogs).not.toHaveBeenCalled()
   })
 })
 

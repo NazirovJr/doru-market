@@ -14,9 +14,10 @@
 import type Redis from 'ioredis'
 import { describe, expect, it, vi } from 'vitest'
 import {
-  CacheStampedeUnresolvedError,
   LOCK_PLACEHOLDER_VALUE,
   RedisLockGuard,
+  STAMPEDE_RETRY_ATTEMPTS,
+  STAMPEDE_RETRY_DELAY_MS,
 } from './redis-lock-guard.js'
 import { FakeRedisClient } from './__tests__/fake-redis-client.js'
 
@@ -67,13 +68,37 @@ describe('RedisLockGuard (DTJ-187)', () => {
     expect(secondCompute).toHaveBeenCalledTimes(1)
   })
 
-  it('исчерпание retry-попыток без опубликованного результата — типизированный отказ, не тихое зависание', async () => {
+  it('DTJ-448: исчерпание ожидания → результат считается без кэша, не ошибка, ключ держателя не затирается', async () => {
     const { guard, redis } = makeGuard()
-    // Симулирует держателя лока, чей compute() никогда не завершится за время теста.
+    // Симулирует держателя лока, чей compute() не завершится за время теста.
     await redis.set('stuck-key', LOCK_PLACEHOLDER_VALUE, 'PX', LOCK_TTL_MS, 'NX')
+    const compute = vi.fn(() => Promise.resolve('fallback'))
 
-    await expect(
-      guard.withLock('stuck-key', LOCK_TTL_MS, () => Promise.resolve('unreachable')),
-    ).rejects.toBeInstanceOf(CacheStampedeUnresolvedError)
+    await expect(guard.withLock('stuck-key', LOCK_TTL_MS, compute)).resolves.toBe('fallback')
+
+    expect(compute).toHaveBeenCalledTimes(1)
+    await expect(redis.get('stuck-key')).resolves.toBe(LOCK_PLACEHOLDER_VALUE)
+  })
+
+  it('DTJ-448: 20 параллельных вызовов при медленном compute() (дольше окна ожидания) — все получают одинаковый результат', async () => {
+    const { guard } = makeGuard()
+    const slowMs = STAMPEDE_RETRY_DELAY_MS * (STAMPEDE_RETRY_ATTEMPTS + 2)
+    const compute = vi.fn(
+      () =>
+        new Promise<{ value: string }>((resolve) => {
+          setTimeout(() => {
+            resolve({ value: 'slow' })
+          }, slowMs)
+        }),
+    )
+
+    const results = await Promise.all(
+      Array.from({ length: CONCURRENT_CALLS }, () => guard.withLock('slow-key', LOCK_TTL_MS, compute)),
+    )
+
+    expect(results).toHaveLength(CONCURRENT_CALLS)
+    for (const result of results) {
+      expect(result).toEqual({ value: 'slow' })
+    }
   })
 })

@@ -12,26 +12,12 @@
  * `docs/history/state-log-to-2026-09-06.md` §11.4): только read, без записи и без
  * воспроизведения бизнес-инвариантов чужих агрегатов.
  *
- * **Архитектурное решение этого тикета.** В EP-07 на момент реализации ещё НЕ
- * существует `InventoryFacade`/`OnboardingFacade` с агрегатными методами
- * `getStockAndPriceBatch`/`isVisibleAndActive`. По согласованию с архитектором
- * (см. README эпика, раздел «Ключевые архитектурные решения этой зоны», п.3)
- * выбран **fallback-путь**: реализация через `NullAnalogOfferLookupAdapter`,
- * возвращающий пустой набор офферов. Это значит:
- *   - `findAnalogs` возвращает `items: []`, `savings: null` для ЛЮБОГО референса;
- *   - `hasAnalogs: false` в `GetMedicineDetailUseCase` (DTJ-095) остаётся
- *     консистентной заглушкой — внешний наблюдатель не отличает «нет аналогов»
- *     от «офферы ещё не подключены», и это правильно (лишний false negative
- *     лучше, чем неверный расчёт экономии).
- *
- * Реальная реализация (прямой SQL с согласованным ADR ИЛИ facade-оркестрация
- * после появления методов в `InventoryFacade`) — отдельный тикет, который
- * ЗАМЕНИТ `NullAnalogOfferLookupAdapter` через DI-биндинг в `catalog.module.ts`.
+ * **Реализация.** `AnalogOfferLookupAdapter` делегирует `InventoryFacade.getOffersForMedicines`;
+ * замена реализации — смена DI-биндинга в `catalog.module.ts`.
  *
  * **Контракт читаемости.** Внешние модули (presentation, orders) получают
  * `PharmacyOfferPublic[]` через `FindAnalogsUseCase.execute(...)` —
- * они НЕ зависят от того, как именно порт реализован (NullAdapter или
- * SQL-адаптер). Это сохраняет инвариант «замена реализации — смена DI-биндинга,
+ * они НЕ зависят от того, как именно порт реализован. Это сохраняет инвариант «замена реализации — смена DI-биндинга,
  * ноль изменений в use case / контроллере» (`02` §1.3).
  *
  * @see docs/spec/20-module-catalog-search.md (SRS-CAT-011, SRS-CAT-036, SRS-CAT-061)
