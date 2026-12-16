@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react'
-import { useMutation, type UseMutationResult } from '@tanstack/react-query'
+import { useMutation, useQueryClient, type UseMutationResult } from '@tanstack/react-query'
 import type { HttpError } from '@/shared/api/http-client'
 import { createOrder, type CreateOrderInput, type CreateOrderResponse } from './create-order.api'
 
@@ -47,14 +47,28 @@ interface CreateOrderMutationVariables {
   readonly idempotencyKey: string
 }
 
+/** Корзина покупателя (`features/cart`, `CART_QUERY_KEY`): ключ продублирован литералом, чтобы не
+ *  импортировать соседнюю фичу (arch:check) — после оформления её нужно перечитать, иначе счётчик
+ *  в шапке показывает уже оформленные позиции. */
+const CART_QUERY_KEY_PREFIX = ['cart'] as const
+
 export function useCreateOrder(): UseCreateOrderResult {
+  const queryClient = useQueryClient()
   const idempotencyKeyRef = useRef<string | null>(null)
 
-  const mutation: UseMutationResult<CreateOrderResponse, HttpError, CreateOrderMutationVariables> = useMutation({
-    mutationKey: ['checkout', 'create-order'],
-    retry: 0,
-    mutationFn: ({ input, idempotencyKey }: CreateOrderMutationVariables) => createOrder(input, idempotencyKey),
-  })
+  const mutation: UseMutationResult<CreateOrderResponse, HttpError, CreateOrderMutationVariables> =
+    useMutation({
+      mutationKey: ['checkout', 'create-order'],
+      retry: 0,
+      mutationFn: ({ input, idempotencyKey }: CreateOrderMutationVariables) =>
+        createOrder(input, idempotencyKey),
+      onSuccess: async () => {
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: CART_QUERY_KEY_PREFIX }),
+          queryClient.invalidateQueries({ queryKey: ['checkout', 'cart-summary'] }),
+        ])
+      },
+    })
 
   const submit = useCallback(
     (input: CreateOrderInput, options?: { readonly onSettled?: () => void }): void => {
