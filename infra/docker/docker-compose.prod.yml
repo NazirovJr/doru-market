@@ -45,11 +45,17 @@ services:
         limits: { cpus: '0.5', memory: 256m }
 
   admin:
+    build:
+      args:
+        VITE_TENANT_SLUG: '' # в prod тенант определяется доменом, не слагом из бандла
     deploy:
       resources:
         limits: { cpus: '0.5', memory: 256m }
 
   pharmacy:
+    build:
+      args:
+        VITE_TENANT_SLUG: '' # в prod тенант определяется доменом, не слагом из бандла
     deploy:
       resources:
         limits: { cpus: '0.5', memory: 256m }

@@ -13,6 +13,9 @@ ARG APP
 # apps/web падает на сборке без этой переменной.
 ARG VITE_API_BASE_URL=http://localhost
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+# Слаг тенанта для стенда без своих доменов (Host localhost не резолвит тенанта). В проде пусто.
+ARG VITE_TENANT_SLUG=
+ENV VITE_TENANT_SLUG=${VITE_TENANT_SLUG}
 WORKDIR /app
 RUN npm install --global pnpm@11.23.0
 COPY . .

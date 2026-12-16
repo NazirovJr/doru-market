@@ -194,6 +194,7 @@ services:
       args:
         APP: admin
         VITE_API_BASE_URL: ${ADMIN_ORIGIN:-http://localhost:8081}
+        VITE_TENANT_SLUG: ${DEMO_TENANT_SLUG:-sifat}
     depends_on:
       api: { condition: service_healthy }
     healthcheck: *spa-healthcheck
@@ -205,6 +206,7 @@ services:
       args:
         APP: pharmacy
         VITE_API_BASE_URL: ${PHARMACY_ORIGIN:-http://localhost:8082}
+        VITE_TENANT_SLUG: ${DEMO_TENANT_SLUG:-sifat}
     depends_on:
       api: { condition: service_healthy }
     healthcheck: *spa-healthcheck
