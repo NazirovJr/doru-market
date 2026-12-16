@@ -7,6 +7,8 @@
  * последующими тикетами.
  */
 import { Module } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import type { EnvConfig } from '@/config/env.schema.js'
 import { AuthModule } from '@/modules/auth/auth.module.js'
 import { PHARMACY_CHAIN_REPOSITORY } from './application/ports/pharmacy-chain.repository.port.js'
 import { PHARMACY_ACCOUNT_REPOSITORY } from './application/ports/pharmacy-account.repository.port.js'
@@ -62,7 +64,12 @@ import { PharmacyAccountsAdminController } from './presentation/controllers/phar
     { provide: PHARMACY_ACCOUNT_REPOSITORY, useClass: DrizzlePharmacyAccountRepository },
     { provide: PHARMACY_VERIFICATION_REPOSITORY, useClass: DrizzlePharmacyVerificationRepository },
     { provide: ONBOARDING_REVIEW_LOG_REPOSITORY, useClass: DrizzleOnboardingReviewLogRepository },
-    { provide: OBJECT_STORAGE, useClass: LocalObjectStorageAdapter },
+    {
+      provide: OBJECT_STORAGE,
+      useFactory: (config: ConfigService<EnvConfig, true>): LocalObjectStorageAdapter =>
+        new LocalObjectStorageAdapter(config.get('LOCAL_STORAGE_DIR', { infer: true })),
+      inject: [ConfigService],
+    },
     { provide: OTP_PORT, useClass: AuthOtpAdapter },
     { provide: PHARMACY_CHAIN_STATUS, useClass: PharmacyChainStatusAdapter },
     { provide: ORDERS_CANCELLATION, useClass: OrdersCancellationAdapter },

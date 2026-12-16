@@ -2,7 +2,7 @@
 export {}
 
 export type { Locale, TranslateFunction, TranslationKey, TranslationParams } from './use-t.js'
-export { useT } from './use-t.js'
+export { useT, getDictionary, SUPPORTED_LOCALES } from './use-t.js'
 export { toIntlLocale } from './intl-locale.js'
 
 // DTJ-402 — резолвинг локали и форматирование (SRS-UX-028/031/032).

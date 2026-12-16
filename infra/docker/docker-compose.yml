@@ -20,6 +20,7 @@ x-api-env: &api-env
   PORT: ${PORT:-3000}
   WORKER_HEALTH_PORT: ${WORKER_HEALTH_PORT:-3001}
   E2E_TEST_ENDPOINTS: ${E2E_TEST_ENDPOINTS:-false}
+  LOCAL_STORAGE_DIR: /var/lib/dorutj/storage
   # Прикладной пул ходит под app_role: у неё нет UPDATE/DELETE на escrow_ledger и audit_log
   # (SRS-DB-024/030). Суперпользователь игнорирует REVOKE, поэтому dorutj_migrator здесь нельзя.
   # Роль и права создаёт миграция 0031_app_role_privileges.sql.
@@ -133,6 +134,8 @@ services:
       redis: { condition: service_healthy }
       minio: { condition: service_started }
     environment: *api-env
+    volumes:
+      - local-storage:/var/lib/dorutj/storage # документы онбординга переживают пересоздание контейнера
     # dev: публикуется для curl /ready и e2e в обход nginx; в prod снимается.
     ports: ['3000:3000']
     healthcheck:
@@ -239,4 +242,5 @@ volumes:
   pgdata: {}
   redisdata: {}
   miniodata: {}
+  local-storage: {}
   certbot-webroot: {}

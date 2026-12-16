@@ -15,6 +15,18 @@ const CONTENT_TYPES: Readonly<Record<ReportExportFormat, string>> = {
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 }
 
+// Не-super_admin видит только свой тенант: клиентский params.tenantId перезаписывается значением из токена.
+// super_admin (tenantId в токене null) задаёт тенант явно — как в analytics-reports.controller.
+export function scopeParamsToActorTenant(
+  params: Readonly<Record<string, unknown>>,
+  claims: Pick<JwtClaims, 'role' | 'tenantId'>,
+): Readonly<Record<string, unknown>> {
+  if (claims.role === 'super_admin' || claims.tenantId === null) {
+    return params
+  }
+  return { ...params, tenantId: claims.tenantId }
+}
+
 @Controller({ path: 'reports', version: '1' })
 @UseGuards(AuthGuard, RolesGuard)
 @Roles('super_admin', 'pharmacy_admin')
@@ -36,7 +48,7 @@ export class ReportExportController {
       reportType,
       format,
       periodDays: body.periodDays,
-      params: body.params,
+      params: scopeParamsToActorTenant(body.params, claims),
       actorUserId: claims.sub,
       ...(body.rows !== undefined && { rows: body.rows }),
       ...(body.columns !== undefined && { columns: body.columns }),

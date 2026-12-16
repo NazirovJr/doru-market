@@ -31,3 +31,6 @@ arch-graph.dot
 # Артефакты локальных прогонов
 itest-*.json
 dump.rdb
+
+# Локальное файловое хранилище (LOCAL_STORAGE_DIR по умолчанию)
+var/
