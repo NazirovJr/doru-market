@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
@@ -8,6 +9,14 @@ import { defineConfig } from 'vitest/config'
  * unit-тесты самой схемы (`env.schema.spec.ts`) вызывают `validateEnv(...)` напрямую, минуя
  * `process.env`.
  */
+
+// Одноразовая RSA-пара для JWT_PRIVATE_KEY/JWT_PUBLIC_KEY: схема ENV требует их на старте, а
+// секретов в репозитории быть не должно — ключи рождаются при загрузке конфига и живут один прогон.
+const JWT_TEST_KEYS = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+})
 
 // Порог покрытия из тикетов волны 1 (DTJ-001 и др.): ≥70% для apps/api. `coverage.enabled`
 // заставляет `vitest run` (а значит и `pnpm test` → `turbo run test`) считать покрытие и
@@ -54,6 +63,8 @@ export default defineConfig({
       REDIS_URL: 'redis://localhost:6379',
       CORS_STATIC_ORIGINS: 'http://localhost:5173',
       LOG_LEVEL: 'error',
+      JWT_PRIVATE_KEY: JWT_TEST_KEYS.privateKey,
+      JWT_PUBLIC_KEY: JWT_TEST_KEYS.publicKey,
     },
     coverage: {
       provider: 'v8',
