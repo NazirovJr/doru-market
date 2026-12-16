@@ -57,7 +57,8 @@ const SECONDS_PER_MINUTE = 60
 const SECONDS_PER_HOUR = SECONDS_PER_MINUTE * MINUTES_PER_HOUR
 const SECONDS_PER_DAY = SECONDS_PER_HOUR * HOURS_PER_DAY
 
-const JWT_KEY_HINT = 'сгенерируйте пару: `pnpm setup` или `node scripts/data/generate-jwt-keys.cjs`, результат — в apps/api/.env'
+const JWT_KEY_HINT =
+  'сгенерируйте пару: `pnpm bootstrap` или `node scripts/data/generate-jwt-keys.cjs`, результат — в apps/api/.env'
 
 /** PEM из ENV: допускает литералы `\n` и обрамляющие кавычки, на выходе — настоящий PEM. */
 function pemEnv(name: string, label: 'PRIVATE KEY' | 'PUBLIC KEY') {
@@ -93,9 +94,7 @@ export const envSchema = z.object({
   REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_REQUEST_TIMEOUT_MS),
   // [DTJ-023] Dev-режим MockSmsProviderAdapter: true → код OTP в логе/E2E-ответе.
   // По умолчанию false (SRS-API-021: сырой код не покидает стек в проде).
-  MOCK_SMS_EXPOSE_CODE_IN_RESPONSE: z
-    .union([z.literal('true'), z.literal('false')])
-    .default('false'),
+  MOCK_SMS_EXPOSE_CODE_IN_RESPONSE: z.union([z.literal('true'), z.literal('false')]).default('false'),
   // Пока нет реального SMS-провайдера: OTP в dev всегда из нулей. В production запрещён (validateEnv).
   DEV_FIXED_OTP: z.union([z.literal('true'), z.literal('false')]).default('false'),
   // GET /api/v1/_test/last-otp для Playwright-стенда. В production запрещён (validateEnv).
@@ -104,7 +103,11 @@ export const envSchema = z.object({
   OTP_REQUEST_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(DEFAULT_OTP_COOLDOWN_SECONDS),
   OTP_REQUEST_MAX_PER_10MIN: z.coerce.number().int().positive().default(DEFAULT_OTP_MAX_PER_10MIN),
   OTP_REQUEST_MAX_PER_DAY: z.coerce.number().int().positive().default(DEFAULT_OTP_MAX_PER_DAY),
-  OTP_REQUEST_MAX_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(DEFAULT_OTP_MAX_PER_IP_PER_HOUR),
+  OTP_REQUEST_MAX_PER_IP_PER_HOUR: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_OTP_MAX_PER_IP_PER_HOUR),
   // [DTJ-023] Префикс ключей rate-limit (multi-tenant изоляция).
   OTP_RATE_LIMIT_KEY_PREFIX: z.string().min(1).default(DEFAULT_OTP_RATE_LIMIT_KEY_PREFIX),
   // [DTJ-024, SRS-API-022] Презентационный лимит неверных попыток verify
@@ -131,10 +134,18 @@ export const envSchema = z.object({
   // [DTJ-224, SRS-ORD-005] TTL мягкого резерва Redis (`cart:hold:*`) — независим от
   // `CART_ABANDONED_TTL_DAYS` (apps/worker, хранение самой корзины) — два разных временных окна.
   CART_HOLD_TTL_SECONDS: z.coerce.number().int().positive().default(DEFAULT_CART_HOLD_TTL_SECONDS),
-  API_KEY_ROTATION_GRACE_PERIOD_HOURS: z.coerce.number().int().positive().default(DEFAULT_API_KEY_ROTATION_GRACE_PERIOD_HOURS),
+  API_KEY_ROTATION_GRACE_PERIOD_HOURS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_API_KEY_ROTATION_GRACE_PERIOD_HOURS),
   // [DTJ-227, SRS-DOM-166] Таймаут createInvoice — таймаут/ошибка НЕ откатывает уже
   // закоммиченный заказ (D-EP09-17), группа помечается `paymentPending: true`.
-  PAYMENT_PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_PAYMENT_PROVIDER_TIMEOUT_MS),
+  PAYMENT_PROVIDER_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_PAYMENT_PROVIDER_TIMEOUT_MS),
   // [DTJ-238, SRS-PAY-009] Единственный переключатель адаптера PaymentProvider на уровне DI
   // (`{ provide: PAYMENT_PROVIDER_TOKEN, useClass: ... }`, payments.module.ts) — ОДНА
   // инсталляция API обслуживает ОДИН PAYMENT_DRIVER глобально, не per-tenant в R1. Дефолт
@@ -149,7 +160,11 @@ export const envSchema = z.object({
   // [DTJ-238, SRS-PAY-004] Задержка (мс) авто-вебхука MockBankProvider после createInvoice/
   // refund. `0` — авто-вебхук выключен вовсе (нужно тестам, проверяющим именно
   // `pending_payment`). ASSUMPTION дефолта — 2000 (тикет).
-  MOCK_BANK_AUTO_PAY_DELAY_MS: z.coerce.number().int().nonnegative().default(DEFAULT_MOCK_BANK_AUTO_PAY_DELAY_MS),
+  MOCK_BANK_AUTO_PAY_DELAY_MS: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(DEFAULT_MOCK_BANK_AUTO_PAY_DELAY_MS),
   // [DTJ-239, SRS-PAY-006/008] Alif Mobi/DC Next — заготовки адаптеров (R3 включение).
   // ASSUMPTION (research 03 §2.1/§2.7): `Token`-заголовок авторизации + base URL API,
   // HMAC-секрет вебхука отдельно от `MOCK_BANK_WEBHOOK_SECRET` (у каждого банка свой ключ).
@@ -162,7 +177,11 @@ export const envSchema = z.object({
   DC_NEXT_API_BASE_URL: z.string().optional(),
   DC_NEXT_API_TOKEN: z.string().optional(),
   DC_NEXT_WEBHOOK_SECRET: z.string().optional(),
-  BANK_INVOICE_VALIDITY_MINUTES: z.coerce.number().int().positive().default(DEFAULT_BANK_INVOICE_VALIDITY_MINUTES),
+  BANK_INVOICE_VALIDITY_MINUTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_BANK_INVOICE_VALIDITY_MINUTES),
   // [DTJ-253/254, SRS-ORD-032..036] Общий секрет для `POST /api/v1/internal/orders/:id/
   // system-cancel` (см. JSDoc `system-cancel-order.controller.ts`) — тот же приём, что
   // `MOCK_BANK_WEBHOOK_SECRET`: `optional`, не `.default` — отсутствие ENV делает маршрут
@@ -185,7 +204,11 @@ export const envSchema = z.object({
   // [DTJ-432, SRS-API-012/013] Глобальный rate-limit (@fastify/rate-limit + Redis).
   RATE_LIMIT_ANON_PER_MIN: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_ANON_PER_MIN),
   RATE_LIMIT_USER_PER_MIN: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_USER_PER_MIN),
-  RATE_LIMIT_1C_BATCH_PER_MIN: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_1C_BATCH_PER_MIN),
+  RATE_LIMIT_1C_BATCH_PER_MIN: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_RATE_LIMIT_1C_BATCH_PER_MIN),
   // [DTJ-165] `real` — валиден здесь, но не реализован: фабрика в inventory.module.ts бросает на старте.
   COMMERCE_ML_PARSER_DRIVER: z.enum(['mock', 'real']).default('mock'),
   // Каталог файлов LocalObjectStorageAdapter (документы онбординга); относительный путь — от cwd процесса api.

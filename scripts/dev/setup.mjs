@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `pnpm setup` — локальный старт одной командой (Linux/macOS/Windows, только Node).
+ * `pnpm bootstrap` — локальный старт одной командой (Linux/macOS/Windows, только Node).
  *
  * Шаги: проверка Node/pnpm/docker -> недостающие `.env` из `.env.example` (+ JWT-ключи для api) ->
  * Postgres и Redis (docker compose) и ожидание их порта -> миграции мигратором -> сборка пакетов ->
@@ -89,7 +89,7 @@ function checkTooling(noDocker) {
   if (docker.status !== 0) {
     throw new SetupError(
       'docker compose не найден.',
-      'Установите Docker (Desktop или Engine + compose-плагин) либо поднимите Postgres и Redis сами и запустите `pnpm setup --no-docker`.',
+      'Установите Docker (Desktop или Engine + compose-плагин) либо поднимите Postgres и Redis сами и запустите `pnpm bootstrap --no-docker`.',
     )
   }
   log(docker.stdout.trim())
@@ -190,7 +190,7 @@ async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
     console.log(
-      'Использование: pnpm setup [--no-docker]\n  --no-docker  Postgres и Redis уже запущены, docker не используется',
+      'Использование: pnpm bootstrap [--no-docker]\n  --no-docker  Postgres и Redis уже запущены, docker не используется',
     )
     return
   }
@@ -208,12 +208,12 @@ async function main() {
   runPnpm(
     'Сборка пакетов',
     ['exec', 'turbo', 'run', 'build', '--filter=@dorutj/api^...', '--filter=@dorutj/worker^...'],
-    'Смотрите ошибку выше; после исправления повторите `pnpm run setup` (миграции идемпотентны).',
+    'Смотрите ошибку выше; после исправления повторите `pnpm bootstrap` (миграции идемпотентны).',
   )
   runPnpm(
     'Сид демо-данных',
     ['db:seed'],
-    'Убедитесь, что миграции применены к той же БД, что в DATABASE_URL (apps/api/.env), и повторите `pnpm run setup`.',
+    'Убедитесь, что миграции применены к той же БД, что в DATABASE_URL (apps/api/.env), и повторите `pnpm bootstrap`.',
     // Сид пишет по строке на каждый уже существующий препарат на debug-уровне — в консоли это шум.
     process.env.LOG_LEVEL ? undefined : { LOG_LEVEL: 'info' },
   )

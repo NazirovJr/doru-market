@@ -115,7 +115,7 @@ export function maskUrl(rawUrl) {
 export function parseArgs(argv) {
   const known = new Set(['--no-docker', '--help', '-h'])
   const flags = new Set(argv.filter((arg) => known.has(arg)))
-  // `pnpm setup` — встроенная команда pnpm; в части версий она передаёт скрипту слово `setup` первым аргументом.
+  // `pnpm bootstrap` — встроенная команда pnpm; в части версий она передаёт скрипту слово `setup` первым аргументом.
   const unknown = argv.filter((arg) => !known.has(arg) && arg !== 'setup')
   return { noDocker: flags.has('--no-docker'), help: flags.has('--help') || flags.has('-h'), unknown }
 }

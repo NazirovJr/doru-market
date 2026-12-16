@@ -20,13 +20,13 @@
 
 ```bash
 pnpm install
-pnpm run setup     # .env из .env.example + JWT-ключи, Postgres/Redis в docker, миграции, сборка, сид
+pnpm bootstrap     # .env из .env.example + JWT-ключи, Postgres/Redis в docker, миграции, сборка, сид
 pnpm dev           # api, worker и три фронта (turbo run dev)
 pnpm verify        # typecheck + lint + arch:check + test:arch + test + build
 ```
 
-`pnpm run setup`, а не `pnpm setup`: `setup` — встроенная команда pnpm. Если Postgres и Redis уже запущены, docker не нужен:
-`pnpm run setup --no-docker` (адреса берутся из `apps/api/.env`). Повторный запуск безопасен: существующие `.env` не перезаписываются.
+`pnpm bootstrap`, а не `pnpm bootstrap`: `setup` — встроенная команда pnpm. Если Postgres и Redis уже запущены, docker не нужен:
+`pnpm bootstrap --no-docker` (адреса берутся из `apps/api/.env`). Повторный запуск безопасен: существующие `.env` не перезаписываются.
 
 | Что | Адрес |
 |---|---|

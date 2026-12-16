@@ -37,7 +37,7 @@
     "db:seed": "pnpm --filter @dorutj/api db:seed",
     "db:studio": "pnpm --filter @dorutj/api db:studio",
     "verify": "pnpm typecheck && pnpm lint && pnpm arch:check && pnpm test:arch && pnpm test && pnpm build",
-    "setup": "node scripts/dev/setup.mjs",
+    "bootstrap": "node scripts/dev/setup.mjs",
     "itest": "node scripts/dev/itest.mjs",
     "docker:up": "docker compose -f infra/docker/docker-compose.yml up -d",
     "docker:down": "docker compose -f infra/docker/docker-compose.yml down",
