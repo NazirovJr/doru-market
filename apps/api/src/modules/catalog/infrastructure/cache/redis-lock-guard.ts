@@ -86,9 +86,9 @@ export class RedisLockGuard {
     if (acquired === LOCK_ACQUIRED_REPLY) {
       return this.runAndPublish(key, ttlMs, compute)
     }
-    const published = await this.waitForResult<T>(key)
+    const published = await this.waitForResult(key)
     if (published !== null) {
-      return published.value
+      return published.value as T
     }
     // Держатель лока ещё считает: не падаем, считаем сами и не трогаем ключ — он принадлежит
     // держателю, который опубликует результат (или лок истечёт по ttl).
@@ -111,14 +111,14 @@ export class RedisLockGuard {
   }
 
   /** Опубликованное значение либо `null`, если за все попытки результата так и не появилось. */
-  private async waitForResult<T>(key: string): Promise<{ readonly value: T } | null> {
+  private async waitForResult(key: string): Promise<{ readonly value: unknown } | null> {
     for (let attempt = 0; attempt < STAMPEDE_RETRY_ATTEMPTS; attempt += 1) {
       // eslint-disable-next-line no-await-in-loop -- намеренно последовательно: пауза МЕЖДУ попытками — суть retry-стратегии SRS-CAT-060 «50мс × 3», Promise.all здесь бессмысленен (нечего параллелить).
       await sleep(STAMPEDE_RETRY_DELAY_MS)
       // eslint-disable-next-line no-await-in-loop -- см. обоснование выше: читаем результат ПОСЛЕ паузы, не параллельно с ней.
       const raw = await this.redis.get(key)
       if (raw !== null && raw !== LOCK_PLACEHOLDER_VALUE) {
-        return { value: JSON.parse(raw) as T }
+        return { value: JSON.parse(raw) as unknown }
       }
     }
     return null

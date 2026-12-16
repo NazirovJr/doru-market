@@ -96,15 +96,12 @@ export class MedicinesController {
   @Get(':id')
   async getById(
     @Param('id', ID_PARSE_UUID) id: string,
-    @Query('locale') localeRaw: string | undefined,
-    @Query('lat') latRaw: string | undefined,
-    @Query('lon') lonRaw: string | undefined,
-    @Query('radiusMeters') radiusRaw: string | undefined,
+    @Query() rawQuery: Record<string, unknown>,
   ): Promise<MedicineDetailResponseDto> {
-    const locale = parseLocale(localeRaw)
-    const lat = parseCoordinate(latRaw)
-    const lon = parseCoordinate(lonRaw)
-    const radiusMeters = parseRadius(radiusRaw)
+    const locale = parseLocale(queryString(rawQuery.locale))
+    const lat = parseCoordinate(queryString(rawQuery.lat))
+    const lon = parseCoordinate(queryString(rawQuery.lon))
+    const radiusMeters = parseRadius(queryString(rawQuery.radiusMeters))
     const detail = await this.getMedicineDetail.execute({
       medicineId: id,
       locale,
@@ -114,6 +111,10 @@ export class MedicinesController {
     })
     return { data: toMedicineDetailDto(detail) }
   }
+}
+
+function queryString(raw: unknown): string | undefined {
+  return typeof raw === 'string' ? raw : undefined
 }
 
 function parseCoordinate(raw: string | undefined): number | undefined {

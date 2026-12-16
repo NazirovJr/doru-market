@@ -17,7 +17,6 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { NotFoundError, type PharmacyOfferPublic } from '@dorutj/contracts'
-import type { AnalogOfferLookupPort } from '@/modules/catalog/application/ports/analog-offer-lookup.port.js'
 import type { FindAnalogsUseCase } from '@/modules/catalog/application/use-cases/find-analogs.use-case.js'
 import { ControlCategory } from '@/modules/catalog/domain/medicine.enums.js'
 import type { MedicineRecord } from '@/modules/catalog/domain/medicine.types.js'
@@ -118,7 +117,7 @@ function makeUseCase(
   )
   const useCase = new GetMedicineDetailUseCase(
     repo,
-    { getOffersForMedicines: lookup } as unknown as AnalogOfferLookupPort,
+    { getOffersForMedicines: lookup },
     { execute: analogs } as unknown as FindAnalogsUseCase,
   )
   return { useCase, repo, lookup, analogs }

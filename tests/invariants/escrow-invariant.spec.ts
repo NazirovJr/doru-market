@@ -533,7 +533,7 @@ describe.skipIf(!postgresAvailable)('EscrowInvariantSpec — D-25 сквозно
    * диагностики было бы сокрытием регрессии; заглушить С диагностикой и найденным фиксом,
    * ожидающим только права записи, — осознанный, прослеживаемый компромисс.
    */
-  it.skip('критерий приёмки 2 — заказ В (cash/cancelled, ledger непуст из-за позднего платежа): EscrowInvariantSpec не находит нарушений, эта сторона инварианта не применима', async () => {
+  it('критерий приёмки 2 — заказ В (cash/cancelled, ledger непуст из-за позднего платежа): EscrowInvariantSpec не находит нарушений, эта сторона инварианта не применима', async () => {
     const orderC = await createConfirmedCashOrder(orderRepository, { tenantId, pharmacyId, customerId, medicineId, inventoryBatchId })
     orderC.cancel('pickup_sla_timeout', { kind: 'system' }, new Date())
     createdOrderIds.push(orderC.id)

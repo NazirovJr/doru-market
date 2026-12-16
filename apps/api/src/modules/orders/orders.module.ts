@@ -26,6 +26,8 @@ import { ORDER_NUMBER_GENERATOR } from '@/shared-kernel/application/ports/order-
 import { RedisOrderNumberGeneratorAdapter } from './infrastructure/adapters/redis-order-number-generator.adapter.js'
 import { REFUND_FACADE_PORT } from './application/ports/refund-facade.port.js'
 import { OrdersFacade } from './application/orders.facade.js'
+import { ORDER_PAYMENT_STATUS_PORT } from './application/ports/order-payment-status.port.js'
+import { GetOrderPaymentStatusUseCase } from './application/order-lifecycle/get-order-payment-status.use-case.js'
 import { ORDERS_FACADE, ORDER_CANCELLATION, PHARMACY_ORDERS_CANCELLATION } from './index.js'
 import { CancelOrderUseCase } from './application/order-lifecycle/cancel-order.use-case.js'
 // DTJ-227 (checkout) — снимает 4 null-адаптера ниже (D-EP09-19) и добавляет оркестрацию.
@@ -36,11 +38,12 @@ import { PAYMENT_INVOICE_PORT } from './application/ports/payment-invoice.port.j
 // Односторонний импорт (orders → payments, НЕ forwardRef — см. JSDoc блока providers).
 import { PaymentsModule } from '@/modules/payments/payments.module.js'
 // DTJ-245 — снимает UnimplementedRefundFacadeAdapter (D-27, см. JSDoc блока providers ниже).
-import { COMMISSION_RATE_RESOLVER, PaymentInvoiceAdapter, RefundFacadeAdapter } from '@/modules/payments/index.js'
+import { COMMISSION_RATE_RESOLVER, OrderPaymentStatusAdapter, PaymentInvoiceAdapter, RefundFacadeAdapter } from '@/modules/payments/index.js'
 import { ORDERS_PAYMENTS_FACADE_PORT } from './application/ports/payments-facade.port.js'
 // DTJ-241 (SRS-PAY-041) — retry-payment живёт здесь (orders), не в payments, см. JSDoc блока providers.
 import { RetryPaymentUseCase } from './application/order-lifecycle/retry-payment.use-case.js'
 import { RetryPaymentController } from './presentation/checkout/retry-payment.controller.js'
+import { OrderPaymentStatusController } from './presentation/checkout/order-payment-status.controller.js'
 import { ORDERS_UNIT_OF_WORK_DRIZZLE_PROVIDER } from './infrastructure/adapters/drizzle-orders-unit-of-work.adapter.js'
 import { ORDERS_OUTBOX_DRIZZLE_PROVIDER } from './infrastructure/adapters/drizzle-orders-outbox.adapter.js'
 import { CATALOG_FACADE_PORT_PROVIDER } from './infrastructure/adapters/catalog-facade.adapter.js'
@@ -76,8 +79,8 @@ import { PaymentMethodEnabledPolicyService } from './application/policies/paymen
 // существующей проводкой (IDEMPOTENCY_ATTEMPT_ADAPTER_PROVIDER/INVENTORY_FACADE_PORT_PROVIDER
 // выше) — новых провайдеров под них не требуется.
 import { DetectPriceDriftService } from './application/checkout/detect-price-drift.service.js'
-// DTJ-233 (REST-эндпоинты checkout) — CheckoutController: POST /orders, POST /orders/:id/cancel,
-// GET /orders/:id/payment-status (заглушка 501). Использует ТОЛЬКО уже забинженные провайдеры
+// DTJ-233 (REST-эндпоинты checkout) — CheckoutController: POST /orders, POST /orders/:id/cancel.
+// Использует ТОЛЬКО уже забинженные провайдеры
 // (CheckoutUseCase/CancelOrderUseCase — уже в providers[] ниже, USERS_REPOSITORY — экспортирован
 // AuthModule, уже в imports[] ниже) — новых провайдеров эта правка не добавляет.
 import { CheckoutController } from './presentation/checkout/checkout.controller.js'
@@ -202,6 +205,7 @@ import { RecordOrdersPlacedService } from './application/checkout/record-orders-
     CartController,
     CheckoutController,
     RetryPaymentController,
+    OrderPaymentStatusController,
     SystemCancelOrderController,
     PharmacyTerminalQueueController,
     PharmacyTerminalItemsController,
@@ -230,6 +234,8 @@ import { RecordOrdersPlacedService } from './application/checkout/record-orders-
     // UnimplementedRefundFacadeAdapter (см. JSDoc блока providers выше).
     { provide: REFUND_FACADE_PORT, useExisting: RefundFacadeAdapter },
     { provide: PAYMENT_INVOICE_PORT, useExisting: PaymentInvoiceAdapter },
+    { provide: ORDER_PAYMENT_STATUS_PORT, useExisting: OrderPaymentStatusAdapter },
+    GetOrderPaymentStatusUseCase,
     ORDERS_UNIT_OF_WORK_DRIZZLE_PROVIDER,
     ORDERS_OUTBOX_DRIZZLE_PROVIDER,
     IDEMPOTENCY_ATTEMPT_ADAPTER_PROVIDER,

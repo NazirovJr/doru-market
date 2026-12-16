@@ -111,27 +111,30 @@ export class GetMedicineDetailUseCase {
 
     const description = resolveDescription(input.locale, record.descriptionTj, record.descriptionRu)
 
+    const { offers, hasAnalogs } = await this.loadOffersAndAnalogs(input, record)
+
+    return { record, description, offers, hasAnalogs }
+  }
+
+  /** Офферы препарата и признак аналогов — параллельно; гео/радиус общие (по умолчанию радиус карточки). */
+  private async loadOffersAndAnalogs(
+    input: GetMedicineDetailInput,
+    record: MedicineRecord,
+  ): Promise<{ readonly offers: readonly PharmacyOfferPublic[]; readonly hasAnalogs: boolean }> {
     const radiusMeters = input.radiusMeters ?? SEARCH_DEFAULT_RADIUS_METERS
-    const lookupInput: AnalogOfferLookupInput =
-      input.geo === undefined
-        ? { medicineIds: [input.medicineId], radiusMeters }
-        : { medicineIds: [input.medicineId], geo: input.geo, radiusMeters }
-    const analogsInput =
-      input.geo === undefined
-        ? { medicineId: input.medicineId, radiusMeters, limit: 1 }
-        : { medicineId: input.medicineId, radiusMeters, geo: input.geo, limit: 1 }
+    const geoPart = input.geo === undefined ? {} : { geo: input.geo }
+    const lookupInput: AnalogOfferLookupInput = { medicineIds: [input.medicineId], radiusMeters, ...geoPart }
     // Скрытая запись (доступна только при `bypassVisibilityCheck`) аналогов не ищет:
     // `FindAnalogsUseCase` на ней бросает `MedicineNotFoundError`.
     const isVisible =
       record.isPublished && !CONTROL_CATEGORIES_FORBIDDEN_FROM_REMOTE.has(record.controlCategory)
     const [offerMap, analogs] = await Promise.all([
       this.offerLookup.getOffersForMedicines(lookupInput),
-      isVisible ? this.findAnalogs.execute(analogsInput) : Promise.resolve(null),
+      isVisible
+        ? this.findAnalogs.execute({ medicineId: input.medicineId, radiusMeters, limit: 1, ...geoPart })
+        : Promise.resolve(null),
     ])
-    const offers = offerMap.get(input.medicineId) ?? []
-    const hasAnalogs = analogs !== null && analogs.items.length > 0
-
-    return { record, description, offers, hasAnalogs }
+    return { offers: offerMap.get(input.medicineId) ?? [], hasAnalogs: analogs !== null && analogs.items.length > 0 }
   }
 }
 
