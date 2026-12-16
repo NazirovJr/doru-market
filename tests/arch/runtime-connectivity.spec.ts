@@ -1,31 +1,15 @@
 /**
- * Runtime-connectivity check (docs/history/state-log-to-2026-09-06.md §11.7, задача «к волне 4 добавить
- * автоматический тест на подключённость»). Цель — гарантировать, что код, написанный
- * в тикете, ФИЗИЧЕСКИ УЧАСТВУЕТ в рантайме NestJS, а не просто лежит в `src/` как
- * неиспользуемый модуль.
+ * Runtime-connectivity check: код, написанный в тикете, физически участвует в рантайме NestJS, а не лежит в `src/`
+ * неподключённым. Страховка от дефекта, когда `TenantResolutionMiddleware` был написан, но не подключён в `app.module.ts`,
+ * а `pnpm lint`/`typecheck`/`test` этого не замечали (они проверяют форму кода, а не участие в `AppModule`).
  *
- * Дефект A (docs/history/state-log-to-2026-09-06.md §11.2): `TenantResolutionMiddleware` был написан,
- * но в `app.module.ts` остался комментарий «EP-02 добавит позже» — ни один запрос не
- * резолвил тенанта. Зелёный `pnpm lint` / `pnpm typecheck` / `pnpm test` не ловили это,
- * потому что они проверяют ФОРМУ кода, а не УЧАСТИЕ в `AppModule`. Этот тест — страховка
- * от повторения.
- *
- * Что проверяется (текстовый парсинг `app.module.ts` + модулей, без AST-зависимостей,
- * чтобы тест работал в любой песочнице):
- *   1. Каждый `modules/<context>/<context>.module.ts` имеет класс `<Context>Module`,
- *      упомянутый в `imports: [...]` `AppModule`.
- *   2. `TenantResolutionMiddleware` упомянут в `consumer.apply(...)` в `AppModule.configure()`.
- *   3. `TenantScopeGuard` упомянут в `TenancyModule.providers` через `APP_GUARD`.
- *   4. `AuthNotReadyInterceptor` УДАЛЁН (задача 6 EP-01: Auth закрыт, @AuthNotReady() снят).
- *   5. `MedicinesController` упомянут в `CatalogModule.controllers` (защита от дефекта D —
- *      «у каталога ноль HTTP-эндпоинтов»).
- *   6. Существует `apps/api/src/main.ts` (точка входа NestJS).
- *
- * Тест НЕ парсит AST — только регулярные выражения, потому что `app.module.ts` имеет
- * стабильный шаблон «импорт класса + строка в массиве». Это сознательное упрощение:
- * полноценный AST-парсер (`typescript` API) подключит EP-19 при желании.
- *
- * @see docs/history/state-log-to-2026-09-06.md §11.7
+ * Текстовый парсинг `app.module.ts` и модулей (без AST — стабильный шаблон «импорт + строка в массиве»):
+ *   1. Класс `<Context>Module` каждого `modules/<context>/<context>.module.ts` упомянут в `AppModule.imports`.
+ *   2. `TenantResolutionMiddleware` — в `consumer.apply(...)` в `AppModule.configure()`.
+ *   3. `TenantScopeGuard` — в `TenancyModule.providers` через `APP_GUARD`.
+ *   4. `AuthNotReadyInterceptor` удалён.
+ *   5. `MedicinesController` — в `CatalogModule.controllers`.
+ *   6. Существует `apps/api/src/main.ts`.
  */
 import fs from 'node:fs'
 import path from 'node:path'
