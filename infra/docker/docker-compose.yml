@@ -23,6 +23,7 @@ x-api-env: &api-env
   PORT: ${PORT:-3000}
   WORKER_HEALTH_PORT: ${WORKER_HEALTH_PORT:-3001}
   E2E_TEST_ENDPOINTS: ${E2E_TEST_ENDPOINTS:-false}
+  LOCAL_STORAGE_DIR: /var/lib/dorutj/storage
   # SRS-DB-024/030 (оба Must): прикладной пул ОБЯЗАН ходить под `app_role` — ролью без
   # UPDATE/DELETE на `escrow_ledger` (и на `audit_log`, когда он появится с EP-16).
   # Раньше здесь стоял `dorutj_migrator`, и это сводило гарантию на нет полностью:
@@ -149,6 +150,8 @@ services:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     environment: *api-env
+    volumes:
+      - local-storage:/var/lib/dorutj/storage # документы онбординга переживают пересоздание контейнера
     # dev-профиль (та же логика, что у postgres/redis/minio выше) — публикуется на хост, чтобы
     # локальный разработчик и CI e2e-стадия (DTJ-414) могли curl'ить `/ready` напрямую, без
     # прохождения через Nginx (который DTJ-413's docker-compose.test.yml снимает с автозапуска
@@ -228,4 +231,5 @@ volumes:
   pgdata: {}
   redisdata: {}
   miniodata: {}
+  local-storage: {}
   certbot-webroot: {}
