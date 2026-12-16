@@ -110,7 +110,7 @@ export const ReportExportButton = ({ reportType, periodDays, params, rows, colum
   }
 
   return (
-    <div style={{ display: 'flex', gap: 8 }}>
+    <div className="flex gap-2">
       <Button variant="secondary" size="md" loading={loadingFormat === 'csv'} disabled={isDisabled} onClick={() => { void requestExport('csv') }}>
         {t('admin.report_export.button.csv')}
       </Button>
