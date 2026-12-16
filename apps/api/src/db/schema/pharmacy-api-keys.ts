@@ -1,28 +1,13 @@
 /**
- * Drizzle-схема `pharmacy_api_keys` (EP-05, DTJ-142, п.4 + EP-03 SRS-ADM-043..046).
+ * Drizzle-схема `pharmacy_api_keys` (SRS-ADM-043..046) — API-ключи 1С/ERP для HMAC-аутентификации push-канала
+ * синхронизации остатков (`PharmacyApiKeyGuard`). Таблица введена миграцией 0015a; CRUD (`POST/GET/PATCH /api-keys`)
+ * принадлежит модулю onboarding и может добавлять поля (`description`, `expires_at`, `last_used_at`) своими миграциями.
  *
- * API-ключи для 1С/ERP-интеграций, HMAC-аутентификация push-канала
- * синхронизации остатков (EP-05, `PharmacyApiKeyGuard`, DTJ-156).
+ * Скоуп ключа: либо `pharmacy_id` (ключ аптеки, `chain_id` NULL), либо `chain_id` (ключ всей сети, `pharmacy_id`
+ * NULL) — ровно одно, CHECK `chk_pharmacy_api_keys_exactly_one_scope`.
  *
- * **ВНИМАНИЕ — КООРДИНАЦИЯ С EP-03 (onboarding):**
- * Этот файл создан EP-05, потому что DTJ-142 (EP-05) требует таблицу для
- * `pharmacy_id`/`chain_id`/`chk_pharmacy_api_keys_exactly_one_scope`. EP-03
- * (DTJ-064+) владЕЕТ CRUD-эндпоинтами ключей (`POST/GET/PATCH /api-keys`,
- * SRS-ADM-043..046) и UI выдачи. EP-03 при интеграции:
- *   - НЕ пересоздаёт таблицу (этот файл уже создаст её миграцией 0015a).
- *   - ДОПОЛНЯЕТ поля (например, `description`, `expires_at`, `last_used_at`,
- *     `created_by_admin_id`) своими последующими миграциями.
- *   - Реализует CRUD на уровне presentation/application.
- *
- * **Скоуп ключа (EP-05, DTJ-142):**
- *   - Либо `pharmacy_id` заполнен, `chain_id` NULL — ключ для конкретной аптеки.
- *   - Либо `chain_id` заполнен, `pharmacy_id` NULL — ключ для ВСЕЙ сети
- *     (используется сетью, отправляющей остатки сразу за несколько аптек).
- *   - РОВНО одно из двух заполнено — CHECK `chk_pharmacy_api_keys_exactly_one_scope`.
- *
- * **Хеш ключа:** `key_hash` хранит HMAC-вход (argon2 или SHA-256(bcrypt)),
- * НЕ сам секрет. Секрет возвращается клиенту ОДНОКРАТНО при создании
- * (SRS-ADM-043). Сравнение — constant-time на уровне адаптера (DTJ-156).
+ * `key_hash` хранит HMAC-вход (argon2 или SHA-256(bcrypt)), не секрет; секрет возвращается клиенту один раз при
+ * создании (SRS-ADM-043), сравнение — constant-time в адаптере.
  */
 import { sql } from 'drizzle-orm'
 import { boolean, check, index, pgTable, text, timestamp, uuid, varchar, type PgColumn } from 'drizzle-orm/pg-core'
