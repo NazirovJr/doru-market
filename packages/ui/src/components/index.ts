@@ -153,3 +153,4 @@ export { DataTable } from './data-table/data-table'
 
 export type { SkipLinkProps } from './skip-link/skip-link'
 export { SkipLink } from './skip-link/skip-link'
+export { SCROLL_SHADOW_STYLE } from './internal/scroll-shadow'

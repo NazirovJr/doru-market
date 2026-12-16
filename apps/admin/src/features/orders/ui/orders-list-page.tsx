@@ -10,6 +10,8 @@ import { formatIsoDate } from '@/shared/lib/format'
 import { FIELD_CLASS, FILTER_BAR_CLASS, LINK_CLASS } from '@/shared/ui/classes'
 import { DataState } from '@/shared/ui/data-state'
 import { PageShell } from '@/shared/ui/page-shell'
+import { EntityLabel } from '@/shared/ui/entity-label'
+import { usePharmacyNames, useTenantNames } from '@/shared/api/use-name-lookups'
 import { useOrdersAdmin, useOrdersAdminFilters, type OrdersAdminFilters } from '../api/use-orders-admin'
 import { ORDER_STATUS_BADGE_TONE, ORDER_STATUS_VALUES } from './order-status.constants'
 
@@ -22,6 +24,8 @@ export const OrdersListPage = (): ReactElement => {
   const [items, setItems] = useState<readonly OrderAdminSummaryDto[]>([])
 
   const query = useOrdersAdmin(filters, cursor)
+  const tenantName = useTenantNames()
+  const pharmacyName = usePharmacyNames()
 
   useEffect(() => {
     setCursor(null)
@@ -48,11 +52,20 @@ export const OrdersListPage = (): ReactElement => {
       header: t('admin.orders.column.status'),
       render: (order) => <Badge tone={statusTone(order.status)}>{statusLabel(t, order.status)}</Badge>,
     },
-    { key: 'tenant', header: t('admin.orders.column.tenant'), render: (order) => order.tenantId },
+    {
+      key: 'tenant',
+      header: t('admin.orders.column.tenant'),
+      render: (order) => <EntityLabel id={order.tenantId} name={tenantName(order.tenantId)} />,
+    },
     {
       key: 'pharmacy',
       header: t('admin.orders.column.pharmacy'),
-      render: (order) => order.pharmacyId ?? '—',
+      render: (order) => (
+        <EntityLabel
+          id={order.pharmacyId}
+          name={order.pharmacyId === null ? undefined : pharmacyName(order.pharmacyId)}
+        />
+      ),
     },
     {
       key: 'amount',

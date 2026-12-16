@@ -19,7 +19,9 @@ const TAB_ITEMS: readonly TabItem[] = [
 
 const ControlledTabs = (): ReactElement => {
   const [activeId, setActiveId] = useState('relevance')
-  return <Tabs tabs={TAB_ITEMS} activeId={activeId} onChange={setActiveId} aria-label="Сортировка результатов" />
+  return (
+    <Tabs tabs={TAB_ITEMS} activeId={activeId} onChange={setActiveId} aria-label="Сортировка результатов" />
+  )
 }
 
 describe('Tabs — роли и aria-selected', () => {
@@ -73,6 +75,16 @@ describe('Tabs — клавиатурная навигация стрелкам�
     render(<ControlledTabs />)
     expect(screen.getByRole('tab', { name: 'По релевантности' })).toHaveAttribute('tabIndex', '0')
     expect(screen.getByRole('tab', { name: 'По цене' })).toHaveAttribute('tabIndex', '-1')
+  })
+})
+
+describe('Tabs — раскладка', () => {
+  it('полоса занимает ширину содержимого и сжимается до родителя с компенсацией отрицательного margin', () => {
+    render(<ControlledTabs />)
+    const tablist = screen.getByRole('tablist')
+    expect(tablist.style.width).toBe('max-content')
+    expect(tablist.style.maxWidth).toBe('calc(100% + 8px)')
+    expect(tablist.style.overflowX).toBe('auto')
   })
 })
 

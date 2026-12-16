@@ -46,6 +46,15 @@ describe('<AppLayout /> — меню по ролям (критерии приё�
     expect(within(nav).queryByText('Нуқтаҳои ман')).not.toBeInTheDocument()
   })
 
+  it('меню прокручивается внутри боковой панели фиксированной высоты, а не страницей', () => {
+    setUser({ id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: 'Boss' })
+    renderShell()
+
+    const nav = screen.getByRole('navigation', { name: 'Гардиши кабинети маъмурият' })
+    expect(nav).toHaveClass('overflow-y-auto', 'min-h-0')
+    expect(nav.parentElement).toHaveClass('lg:sticky', 'lg:h-dvh')
+  })
+
   it('pharmacy_admin видит «Нуқтаҳои ман» первым разделом, не видит «Тенантҳо»', () => {
     setUser({ id: 'u2', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null })
     renderShell('/admin/my-pharmacies')
