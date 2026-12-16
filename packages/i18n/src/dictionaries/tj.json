@@ -1036,5 +1036,19 @@
   "admin.onboarding_detail.confirm_terminate": "Тасдиқ мекунам, ки бозгашт нест",
   "admin.onboarding_detail.terminate": "Қатъ кардан",
   "admin.onboarding_detail.done": "Иҷро шуд",
-  "admin.onboarding_detail.action_failed": "Амалро иҷро кардан муяссар нашуд"
+  "admin.onboarding_detail.action_failed": "Амалро иҷро кардан муяссар нашуд",
+  "admin.nav.group.platform": "Платформа",
+  "admin.nav.group.pharmacies": "Дорухонаҳо",
+  "admin.nav.group.orders": "Фармоишҳо",
+  "admin.nav.group.finance": "Молия",
+  "admin.nav.group.analytics": "Таҳлил",
+  "admin.nav.group.support": "Дастгирӣ",
+  "admin.nav.group.settings": "Танзимот",
+  "admin.nav.onboarding_queue": "Навбати тасдиқ",
+  "admin.nav.support_tickets": "Мурожиатҳои дастгирӣ",
+  "admin.shell.menu_open": "Кушодани меню",
+  "admin.shell.menu_close": "Пӯшидани меню",
+  "admin.no_access.title": "Ба панели маъмурият дастрасӣ нест",
+  "admin.no_access.message": "Ҳисоби шумо ба ягон бахши панел ҳуқуқ надорад. Бо маъмури система тамос гиред ё бо ҳисоби дигар ворид шавед.",
+  "admin.forbidden.go_home": "Ба саҳифаи асосӣ"
 }

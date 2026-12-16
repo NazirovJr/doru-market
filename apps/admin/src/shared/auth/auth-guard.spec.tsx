@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import '@testing-library/jest-dom'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { LocaleProvider } from '@/shared/config/locale-provider'
 import { useAuthStore } from './auth-store'
 import { ADMIN_ALLOWED_ROLES, AuthGuard, hasAdminAccess, isAdminRole } from './auth-guard'
 
@@ -48,7 +49,11 @@ function renderGuardedApp(): void {
     ],
     { initialEntries: ['/admin/tenants'] },
   )
-  render(<RouterProvider router={router} />)
+  render(
+    <LocaleProvider>
+      <RouterProvider router={router} />
+    </LocaleProvider>,
+  )
 }
 
 describe('<AuthGuard />', () => {
@@ -72,7 +77,7 @@ describe('<AuthGuard />', () => {
     expect(screen.queryByText('login-screen')).not.toBeInTheDocument()
   })
 
-  it('критерий приёмки 4: редиректит пользователя с ролью pharmacist, несмотря на валидную сессию', () => {
+  it('критерий приёмки 4: пользователю с ролью pharmacist раздел не открывается — экран «нет доступа» с выходом', () => {
     useAuthStore.setState({
       accessToken: 'tok',
       refreshToken: 'ref',
@@ -81,7 +86,12 @@ describe('<AuthGuard />', () => {
 
     renderGuardedApp()
 
-    expect(screen.getByText('login-screen')).toBeInTheDocument()
+    expect(screen.getByTestId('admin-no-access')).toBeInTheDocument()
     expect(screen.queryByText('tenants-screen')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Баромадан' }))
+
+    expect(screen.getByText('login-screen')).toBeInTheDocument()
+    expect(useAuthStore.getState().user).toBeNull()
   })
 })

@@ -1036,5 +1036,19 @@
   "admin.onboarding_detail.confirm_terminate": "I confirm this cannot be undone",
   "admin.onboarding_detail.terminate": "Terminate",
   "admin.onboarding_detail.done": "Done",
-  "admin.onboarding_detail.action_failed": "Action failed"
+  "admin.onboarding_detail.action_failed": "Action failed",
+  "admin.nav.group.platform": "Platform",
+  "admin.nav.group.pharmacies": "Pharmacies",
+  "admin.nav.group.orders": "Orders",
+  "admin.nav.group.finance": "Finance",
+  "admin.nav.group.analytics": "Analytics",
+  "admin.nav.group.support": "Support",
+  "admin.nav.group.settings": "Settings",
+  "admin.nav.onboarding_queue": "Verification queue",
+  "admin.nav.support_tickets": "Support tickets",
+  "admin.shell.menu_open": "Open menu",
+  "admin.shell.menu_close": "Close menu",
+  "admin.no_access.title": "No admin access for your role",
+  "admin.no_access.message": "Your account has no sections in this panel. Contact the system administrator or sign in with another account.",
+  "admin.forbidden.go_home": "Go to home"
 }

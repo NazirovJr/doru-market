@@ -76,7 +76,7 @@ export const CodeStep = ({ state, onSuccess, onMismatch, onExpired, onLocked, on
         <OtpInput length={OTP_LENGTH} label={t('auth.login.code_title')} error={errorText !== null} locked={isSubmitting} locale={locale} autoFocus onComplete={submit} />
       </div>
       {errorText !== null ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="code-step-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="code-step-error">
           {errorText}
         </p>
       ) : null}

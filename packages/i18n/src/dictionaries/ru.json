@@ -1036,5 +1036,19 @@
   "admin.onboarding_detail.confirm_terminate": "Подтверждаю необратимость",
   "admin.onboarding_detail.terminate": "Прекратить",
   "admin.onboarding_detail.done": "Готово",
-  "admin.onboarding_detail.action_failed": "Не удалось выполнить действие"
+  "admin.onboarding_detail.action_failed": "Не удалось выполнить действие",
+  "admin.nav.group.platform": "Платформа",
+  "admin.nav.group.pharmacies": "Аптеки",
+  "admin.nav.group.orders": "Заказы",
+  "admin.nav.group.finance": "Финансы",
+  "admin.nav.group.analytics": "Аналитика",
+  "admin.nav.group.support": "Поддержка",
+  "admin.nav.group.settings": "Настройки",
+  "admin.nav.onboarding_queue": "Очередь верификации",
+  "admin.nav.support_tickets": "Обращения в поддержку",
+  "admin.shell.menu_open": "Открыть меню",
+  "admin.shell.menu_close": "Закрыть меню",
+  "admin.no_access.title": "В админку нет доступа для вашей роли",
+  "admin.no_access.message": "У вашей учётной записи нет ни одного раздела панели. Обратитесь к системному администратору или войдите под другой учётной записью.",
+  "admin.forbidden.go_home": "На главную"
 }

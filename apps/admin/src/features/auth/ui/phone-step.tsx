@@ -95,7 +95,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       />
       <p className="text-xs text-ink-muted">{t('auth.login.phone_hint')}</p>
       {errorMessage.length > 0 ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="phone-step-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="phone-step-error">
           {errorMessage}
         </p>
       ) : null}
