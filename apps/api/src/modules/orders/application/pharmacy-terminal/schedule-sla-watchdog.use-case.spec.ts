@@ -14,6 +14,7 @@ function makeHarness(slaMinutes: number, bufferMinutes: number) {
     resolveCommissionRate: vi.fn(),
     getCodLimitDiram: vi.fn(),
     getEnabledPaymentMethods: vi.fn(),
+    getBrandName: vi.fn(),
     getPickupSlaMinutes,
     getPickupSlaBufferMinutes,
     getPartialFulfillmentConfirmationTimeoutMinutes: vi.fn(),

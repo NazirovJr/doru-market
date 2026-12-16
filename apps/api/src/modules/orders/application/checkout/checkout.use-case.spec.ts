@@ -169,6 +169,8 @@ function buildCommand(overrides: Partial<CheckoutCommand> = {}): CheckoutCommand
   }
 }
 
+const BRAND_NAME = 'Sifat Pharmacy'
+
 interface Harness {
   readonly useCase: CheckoutUseCase
   readonly cartRepo: InMemoryCartRepository
@@ -245,6 +247,7 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
   const resolveCommissionRate = vi.fn<TenancyFacadePort['resolveCommissionRate']>().mockResolvedValue(DEFAULT_COMMISSION_BPS)
   const tenancyFacade: TenancyFacadePort = {
     resolveCommissionRate,
+    getBrandName: vi.fn<TenancyFacadePort['getBrandName']>().mockResolvedValue(BRAND_NAME),
     getCodLimitDiram,
     getEnabledPaymentMethods,
     getPickupSlaMinutes: vi.fn(),
@@ -403,6 +406,18 @@ describe('CheckoutUseCase', () => {
     expect(saved).not.toBeNull()
     expect(saved?.toSnapshot().paymentTransactionId).toBeNull()
     expect(saved?.status).toBe('pending_payment')
+  })
+
+  it('DTJ-449 — описание счёта банку содержит бренд тенанта, а не литерал платформы', async () => {
+    const h = makeHarness()
+    const item = cartItem({ pharmacyId: PHARMACY_A })
+    seedCart(h, [item])
+    h.createInvoice.mockResolvedValue({ ok: true, value: { providerRef: 'p1', qrPayload: 'q', expiresAt: new Date() } })
+
+    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }))
+
+    const description = h.createInvoice.mock.calls[0]?.[0].description
+    expect(description).toBe(`${BRAND_NAME} order ${result.orders[0]?.orderNumber ?? ''}`)
   })
 
   it('AC5 — повторный execute() с тем же checkoutAttemptId после завершения первого → возвращён сохранённый результат, reserveStock не вызван повторно', async () => {

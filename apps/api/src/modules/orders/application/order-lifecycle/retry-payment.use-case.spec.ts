@@ -13,6 +13,7 @@ import { InMemoryOrderRepository } from '@/modules/orders/testing/fixtures/in-me
 import { validOrderCreateCommand } from '@/modules/orders/testing/fixtures/order-create-command.fixture.js'
 import { Order, type OrderSnapshot } from '@/modules/orders/domain/order.entity.js'
 import type { InvoiceRef, PaymentInvoicePort } from '@/modules/orders/application/ports/payment-invoice.port.js'
+import type { TenancyFacadePort } from '@/modules/orders/application/ports/tenancy-facade.port.js'
 import { OrderNotRetryableError } from './errors/order-not-retryable.error.js'
 import { RetryPaymentUseCase, type RetryPaymentCommand } from './retry-payment.use-case.js'
 
@@ -41,12 +42,14 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
   let ordersFacade: OrdersFacade
   let createInvoice: ReturnType<typeof vi.fn<PaymentInvoicePort['createInvoice']>>
   let paymentInvoice: PaymentInvoicePort
+  let tenancyFacade: TenancyFacadePort
 
   beforeEach(() => {
     repository = new InMemoryOrderRepository()
     ordersFacade = new OrdersFacade(repository)
     createInvoice = vi.fn<PaymentInvoicePort['createInvoice']>()
     paymentInvoice = { createInvoice }
+    tenancyFacade = { getBrandName: vi.fn().mockResolvedValue('Sifat Pharmacy') } as unknown as TenancyFacadePort
   })
 
   it('AC3 — pending_payment без payment_transaction_id → вызывает PaymentInvoicePort.createInvoice с полями заказа, возвращает InvoiceRef', async () => {
@@ -54,7 +57,7 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
     repository.seed(order)
     const invoiceRef: InvoiceRef = { providerRef: 'alif_bill_1', qrPayload: 'https://checkout.alif.tj/?invoice=alif_bill_1', expiresAt: new Date() }
     createInvoice.mockResolvedValue({ ok: true, value: invoiceRef })
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
 
     const result = await useCase.execute(baseCommand(order.id))
 
@@ -64,7 +67,7 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
       amountDiram: order.totalAmount.diram,
       currency: 'TJS',
       idempotencyKey: 'retry-key-1',
-      description: `DoruTJ order ${order.orderNumber.value}`,
+      description: `Sifat Pharmacy order ${order.orderNumber.value}`,
       customerPhone: '+992900000000',
     })
   })
@@ -72,7 +75,7 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
   it('AC4 — заказ paid_escrow → OrderNotRetryableError, createInvoice НЕ вызывается', async () => {
     const order = orderAtStatus('paid_escrow', { paymentTransactionId: 'mock_txn_1' })
     repository.seed(order)
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
 
     await expect(useCase.execute(baseCommand(order.id))).rejects.toBeInstanceOf(OrderNotRetryableError)
     expect(createInvoice).not.toHaveBeenCalled()
@@ -81,20 +84,20 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
   it('pending_payment, но payment_transaction_id уже проставлен (испорченная строка) → OrderNotRetryableError', async () => {
     const order = orderAtStatus('pending_payment', { paymentTransactionId: 'unexpected' })
     repository.seed(order)
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
 
     await expect(useCase.execute(baseCommand(order.id))).rejects.toBeInstanceOf(OrderNotRetryableError)
   })
 
   it('несуществующий заказ → NotFoundError', async () => {
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
     await expect(useCase.execute(baseCommand('does-not-exist'))).rejects.toBeInstanceOf(NotFoundError)
   })
 
   it('чужой тенант → NotFoundError (SRS-API-046, не 403 — существование чужой строки не подтверждается)', async () => {
     const order = orderAtStatus('pending_payment', { paymentTransactionId: null, tenantId: 'other-tenant' })
     repository.seed(order)
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
 
     await expect(useCase.execute(baseCommand(order.id))).rejects.toBeInstanceOf(NotFoundError)
   })
@@ -102,7 +105,7 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
   it('чужой customer (тот же тенант) → ForbiddenError', async () => {
     const order = orderAtStatus('pending_payment', { paymentTransactionId: null })
     repository.seed(order)
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
 
     await expect(useCase.execute(baseCommand(order.id, { customerId: 'someone-else' }))).rejects.toBeInstanceOf(ForbiddenError)
     expect(createInvoice).not.toHaveBeenCalled()
@@ -115,7 +118,7 @@ describe('RetryPaymentUseCase (DTJ-241)', () => {
       ok: false,
       error: { code: 'PAYMENT_PROVIDER_UNAVAILABLE' as never, message: 'bank unreachable' },
     })
-    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice)
+    const useCase = new RetryPaymentUseCase(ordersFacade, paymentInvoice, tenancyFacade)
 
     await expect(useCase.execute(baseCommand(order.id))).rejects.toThrow(/bank unreachable/)
   })

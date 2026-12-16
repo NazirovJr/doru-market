@@ -186,6 +186,12 @@ export function buildOrderCreateCommand(input: BuildOrderCreateCommandInput): Or
   }
 }
 
+/** Описание счёта для банка: бренд тенанта (White-Label) + номер заказа; без бренда — только номер. */
+export function buildInvoiceDescription(brandName: string, orderNumber: string): string {
+  const brand = brandName.trim()
+  return brand === '' ? `Order ${orderNumber}` : `${brand} order ${orderNumber}`
+}
+
 /** Application-слой, не domain (`02` §2.6 запрещает произвольную `Date`-арифметику только в domain). */
 export function toDushanbeYYMMDD(date: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
