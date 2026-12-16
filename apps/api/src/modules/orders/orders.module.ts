@@ -183,6 +183,10 @@ import { DetectPriceDriftService } from './application/checkout/detect-price-dri
 // (CheckoutUseCase/CancelOrderUseCase — уже в providers[] ниже, USERS_REPOSITORY — экспортирован
 // AuthModule, уже в imports[] ниже) — новых провайдеров эта правка не добавляет.
 import { CheckoutController } from './presentation/checkout/checkout.controller.js'
+import { ListMyOrdersUseCase } from './application/customer-orders/list-my-orders.use-case.js'
+import { GetMyOrderUseCase } from './application/customer-orders/get-my-order.use-case.js'
+import { CUSTOMER_ORDERS_READ_REPOSITORY_PROVIDER } from './infrastructure/repositories/customer-orders-read.repository.js'
+import { CustomerOrdersController } from './presentation/customer/customer-orders.controller.js'
 // DTJ-253/254 (EP-10) — мост apps/worker → apps/api для системной отмены заказа по таймауту
 // (см. JSDoc `system-cancel-order.use-case.ts` «МОСТ МЕЖДУ ПРОЦЕССАМИ»). Новые файлы,
 // providers/controllers дополнены строками — существующие не тронуты (D-27).
@@ -467,8 +471,12 @@ export class UnimplementedPrescriptionsFacadeAdapter implements PrescriptionsFac
     CompletePickingController,
     HandoverOtpController,
     PickingSlaBreachController,
+    CustomerOrdersController,
   ],
   providers: [
+    ListMyOrdersUseCase,
+    GetMyOrderUseCase,
+    CUSTOMER_ORDERS_READ_REPOSITORY_PROVIDER,
     CART_REPOSITORY_DRIZZLE_PROVIDER,
     CATALOG_FACADE_PORT_PROVIDER,
     INVENTORY_FACADE_PORT_PROVIDER,
