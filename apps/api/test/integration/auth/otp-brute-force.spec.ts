@@ -20,8 +20,7 @@
  *
  * Изоляция: `createTestApp()` (`__tests__/test-app.ts`) чистит auth-таблицы
  * И Redis-ключи rate-limit'а ПЕРЕД каждым тестом (`resetAuthState`) — иначе
- * общий литерал `PHONE` (4 файла) и хардкод `ipAddress = '0.0.0.0'`
- * (`OtpRequestController`, EP-19 ещё не даёт реальный IP) делят ОДИН
+ * общий литерал `PHONE` (4 файла) и один IP сокета (127.0.0.1) делят ОДИН
  * Redis-бакет с реальным TTL между тестами/файлами/прогонами.
  */
 import type { Server } from 'node:http'

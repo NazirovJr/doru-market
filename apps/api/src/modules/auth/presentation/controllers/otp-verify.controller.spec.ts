@@ -113,3 +113,18 @@ describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22
     }
   })
 })
+
+describe('OtpVerifyController — IP клиента', () => {
+  it('в use case уходит request.ip, а не заглушка', async () => {
+    const { useCase, captured } = makeCapturingUseCase()
+    const controller = new OtpVerifyController(useCase)
+    const store = TenantContext.forTenant({
+      tenantId: NEUTRAL_TENANT_UUID,
+      slug: 'neutral',
+      chainId: null,
+      isNeutral: true,
+    })
+    await TenantContext.run(store, () => controller.verify(VALID_DTO, { headers: {}, ip: '203.0.113.9' }))
+    expect(captured[0]?.ipAddress).toBe('203.0.113.9')
+  })
+})

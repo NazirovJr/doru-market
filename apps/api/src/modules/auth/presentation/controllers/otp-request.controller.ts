@@ -17,7 +17,7 @@
  * для verify): молчаливая подстановка невалидного UUID недопустима — падаем
  * громко, а не портим данные.
  */
-import { Body, Controller, HttpCode, Inject, Post } from '@nestjs/common'
+import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common'
 import { ok, type ErrorEnvelope, type SuccessEnvelope } from '@dorutj/contracts'
 import { Public } from '@/common/decorators/public.decorator.js'
 import { TenantContext } from '@/common/context/tenant-context.js'
@@ -28,6 +28,7 @@ import { TenantContext } from '@/common/context/tenant-context.js'
 import { RequestOtpUseCase } from '@/modules/auth/application/use-cases/request-otp.use-case.js'
 import { type RequestOtpDto, requestOtpDtoSchema } from '@/modules/auth/presentation/dto/request-otp.dto.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
+import { getClientIp } from '@/common/http/client-ip.js'
 
 const REQUEST_OTP_DTO_PIPE = new ZodValidationPipe(requestOtpDtoSchema)
 /** [DTJ-023, SRS-API-018] HTTP 202 Accepted — код создан и поставлен в очередь, но клиент ещё не подтвердил получение. */
@@ -49,9 +50,10 @@ export class OtpRequestController {
   @HttpCode(HTTP_ACCEPTED)
   async request(
     @Body(REQUEST_OTP_DTO_PIPE) body: RequestOtpDto,
+    @Req() request: { readonly ip?: string },
   ): Promise<SuccessEnvelope<{ otpRequestId: string; expiresInSeconds: number }> | ErrorEnvelope> {
     const tenantId = resolveTenantIdForRequest()
-    const ipAddress = '0.0.0.0' // Real IP извлекается в EP-19 из Fastify request
+    const ipAddress = getClientIp(request)
     const result = await this.requestOtp.execute({ phone: body.phone, ipAddress, tenantId })
     return ok(result)
   }

@@ -72,3 +72,4 @@ export { LogoutAllUseCase, type LogoutAllInput } from './application/use-cases/l
 export { ListSessionsUseCase, type ListSessionsInput, type SessionSummary } from './application/use-cases/list-sessions.use-case.js'
 export { RevokeSessionUseCase, type RevokeSessionInput, type RevokeSessionResult } from './application/use-cases/revoke-session.use-case.js'
 export { TelegramAuthUseCase, type TelegramAuthInput, type TelegramAuthResult, type TelegramAuthError } from './application/use-cases/telegram-auth.use-case.js'
+export { SessionStatusService } from './application/services/session-status.service.js'
