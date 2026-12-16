@@ -1,6 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import type { OrderReturnDto } from '@dorutj/contracts'
-import { useT, toIntlLocale, type Locale, type TranslationKey } from '@dorutj/i18n'
+import { formatDate, useT, type Locale, type TranslationKey } from '@dorutj/i18n'
 import { Button, Card, EmptyState, ErrorState, Skeleton, Textarea } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useIncomingReturns } from '@/features/returns/api/use-incoming-returns'
@@ -131,8 +131,11 @@ interface ReturnCardProps {
   readonly onAction: (action: ActiveAction) => void
 }
 
-function formatRequestedAt(requestedAt: string, locale: Locale): string {
-  return new Intl.DateTimeFormat(toIntlLocale(locale), { dateStyle: 'medium' }).format(new Date(requestedAt))
+const SHORT_ORDER_ID_LENGTH = 8
+
+/** `OrderReturnDto` не несёт номера заказа — показываем укороченный id (первый сегмент UUID). */
+function shortOrderId(orderId: string): string {
+  return orderId.slice(0, SHORT_ORDER_ID_LENGTH).toUpperCase()
 }
 
 const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardProps): ReactElement => {
@@ -146,11 +149,11 @@ const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardPr
     <div data-testid="return-card">
       <Card className="flex flex-col gap-2">
         <p className="text-sm font-medium text-ink">
-          {t('pharmacy.returns.card.order_label', { orderId: item.orderId })}
+          {t('pharmacy.returns.card.order_label', { orderId: shortOrderId(item.orderId) })}
         </p>
         <p className="text-sm text-ink-muted">{t(`pharmacy.returns.reason.${item.reason}`)}</p>
         <p className="text-xs text-ink-muted">
-          {t('pharmacy.returns.card.requested_at', { date: formatRequestedAt(item.requestedAt, locale) })}
+          {t('pharmacy.returns.card.requested_at', { date: formatDate(new Date(item.requestedAt)) })}
         </p>
 
         {allowActions && activeAction === null ? (

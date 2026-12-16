@@ -41,6 +41,10 @@ export const OrderQueuePage = (): ReactElement => {
   }, [query.data])
 
   const sections = splitQueueSections(query.data ?? [])
+  // Баннер живёт, пока заказ, о котором он сообщает, ещё в «новых»: принятый/ушедший заказ его убирает.
+  const visibleBannerOrderNumber = sections.newOrders.some((item) => item.orderNumber === bannerOrderNumber)
+    ? bannerOrderNumber
+    : null
 
   function handleAccept(orderId: string): void {
     acceptOrder.mutate({ orderId, idempotencyKey: crypto.randomUUID() })
@@ -57,7 +61,7 @@ export const OrderQueuePage = (): ReactElement => {
 
       <SoundAlert ref={soundAlertRef} />
       <NewOrderBanner
-        orderNumber={bannerOrderNumber}
+        orderNumber={visibleBannerOrderNumber}
         onDismiss={() => {
           setBannerOrderNumber(null)
         }}

@@ -114,6 +114,8 @@
   "checkout.failed_group.generic": "Фармоиш дар ин дорухона иҷро нашуд.",
   "pharmacy.inventory.tabs.point_edit": "Таҳрири нуқтавӣ",
   "pharmacy.inventory.tabs.bulk_edit": "Таҳрири умумӣ",
+  "pharmacy.inventory.read_only.title": "Бақияи дорухона",
+  "pharmacy.inventory.read_only.note": "Шумо метавонед бақияро бубинед. Тағир додани онро танҳо маъмури дорухона карда метавонад.",
   "pharmacy.inventory.bulk_edit.coming_soon": "Воридкунии умумии мондаҳо дар навсозии оянда дастрас мешавад",
   "pharmacy.inventory.autocomplete.placeholder": "Номро ворид кардан сар кунед…",
   "pharmacy.inventory.autocomplete.loading": "Ҷустуҷӯ дар ҳол…",

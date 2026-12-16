@@ -65,7 +65,7 @@ function renderGrid(): void {
   render(
     <LocaleProvider>
       <QueryClientProvider client={queryClient}>
-        <BulkEditGrid />
+        <BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" />
       </QueryClientProvider>
     </LocaleProvider>,
   )
@@ -175,7 +175,7 @@ afterEach(() => {
   useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
 })
 
-describe('<BulkEditGrid /> (DTJ-168)', () => {
+describe('<BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" /> (DTJ-168)', () => {
   it('пока остатки грузятся, показывает скелетон, затем состояние "нет строк"', async () => {
     stubApi()
     renderGrid()
@@ -306,7 +306,7 @@ describe('<BulkEditGrid /> (DTJ-168)', () => {
 })
 
 /** DTJ-433 foundIssue: inventory-excel-import/inventory-manual-entry разрешают сохранение только pharmacy_admin/super_admin. */
-describe('<BulkEditGrid /> — сохранение недоступно роли pharmacist (DTJ-433)', () => {
+describe('<BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" /> — сохранение недоступно роли pharmacist (DTJ-433)', () => {
   it('строки видны (просмотр), но добавление/сохранение/удаление скрыты, ячейки недоступны для ввода', async () => {
     useAuthStore.setState({
       accessToken: 'tok',

@@ -7,7 +7,10 @@ import { useAuthStore } from '@/shared/api/auth-store'
 import InventoryPage from './InventoryPage'
 
 function stubFetch(): void {
-  vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))))
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))),
+  )
 }
 
 function renderPage(): void {
@@ -24,7 +27,11 @@ function renderPage(): void {
 }
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: 'tok', refreshToken: 'ref', user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null } })
+  useAuthStore.setState({
+    accessToken: 'tok',
+    refreshToken: 'ref',
+    user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null },
+  })
 })
 
 afterEach(() => {
@@ -50,5 +57,20 @@ describe('<InventoryPage /> (DTJ-167/DTJ-168)', () => {
     expect(screen.getByTestId('excel-import-dropzone')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-edit-grid')).toBeInTheDocument()
     expect(screen.queryByTestId('point-edit-form')).not.toBeInTheDocument()
+  })
+
+  it('фармацевт видит только список остатков: без вкладок и формы ввода, с пояснением', () => {
+    useAuthStore.setState({
+      accessToken: 'tok',
+      refreshToken: 'ref',
+      user: { id: 'u2', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null },
+    })
+    stubFetch()
+    renderPage()
+    expect(screen.getByTestId('inventory-readonly-page')).toBeInTheDocument()
+    expect(screen.getByTestId('inventory-readonly-note')).toBeInTheDocument()
+    expect(screen.getByTestId('bulk-edit-grid')).toBeInTheDocument()
+    expect(screen.queryByTestId('point-edit-form')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
   })
 })
