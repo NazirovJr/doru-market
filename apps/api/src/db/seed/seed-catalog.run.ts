@@ -329,6 +329,30 @@ async function seedFullDatasetViaCli(dbUrl: string): Promise<void> {
   }
 }
 
+/** Справочники и демо-набор поверх каталога; каждый шаг идемпотентен. */
+async function seedAuxiliaryDatasetsViaCli(dbUrl: string): Promise<void> {
+  const i18nUpserted = await seedI18nOverridesCatalogViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    `[db:seed] OK — upserted ${String(i18nUpserted)} catalog.analogs.* i18n_overrides rows (DTJ-103)`,
+  )
+  const featureFlagsInserted = await seedFeatureFlagsViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    `[db:seed] OK — inserted ${String(featureFlagsInserted)} required R1 feature_flags rows (DTJ-352)`,
+  )
+  const notificationTemplatesUpserted = await seedNotificationTemplatesViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    `[db:seed] OK — upserted ${String(notificationTemplatesUpserted)} notification_templates rows (DTJ-369)`,
+  )
+  await seedFullDatasetViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    '[db:seed] OK — seeded full wave9 dataset: white-label tenant, chains, pharmacies, users, inventory, orders (DTJ-435)',
+  )
+}
+
 async function main(): Promise<void> {
   // Защита от двойного запуска при импорте из тестов.
   if (process.env.DORUTJ_SEED_SKIP_MAIN === '1') return
@@ -353,26 +377,7 @@ async function main(): Promise<void> {
     console.log(
       `[db:seed] OK — inserted ${String(result.medicinesInserted)} medicines (idempotent re-runs keep count stable)`,
     )
-    const i18nUpserted = await seedI18nOverridesCatalogViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(
-      `[db:seed] OK — upserted ${String(i18nUpserted)} catalog.analogs.* i18n_overrides rows (DTJ-103)`,
-    )
-    const featureFlagsInserted = await seedFeatureFlagsViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(
-      `[db:seed] OK — inserted ${String(featureFlagsInserted)} required R1 feature_flags rows (DTJ-352)`,
-    )
-    const notificationTemplatesUpserted = await seedNotificationTemplatesViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(
-      `[db:seed] OK — upserted ${String(notificationTemplatesUpserted)} notification_templates rows (DTJ-369)`,
-    )
-    await seedFullDatasetViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(
-      '[db:seed] OK — seeded full wave9 dataset: white-label tenant, chains, pharmacies, users, inventory, orders (DTJ-435)',
-    )
+    await seedAuxiliaryDatasetsViaCli(dbUrl)
     process.exitCode = 0
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err)

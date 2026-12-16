@@ -19,6 +19,7 @@ import {
 } from '@/features/inventory-bulk/api/use-bulk-grid'
 import type { MedicineSuggestionItem } from '@/shared/api/use-medicine-search'
 import { MedicinePicker } from './MedicinePicker'
+import { GridPager } from './GridPager'
 import { AddRowControl, GridPlaceholder, buildGridColumns, makeRowId, todayIsoDate } from './BulkGridParts'
 
 export const BulkEditGrid = (): ReactElement => {
@@ -145,33 +146,12 @@ export const BulkEditGrid = (): ReactElement => {
             getRowProps={(row) => ({ 'data-testid': 'bulk-grid-row', 'data-row-id': row.rowId })}
           />
 
-          <div className="flex items-center justify-between text-sm text-ink-muted">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={page === 0}
-              onClick={() => {
-                goToPage(page - 1)
-              }}
-              data-testid="bulk-grid-prev-page"
-            >
-              {t('pharmacy.inventory.bulk_edit.grid_prev_page')}
-            </Button>
-            <span data-testid="bulk-grid-page-info">
-              {t('pharmacy.inventory.bulk_edit.grid_page_info', { page: page + 1, totalPages })}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={page >= totalPages - 1 && !inventoryList.hasNextPage}
-              onClick={() => {
-                goToPage(page + 1)
-              }}
-              data-testid="bulk-grid-next-page"
-            >
-              {t('pharmacy.inventory.bulk_edit.grid_next_page')}
-            </Button>
-          </div>
+          <GridPager
+            page={page}
+            totalPages={totalPages}
+            hasNextPage={inventoryList.hasNextPage}
+            onGoToPage={goToPage}
+          />
         </>
       )}
 
