@@ -39,6 +39,7 @@ interface ErrorBody {
 interface OrderDetailItemBody {
   readonly id: string
   readonly medicineName: string
+  readonly barcode: string | null
 }
 interface OrderDetailBody {
   readonly id: string
@@ -46,6 +47,7 @@ interface OrderDetailBody {
   readonly items: readonly OrderDetailItemBody[]
 }
 
+const MEDICINE_BARCODE = '9990000311001'
 const TENANT_ID = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2'
 const OTHER_TENANT_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3'
 
@@ -197,6 +199,7 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
     pharmacyForeign = await seedPharmacy(foreignChainId, 'Pharmacy Foreign (DTJ-311)')
     categoryId = await resolveRootCategoryId()
     medicineId = await seedMedicine('Парацетамол 500мг (DTJ-311)')
+    await pool.query('UPDATE medicines SET barcode = $1 WHERE id = $2', [MEDICINE_BARCODE, medicineId])
     customerId = await seedUser('customer')
 
     ctx = await createTestApp()
@@ -233,6 +236,7 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
     expect(body.id).toBe(orderId)
     expect(body.items).toHaveLength(1)
     expect(body.items[0]?.medicineName).toBe('Парацетамол 500мг (DTJ-311)')
+    expect(body.items[0]?.barcode).toBe(MEDICINE_BARCODE)
   })
 
   it('pharmacist ЧУЖОЙ аптеки той же сети — 403 (не владелец, не admin)', async () => {

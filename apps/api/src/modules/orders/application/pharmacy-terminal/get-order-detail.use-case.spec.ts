@@ -71,6 +71,17 @@ describe('GetOrderDetailUseCase', () => {
     expect(result.items[0]?.medicineName).toBe('Парацетамол 500мг')
   })
 
+  it('barcode позиции берётся из снимка каталога, при отсутствии — null', async () => {
+    const { useCase, repo, catalogFacade } = makeHarness()
+    const order = makeOrder(PHARMACY_ID)
+    repo.seed(order)
+    catalogFacade.setSnapshot({ medicineId: MEDICINE_ID, tradeName: 'Парацетамол', barcode: '4671446081388', unitPriceDiram: 0n, isPrescriptionRequired: false, controlCategory: 'none' })
+    expect((await useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })).items[0]?.barcode).toBe('4671446081388')
+
+    catalogFacade.setSnapshot({ medicineId: MEDICINE_ID, tradeName: 'Парацетамол', unitPriceDiram: 0n, isPrescriptionRequired: false, controlCategory: 'none' })
+    expect((await useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })).items[0]?.barcode).toBeNull()
+  })
+
   it('медикамент отсутствует в снимке каталога — medicineName падает на medicineId (фолбэк)', async () => {
     const { useCase, repo } = makeHarness()
     const order = makeOrder(PHARMACY_ID)

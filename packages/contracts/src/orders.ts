@@ -110,6 +110,8 @@ export interface OrderItemDto {
 // позиция сама по себе (`OrderItemDto`) имени не несёт, только `medicineId`.
 export interface PharmacyTerminalOrderItemDto extends OrderItemDto {
   readonly medicineName: string
+  /** `medicines.barcode`: что сканировать при сборке; `null` — у лекарства штрихкода нет. */
+  readonly barcode?: string | null
 }
 
 export interface PharmacyTerminalOrderDetailDto extends OrderDto {

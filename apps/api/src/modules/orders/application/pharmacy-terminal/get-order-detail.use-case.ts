@@ -47,6 +47,7 @@ export class GetOrderDetailUseCase {
         ...toOrderItemDto(item, order.id),
         // Снимок каталога может не найти медикамент (редкая рассинхронизация) — id как крайний фолбэк.
         medicineName: snapshots.get(item.medicineId)?.tradeName ?? item.medicineId,
+        barcode: snapshots.get(item.medicineId)?.barcode ?? null,
       })),
       partialFulfillment:
         latestRequest === null

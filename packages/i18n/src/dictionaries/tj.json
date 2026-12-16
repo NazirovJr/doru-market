@@ -1077,5 +1077,7 @@
   "customer.order_returns.page_title": "Баргардонидани фармоиш",
   "customer.order_returns.missing_order": "Фармоиш барои баргардонидан муайян нашудааст.",
   "customer.order_returns.back_to_order": "Ба фармоиш",
-  "checkout.result.view_order": "Кушодани фармоиш"
+  "checkout.result.view_order": "Кушодани фармоиш",
+  "pharmacy.picking.barcode_label": "Штрихкод: {barcode}",
+  "pharmacy.picking.barcode_fill_hint": "Барои ворид кардан ба майдон пахш кунед"
 }

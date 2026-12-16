@@ -46,9 +46,10 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
 
   async getMedicineSnapshot(medicineIds: readonly string[]): Promise<ReadonlyMap<string, MedicineOrderSnapshot>> {
     if (medicineIds.length === 0) return new Map()
-    const [catalogSnapshots, minPrices] = await Promise.all([
+    const [catalogSnapshots, minPrices, barcodes] = await Promise.all([
       this.catalogFacade.getMedicineSnapshot([...medicineIds]),
       this.resolveReferencePrices([...medicineIds]),
+      this.resolveBarcodes([...medicineIds]),
     ])
     const out = new Map<string, MedicineOrderSnapshot>()
     for (const [medicineId, snapshot] of catalogSnapshots) {
@@ -57,6 +58,7 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
         // DTJ-234 (дефект приёмки): `MedicineSnapshot` каталога уже несёт `tradeName` (проверено
         // — `modules/catalog/index.ts#recordToSnapshot`), просто не копировалось сюда.
         tradeName: snapshot.tradeName,
+        barcode: barcodes.get(medicineId) ?? null,
         unitPriceDiram: minPrices.get(medicineId) ?? ZERO_DIRAM,
         isPrescriptionRequired: snapshot.isPrescriptionRequired,
         controlCategory: snapshot.controlCategory,
@@ -99,6 +101,11 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
       )
       .limit(1)
     return rows[0]?.medicineId ?? null
+  }
+
+  private async resolveBarcodes(medicineIds: string[]): Promise<ReadonlyMap<string, string | null>> {
+    const rows = await this.db.select({ id: medicines.id, barcode: medicines.barcode }).from(medicines).where(inArray(medicines.id, medicineIds))
+    return new Map(rows.map((row) => [row.id, row.barcode]))
   }
 
   /** MIN(price) по непросроченным лотам с остатком — см. «ВНИМАНИЕ» в JSDoc файла. Один batch-запрос. */

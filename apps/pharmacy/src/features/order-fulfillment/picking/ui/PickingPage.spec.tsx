@@ -125,6 +125,27 @@ describe('<PickingPage /> (DTJ-311)', () => {
     expect(screen.getByTestId('barcode-scan-input')).toBeInTheDocument()
   })
 
+  it('штрихкод позиции показан подписью; клик открывает форму и подставляет код в поле', async () => {
+    const items = [
+      makeItem({ id: 'a', medicineName: 'Парацетамол 500мг', barcode: '4671446081388' } as Partial<OrderItemDto> & { readonly medicineName: string }),
+      makeItem({ id: 'b', medicineName: 'Ибупрофен 200мг' }),
+    ]
+    stubFetch(() => Promise.resolve(jsonResponse({ data: makeOrder({ items }) })))
+    renderPage()
+
+    await waitFor(() => { expect(screen.getAllByTestId('picking-item-row')).toHaveLength(2) })
+    const labels = screen.getAllByTestId('picking-item-barcode')
+    expect(labels).toHaveLength(1)
+    expect(labels[0]).toHaveTextContent('4671446081388')
+
+    fireEvent.click(labels[0]!)
+    expect(await screen.findByTestId('barcode-scan-input')).toHaveValue('4671446081388')
+
+    fireEvent.change(screen.getByTestId('barcode-scan-input'), { target: { value: '1' } })
+    fireEvent.click(screen.getByTestId('picking-item-barcode'))
+    expect(screen.getByTestId('barcode-scan-input')).toHaveValue('4671446081388')
+  })
+
   it('404 ORDER_ITEM_NOT_FOUND — inline-ошибка с именем препарата, позиция остаётся pending, поле не очищается', async () => {
     const items = [makeItem({ id: 'a', medicineName: 'Парацетамол 500мг' })]
     stubFetch((url) => {

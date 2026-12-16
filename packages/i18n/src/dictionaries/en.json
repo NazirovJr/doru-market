@@ -1077,5 +1077,7 @@
   "customer.order_returns.page_title": "Return an order",
   "customer.order_returns.missing_order": "No order selected for the return.",
   "customer.order_returns.back_to_order": "Back to the order",
-  "checkout.result.view_order": "View order"
+  "checkout.result.view_order": "View order",
+  "pharmacy.picking.barcode_label": "Barcode: {barcode}",
+  "pharmacy.picking.barcode_fill_hint": "Tap to fill the input field"
 }
