@@ -10,7 +10,8 @@
  * ОБЯЗАТЕЛЬНА), а здесь отсутствие заголовка — штатный гостевой путь, не ошибка. Верификация
  * ПРИСУТСТВУЮЩЕГО Bearer-токена (подпись/`exp`/cross-tenant) — дословно та же логика, что
  * `AuthGuard.verifyAndAttach`/`assertCrossTenantAccess` (`@/modules/auth/presentation/guards/
- * auth.guard.ts`), продублирована здесь намеренно: два guard'а с генuinely разной семантикой
+ * auth.guard.ts`), включая проверку отзыва сессии через `SessionStatusService` (фасад auth);
+ * продублирована здесь намеренно: два guard'а с генuinely разной семантикой
  * («обязательно» vs «опционально») из одного `canActivate` не собрать без ветвления, которое
  * само по себе не короче копии. `JWT_SIGNER`/`JwtClaims` — импорт ТОЛЬКО через публичный
  * барабан `modules/auth/index.js` (D-27, `no-cross-module-deep-import`), не из
@@ -37,7 +38,7 @@
  */
 import { CanActivate, ExecutionContext, Inject, Injectable, UnauthorizedException } from '@nestjs/common'
 import { ErrorCode } from '@dorutj/contracts'
-import { JWT_SIGNER, type JwtClaims, type JwtSignerPort } from '@/modules/auth/index.js'
+import { JWT_SIGNER, SessionStatusService, type JwtClaims, type JwtSignerPort } from '@/modules/auth/index.js'
 import { TenantContext } from '@/common/context/tenant-context.js'
 import type { CartIdentity } from '@/modules/orders/application/cart/resolve-or-create-cart.use-case.js'
 
@@ -53,23 +54,26 @@ interface CartIdentityRequest {
 @Injectable()
 export class CartIdentityGuard implements CanActivate {
   // Явный @Inject: esbuild/vitest не эмитит `design:paramtypes` (DTJ-001).
-  constructor(@Inject(JWT_SIGNER) private readonly jwtSigner: JwtSignerPort) {}
+  constructor(
+    @Inject(JWT_SIGNER) private readonly jwtSigner: JwtSignerPort,
+    @Inject(SessionStatusService) private readonly sessionStatus: SessionStatusService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<CartIdentityRequest>()
-    request.cartIdentity = this.resolveIdentity(request)
+    request.cartIdentity = await this.resolveIdentity(request)
     return true
   }
 
-  private resolveIdentity(request: CartIdentityRequest): CartIdentity {
+  private async resolveIdentity(request: CartIdentityRequest): Promise<CartIdentity> {
     const authHeader = request.headers.authorization
     if (typeof authHeader === 'string' && authHeader.length > 0) {
-      return { customerId: this.verifyBearer(authHeader), sessionToken: null }
+      return { customerId: await this.verifyBearer(authHeader), sessionToken: null }
     }
     return { customerId: null, sessionToken: normalizeSessionToken(request.headers[SESSION_TOKEN_HEADER]) }
   }
 
-  private verifyBearer(authHeader: string): string {
+  private async verifyBearer(authHeader: string): Promise<string> {
     const [scheme, token] = authHeader.split(' ')
     if (scheme !== 'Bearer' || token === undefined || token === '') {
       throw new UnauthorizedException({
@@ -83,7 +87,15 @@ export class CartIdentityGuard implements CanActivate {
       throw new UnauthorizedException({ code, message: result.error.message })
     }
     this.assertCrossTenantAccess(result.value)
+    await this.assertSessionActive(result.value.sessionId)
     return result.value.sub
+  }
+
+  /** Отозванная сессия (logout, reuse refresh) — тот же `401 TOKEN_INVALID`, что отдаёт `AuthGuard`, а не гость. */
+  private async assertSessionActive(sessionId: string): Promise<void> {
+    if (await this.sessionStatus.isRevoked(sessionId)) {
+      throw new UnauthorizedException({ code: ErrorCode.TOKEN_INVALID, message: 'session revoked' })
+    }
   }
 
   /** 1:1 с `AuthGuard.assertCrossTenantAccess` (см. JSDoc файла — намеренное дублирование). */

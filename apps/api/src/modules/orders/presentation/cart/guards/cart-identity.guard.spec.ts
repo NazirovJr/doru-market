@@ -1,7 +1,7 @@
 import { UnauthorizedException, type ExecutionContext } from '@nestjs/common'
 import { describe, expect, it, vi } from 'vitest'
 import { ok, err } from '@dorutj/domain-kernel'
-import type { JwtClaims, JwtSignerPort } from '@/modules/auth/index.js'
+import type { JwtClaims, JwtSignerPort, SessionStatusService } from '@/modules/auth/index.js'
 import { TenantContext } from '@/common/context/tenant-context.js'
 import { CartIdentityGuard } from './cart-identity.guard.js'
 
@@ -33,78 +33,105 @@ function buildJwtSigner(overrides: Partial<JwtSignerPort> = {}): JwtSignerPort {
   }
 }
 
+function buildSessionStatus(revoked = false, isRevoked = vi.fn(() => Promise.resolve(revoked))): SessionStatusService {
+  return { isRevoked } as unknown as SessionStatusService
+}
+
 describe('CartIdentityGuard (DTJ-226, SRS-API-024/036/045)', () => {
-  it('без Authorization и без X-Cart-Session-Token — гость с sessionToken=null (НЕ бросает)', () => {
-    const guard = new CartIdentityGuard(buildJwtSigner())
+  it('без Authorization и без X-Cart-Session-Token — гость с sessionToken=null (НЕ бросает)', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus())
     const { context, request } = buildContext({})
 
-    expect(guard.canActivate(context)).toBe(true)
+    await expect(guard.canActivate(context)).resolves.toBe(true)
     expect(request.cartIdentity).toEqual({ customerId: null, sessionToken: null })
   })
 
-  it('X-Cart-Session-Token присутствует (без Authorization) — гость с этим sessionToken', () => {
-    const guard = new CartIdentityGuard(buildJwtSigner())
+  it('X-Cart-Session-Token присутствует (без Authorization) — гость с этим sessionToken', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus())
     const { context, request } = buildContext({ 'x-cart-session-token': 'guest-token-abc' })
 
-    guard.canActivate(context)
+    await guard.canActivate(context)
 
     expect(request.cartIdentity).toEqual({ customerId: null, sessionToken: 'guest-token-abc' })
   })
 
-  it('X-Cart-Session-Token длиннее 128 символов — трактуется как отсутствующий (формат)', () => {
-    const guard = new CartIdentityGuard(buildJwtSigner())
+  it('X-Cart-Session-Token длиннее 128 символов — трактуется как отсутствующий (формат)', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus())
     const { context, request } = buildContext({ 'x-cart-session-token': 'x'.repeat(129) })
 
-    guard.canActivate(context)
+    await guard.canActivate(context)
 
     expect(request.cartIdentity).toEqual({ customerId: null, sessionToken: null })
   })
 
-  it('валидный Bearer — customerId из claims.sub, sessionToken=null (в своём тенанте)', () => {
-    const guard = new CartIdentityGuard(buildJwtSigner())
+  it('валидный Bearer — customerId из claims.sub, sessionToken=null (в своём тенанте)', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus())
     const { context, request } = buildContext({ authorization: 'Bearer valid-token' })
 
-    TenantContext.run(TenantContext.forTenant({ tenantId: 'tenant-1', slug: 's', chainId: null, isNeutral: false }), () => {
-      guard.canActivate(context)
-    })
+    await TenantContext.run(TenantContext.forTenant({ tenantId: 'tenant-1', slug: 's', chainId: null, isNeutral: false }), () =>
+      guard.canActivate(context),
+    )
 
     expect(request.cartIdentity).toEqual({ customerId: 'customer-1', sessionToken: null })
   })
 
-  it('невалидная схема заголовка (не "Bearer <token>") — 401 UNAUTHENTICATED', () => {
-    const guard = new CartIdentityGuard(buildJwtSigner())
+  it('невалидная схема заголовка (не "Bearer <token>") — 401 UNAUTHENTICATED', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus())
     const { context } = buildContext({ authorization: 'Basic xyz' })
 
-    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException)
   })
 
-  it('просроченный Bearer — 401 TOKEN_EXPIRED (НЕ тихий фолбэк на гостя)', () => {
+  it('просроченный Bearer — 401 TOKEN_EXPIRED (НЕ тихий фолбэк на гостя)', async () => {
     const jwtSigner = buildJwtSigner({
       verify: vi.fn(() => err({ code: 'TOKEN_EXPIRED' as const, message: 'expired', name: 'JwtVerificationError' } as never)),
     })
-    const guard = new CartIdentityGuard(jwtSigner)
+    const guard = new CartIdentityGuard(jwtSigner, buildSessionStatus())
     const { context } = buildContext({ authorization: 'Bearer expired-token' })
 
-    expect(() => guard.canActivate(context)).toThrow(UnauthorizedException)
+    await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException)
   })
 
-  it('cross-tenant: claims.tenantId не совпадает с резолвленным — 401/CROSS_TENANT_ACCESS_DENIED', () => {
-    const guard = new CartIdentityGuard(buildJwtSigner())
+  it('cross-tenant: claims.tenantId не совпадает с резолвленным — 401/CROSS_TENANT_ACCESS_DENIED', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus())
     const { context } = buildContext({ authorization: 'Bearer valid-token' })
 
-    expect(() =>
+    await expect(
       TenantContext.run(TenantContext.forTenant({ tenantId: 'tenant-OTHER', slug: 's', chainId: null, isNeutral: false }), () =>
         guard.canActivate(context),
       ),
-    ).toThrow(UnauthorizedException)
+    ).rejects.toThrow(UnauthorizedException)
   })
 
-  it('super_admin (tenantId claims=null) — cross-tenant проверка пропускается', () => {
+  it('super_admin (tenantId claims=null) — cross-tenant проверка пропускается', async () => {
     const superAdminClaims: JwtClaims = { ...CLAIMS, role: 'super_admin', tenantId: null }
-    const guard = new CartIdentityGuard(buildJwtSigner({ verify: vi.fn(() => ok(superAdminClaims)) }))
+    const guard = new CartIdentityGuard(buildJwtSigner({ verify: vi.fn(() => ok(superAdminClaims)) }), buildSessionStatus())
     const { context, request } = buildContext({ authorization: 'Bearer admin-token' })
 
-    expect(guard.canActivate(context)).toBe(true)
+    await expect(guard.canActivate(context)).resolves.toBe(true)
     expect(request.cartIdentity).toEqual({ customerId: 'customer-1', sessionToken: null })
+  })
+
+  it('отозванная сессия — 401 TOKEN_INVALID, а не гостевая корзина', async () => {
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus(true))
+    const { context, request } = buildContext({ authorization: 'Bearer valid-token' })
+
+    const outcome = TenantContext.run(
+      TenantContext.forTenant({ tenantId: 'tenant-1', slug: 's', chainId: null, isNeutral: false }),
+      () => guard.canActivate(context),
+    )
+
+    await expect(outcome).rejects.toMatchObject({ response: { code: 'TOKEN_INVALID' } })
+    expect(request.cartIdentity).toBeUndefined()
+  })
+
+  it('гостю (без Authorization) статус сессии не проверяется', async () => {
+    const isRevoked = vi.fn(() => Promise.resolve(true))
+    const guard = new CartIdentityGuard(buildJwtSigner(), buildSessionStatus(true, isRevoked))
+    const { context } = buildContext({})
+
+    await guard.canActivate(context)
+
+    expect(isRevoked).not.toHaveBeenCalled()
   })
 })
