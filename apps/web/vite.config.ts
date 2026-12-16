@@ -62,6 +62,9 @@ export default defineConfig(({ command, mode }) => {
       manifest: true,
     },
     server: {
+      // Порты фронтов зафиксированы (web 5173, pharmacy 5174, admin 5175): CORS и README на них опираются.
+      port: 5173,
+      strictPort: true,
       proxy: {
         '/api': {
           target: env.VITE_API_BASE_URL || DEFAULT_TEST_API_BASE_URL,

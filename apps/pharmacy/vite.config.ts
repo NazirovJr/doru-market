@@ -35,6 +35,7 @@ export default defineConfig({
   },
   server: {
     port: DEV_SERVER_PORT,
+    strictPort: true,
   },
   test: {
     environment: 'jsdom',
