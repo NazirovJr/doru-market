@@ -90,6 +90,48 @@ describe('httpRequest', () => {
     expect(useAuthStore.getState().accessToken).toBe('refreshed-token')
   })
 
+  it('после перезагрузки страницы (есть только refreshToken) обновляет сессию ДО первого запроса', async () => {
+    useAuthStore.setState({ accessToken: null, refreshToken: 'stored-refresh', user: null })
+    const calls: string[] = []
+    const fetchMock = vi.fn((input: string, init?: RequestInit) => {
+      calls.push(input)
+      if (input === REFRESH_URL) {
+        return new Response(JSON.stringify({ accessToken: 'fresh-token' }), { status: 200 })
+      }
+      return new Headers(init?.headers).get('authorization') === 'Bearer fresh-token' ? okResponse() : new Response('{}', { status: 401 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const response = await httpRequest('/protected')
+
+    expect(response.status).toBe(200)
+    expect(calls).toEqual([REFRESH_URL, `${API_BASE_URL}/protected`])
+  })
+
+  it('при заданном VITE_TENANT_SLUG добавляет X-Tenant-Slug к запросу и к refresh', async () => {
+    vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
+    useAuthStore.setState({ accessToken: null, refreshToken: 'stored-refresh', user: null })
+    const seen: Record<string, string | null> = {}
+    vi.stubGlobal('fetch', vi.fn((input: string, init?: RequestInit) => {
+      seen[input] = new Headers(init?.headers).get('x-tenant-slug')
+      return input === REFRESH_URL ? new Response(JSON.stringify({ accessToken: 't' }), { status: 200 }) : okResponse()
+    }))
+
+    await httpRequest('/protected')
+
+    expect(seen[REFRESH_URL]).toBe('sifat')
+    expect(seen[`${API_BASE_URL}/protected`]).toBe('sifat')
+    vi.unstubAllEnvs()
+  })
+
+  it('без VITE_TENANT_SLUG заголовок X-Tenant-Slug не отправляется', async () => {
+    const fetchMock = vi.fn(() => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    await httpRequest('/protected')
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(new Headers(init.headers).has('x-tenant-slug')).toBe(false)
+  })
+
   it('дедуплицирует параллельные refresh: 2 запроса, упавшие в 401 одновременно, ждут ОДИН refresh', async () => {
     let refreshCalls = 0
     const fetchMock = vi.fn((input: string, init?: RequestInit) => {
