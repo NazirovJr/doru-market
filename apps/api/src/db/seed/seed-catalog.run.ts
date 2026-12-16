@@ -22,6 +22,7 @@ import type { ControlCategory } from '@/modules/catalog/domain/medicine.enums.js
 import { Medicine } from '@/modules/catalog/domain/medicine.entity.js'
 import type { MedicineRow } from '@/db/schema/index.js'
 import type { SeedCatalogPort } from './seed-catalog.port.js'
+import { deriveSeedBarcode } from './seed-barcode.js'
 
 const FILE_URL_PATH = fileURLToPath(import.meta.url)
 const MODULE_DIR = dirname(FILE_URL_PATH)
@@ -127,8 +128,9 @@ function buildMedicineInsert(medicine: Medicine, seed: SeedMedicine): Omit<Medic
     id: medicine.getId(),
     tradeName: medicine.getTradeName(),
     innName: medicine.getInnName(),
-    barcode: seed.barcode ?? null,
-    isGloballyIdentifiableByBarcode: medicine.isGloballyIdentifiableByBarcode(),
+    // Без штрихкода сканер терминала не опознаёт позицию (см. `seed-barcode.ts`).
+    barcode: seed.barcode ?? deriveSeedBarcode(seed.tradeName, seed.dosageStrength, seed.manufacturerName),
+    isGloballyIdentifiableByBarcode: true,
     categoryId: medicine.getCategoryId(),
     dosageForm: seed.dosageForm,
     dosageStrength: seed.dosageStrength,
