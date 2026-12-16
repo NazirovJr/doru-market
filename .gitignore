@@ -2,6 +2,8 @@ node_modules/
 dist/
 build/
 .env
+.env.*
+!.env.example
 !apps/web/.env
 .env.local
 *.log
@@ -20,3 +22,12 @@ arch-graph.dot
 
 # Отчёты vitest в JSON — генерируются прогоном тестов
 .vitest-reports/
+
+# Редакторы и ОС
+.DS_Store
+.idea/
+.vscode/
+
+# Артефакты локальных прогонов
+itest-*.json
+dump.rdb
