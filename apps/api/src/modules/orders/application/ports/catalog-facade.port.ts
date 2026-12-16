@@ -38,6 +38,8 @@ export interface MedicineOrderSnapshot {
    * `tradeName` в `MedicineSnapshot`) — здесь ОБЯЗАТЕЛЬНОЕ поле, не `| null`, ровно как в БД.
    */
   readonly tradeName: string
+  /** `medicines.barcode` — для экрана сборки терминала (что сканировать); отсутствует у фейков/старых вызывающих. */
+  readonly barcode?: string | null
   readonly unitPriceDiram: bigint
   readonly isPrescriptionRequired: boolean
   readonly controlCategory: ControlCategoryPublic

@@ -18,7 +18,7 @@
   "auth.login.phone_placeholder": "+992 XX XXX XX XX",
   "auth.login.code_title": "Enter the code from SMS",
   "auth.login.code_sent_to": "Code sent to {phone}",
-  "auth.login.send_code": "Send code",
+  "auth.login.send_code": "Get code",
   "auth.login.resend_code": "Resend code",
   "auth.login.resend_countdown": "Resend in {seconds}s",
   "auth.login.telegram_button": "Sign in with Telegram",
@@ -1119,7 +1119,6 @@
   "catalog.dosage_form.suspension": "suspension",
   "catalog.dosage_form.patch": "patch",
   "catalog.medicine.not_found_hint": "The medicine may have been removed from the catalog. Try finding it via search.",
-  "auth.login.send_code": "Get code",
   "map.fallback.title": "Pharmacy list",
   "map.fallback.notice": "The map is unavailable, but pharmacies are shown as a list.",
   "map.fallback.open_on_map": "Open in external map",
@@ -1169,5 +1168,7 @@
   "admin.onboarding_queue.column.id": "Application",
   "admin.onboarding_queue.column.status": "Status",
   "admin.onboarding_queue.column.submitted_at": "Submitted",
-  "admin.onboarding_queue.subject_aria_label": "Application type"
+  "admin.onboarding_queue.subject_aria_label": "Application type",
+  "pharmacy.picking.barcode_label": "Barcode: {barcode}",
+  "pharmacy.picking.barcode_fill_hint": "Tap to fill the input field"
 }

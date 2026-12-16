@@ -26,7 +26,10 @@ export const CompletePickingSection = ({
   const { t } = useT(locale)
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4" data-testid="complete-picking-section">
+    <div
+      className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4"
+      data-testid="complete-picking-section"
+    >
       <Checkbox
         label={t('pharmacy.picking.complete.seal_checkbox_label')}
         checked={sealConfirmed}

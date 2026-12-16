@@ -13,7 +13,9 @@ import { JWT_SIGNER, type JwtClaims, type JwtSignerPort } from '@/modules/auth/i
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
 const TEST_DATABASE_URL =
-  process.env.ORDERS_TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
+  process.env.ORDERS_TEST_DATABASE_URL ??
+  process.env.DATABASE_URL ??
+  'postgres://test:test@localhost:5432/dorutj_test'
 const PROBE_TIMEOUT_MS = 1_500
 
 async function isPostgresReachable(url: string): Promise<boolean> {
@@ -39,6 +41,7 @@ interface ErrorBody {
 interface OrderDetailItemBody {
   readonly id: string
   readonly medicineName: string
+  readonly barcode: string | null
 }
 interface OrderDetailBody {
   readonly id: string
@@ -46,6 +49,7 @@ interface OrderDetailBody {
   readonly items: readonly OrderDetailItemBody[]
 }
 
+const MEDICINE_BARCODE = '9990000311001'
 const TENANT_ID = 'b2b2b2b2-b2b2-4b2b-8b2b-b2b2b2b2b2b2'
 const OTHER_TENANT_ID = 'c3c3c3c3-c3c3-4c3c-8c3c-c3c3c3c3c3c3'
 
@@ -122,7 +126,10 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
     return id
   }
 
-  async function seedUser(role: 'customer' | 'pharmacist' | 'pharmacy_admin', tenantId = TENANT_ID): Promise<string> {
+  async function seedUser(
+    role: 'customer' | 'pharmacist' | 'pharmacy_admin',
+    tenantId = TENANT_ID,
+  ): Promise<string> {
     const id = randomUUID()
     await pool.query(`INSERT INTO users (id, tenant_id, role) VALUES ($1, $2, $3)`, [id, tenantId, role])
     createdUserIds.push(id)
@@ -161,7 +168,14 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
           items_total_tjs, delivery_fee_tjs, total_amount_tjs, delivery_address,
           tenant_id, checkout_attempt_id)
        VALUES ($1, $2, $3, $4, 'processing', 'cash_courier', 20.00, 5.00, 25.00, 'Dushanbe, Rudaki 1', $5, $6)`,
-      [orderId, nextOrderNumber(), customerId, options.pharmacyId, options.tenantId ?? TENANT_ID, randomUUID()],
+      [
+        orderId,
+        nextOrderNumber(),
+        customerId,
+        options.pharmacyId,
+        options.tenantId ?? TENANT_ID,
+        randomUUID(),
+      ],
     )
     const item = await pool.query<{ id: string }>(
       `INSERT INTO order_items
@@ -182,14 +196,14 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: TEST_DATABASE_URL })
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [
-      TENANT_ID,
-      'test-orders-311',
-    ])
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [
-      OTHER_TENANT_ID,
-      'test-orders-311-other',
-    ])
+    await pool.query(
+      `INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+      [TENANT_ID, 'test-orders-311'],
+    )
+    await pool.query(
+      `INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+      [OTHER_TENANT_ID, 'test-orders-311-other'],
+    )
     ownChainId = await seedChain('Test Chain DTJ-311 Own')
     foreignChainId = await seedChain('Test Chain DTJ-311 Foreign')
     pharmacyA = await seedPharmacy(ownChainId, 'Pharmacy A (DTJ-311)')
@@ -197,6 +211,7 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
     pharmacyForeign = await seedPharmacy(foreignChainId, 'Pharmacy Foreign (DTJ-311)')
     categoryId = await resolveRootCategoryId()
     medicineId = await seedMedicine('Парацетамол 500мг (DTJ-311)')
+    await pool.query('UPDATE medicines SET barcode = $1 WHERE id = $2', [MEDICINE_BARCODE, medicineId])
     customerId = await seedUser('customer')
 
     ctx = await createTestApp()
@@ -209,14 +224,24 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
     try {
       await ctx.close()
     } finally {
-      await pool.query('DELETE FROM order_items WHERE order_id = ANY($1)', [createdOrderIds]).catch(() => undefined)
+      await pool
+        .query('DELETE FROM order_items WHERE order_id = ANY($1)', [createdOrderIds])
+        .catch(() => undefined)
       await pool.query('DELETE FROM orders WHERE id = ANY($1)', [createdOrderIds]).catch(() => undefined)
-      await pool.query('DELETE FROM pharmacy_inventory WHERE id = ANY($1)', [createdBatchIds]).catch(() => undefined)
+      await pool
+        .query('DELETE FROM pharmacy_inventory WHERE id = ANY($1)', [createdBatchIds])
+        .catch(() => undefined)
       await pool.query('DELETE FROM users WHERE id = ANY($1)', [createdUserIds]).catch(() => undefined)
       await pool.query('DELETE FROM medicines WHERE id = $1', [medicineId]).catch(() => undefined)
-      await pool.query('DELETE FROM pharmacies WHERE id = ANY($1)', [createdPharmacyIds]).catch(() => undefined)
-      await pool.query('DELETE FROM pharmacy_chains WHERE id = ANY($1)', [createdChainIds]).catch(() => undefined)
-      await pool.query('DELETE FROM tenants WHERE id = ANY($1)', [[TENANT_ID, OTHER_TENANT_ID]]).catch(() => undefined)
+      await pool
+        .query('DELETE FROM pharmacies WHERE id = ANY($1)', [createdPharmacyIds])
+        .catch(() => undefined)
+      await pool
+        .query('DELETE FROM pharmacy_chains WHERE id = ANY($1)', [createdChainIds])
+        .catch(() => undefined)
+      await pool
+        .query('DELETE FROM tenants WHERE id = ANY($1)', [[TENANT_ID, OTHER_TENANT_ID]])
+        .catch(() => undefined)
       await pool.end().catch(() => undefined)
     }
   })
@@ -224,7 +249,13 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
   it('pharmacist своей аптеки — 200, позиция несёт medicineName из реального каталога (batch-join)', async () => {
     const pharmacist = await seedUser('pharmacist')
     const { orderId } = await seedOrderWithItem({ pharmacyId: pharmacyA })
-    const token = sign({ sub: pharmacist, role: 'pharmacist', tenantId: TENANT_ID, pharmacyId: pharmacyA, chainId: ownChainId })
+    const token = sign({
+      sub: pharmacist,
+      role: 'pharmacist',
+      tenantId: TENANT_ID,
+      pharmacyId: pharmacyA,
+      chainId: ownChainId,
+    })
 
     const res = await detailRequest(orderId, token)
 
@@ -233,12 +264,19 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
     expect(body.id).toBe(orderId)
     expect(body.items).toHaveLength(1)
     expect(body.items[0]?.medicineName).toBe('Парацетамол 500мг (DTJ-311)')
+    expect(body.items[0]?.barcode).toBe(MEDICINE_BARCODE)
   })
 
   it('pharmacist ЧУЖОЙ аптеки той же сети — 403 (не владелец, не admin)', async () => {
     const pharmacist = await seedUser('pharmacist')
     const { orderId } = await seedOrderWithItem({ pharmacyId: pharmacyA })
-    const token = sign({ sub: pharmacist, role: 'pharmacist', tenantId: TENANT_ID, pharmacyId: pharmacyB, chainId: ownChainId })
+    const token = sign({
+      sub: pharmacist,
+      role: 'pharmacist',
+      tenantId: TENANT_ID,
+      pharmacyId: pharmacyB,
+      chainId: ownChainId,
+    })
 
     const res = await detailRequest(orderId, token)
 
@@ -248,7 +286,13 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
   it('заказ ЧУЖОГО тенанта — 404 (существование не подтверждается)', async () => {
     const pharmacist = await seedUser('pharmacist')
     const { orderId } = await seedOrderWithItem({ pharmacyId: pharmacyA })
-    const token = sign({ sub: pharmacist, role: 'pharmacist', tenantId: OTHER_TENANT_ID, pharmacyId: pharmacyA, chainId: null })
+    const token = sign({
+      sub: pharmacist,
+      role: 'pharmacist',
+      tenantId: OTHER_TENANT_ID,
+      pharmacyId: pharmacyA,
+      chainId: null,
+    })
 
     const res = await detailRequest(orderId, token)
 
@@ -259,7 +303,13 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
   it('pharmacy_admin своей сети, заказ ДРУГОЙ точки — 200 (агрегированный доступ по chainId)', async () => {
     const admin = await seedUser('pharmacy_admin')
     const { orderId } = await seedOrderWithItem({ pharmacyId: pharmacyB })
-    const token = sign({ sub: admin, role: 'pharmacy_admin', tenantId: TENANT_ID, pharmacyId: pharmacyA, chainId: ownChainId })
+    const token = sign({
+      sub: admin,
+      role: 'pharmacy_admin',
+      tenantId: TENANT_ID,
+      pharmacyId: pharmacyA,
+      chainId: ownChainId,
+    })
 
     const res = await detailRequest(orderId, token)
 
@@ -270,7 +320,13 @@ describe.skipIf(!postgresAvailable)('GET /orders/:id — Supertest integration (
   it('pharmacy_admin — заказ ЧУЖОЙ сети — 403 (межсетевая изоляция)', async () => {
     const admin = await seedUser('pharmacy_admin')
     const { orderId } = await seedOrderWithItem({ pharmacyId: pharmacyForeign })
-    const token = sign({ sub: admin, role: 'pharmacy_admin', tenantId: TENANT_ID, pharmacyId: pharmacyA, chainId: ownChainId })
+    const token = sign({
+      sub: admin,
+      role: 'pharmacy_admin',
+      tenantId: TENANT_ID,
+      pharmacyId: pharmacyA,
+      chainId: ownChainId,
+    })
 
     const res = await detailRequest(orderId, token)
 

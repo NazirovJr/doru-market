@@ -37,7 +37,7 @@
  * standalone в CLI (см. `seed-catalog.run.ts:main()`).
  */
 import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import { Pool } from 'pg'
 import pino from 'pino'
 import type { DosageUnit } from '@dorutj/domain-kernel'
@@ -123,6 +123,7 @@ export class DrizzleSeedCatalogPort implements SeedCatalogPort {
     const existing = await this.findExistingMedicine(row)
     if (existing !== null) {
       this.logger.debug({ tradeName: row.tradeName }, 'medicine already seeded, skipping')
+      await this.backfillBarcode(existing.id, row)
       return
     }
     const medicineId = await this.insertMedicineRow(row)
@@ -153,6 +154,18 @@ export class DrizzleSeedCatalogPort implements SeedCatalogPort {
       )
       .limit(1)
     return existing[0] ?? null
+  }
+
+  /** Строки, засеянные до появления штрихкодов, получают его при повторном сиде; уже заполненный не трогаем. */
+  private async backfillBarcode(
+    medicineId: string,
+    row: Omit<MedicineRow, 'createdAt' | 'updatedAt' | 'searchVector'>,
+  ): Promise<void> {
+    if (row.barcode === null) return
+    await this.db
+      .update(medicines)
+      .set({ barcode: row.barcode, isGloballyIdentifiableByBarcode: true })
+      .where(and(eq(medicines.id, medicineId), isNull(medicines.barcode)))
   }
 
   private async insertMedicineRow(
@@ -212,9 +225,7 @@ export class DrizzleSeedCatalogPort implements SeedCatalogPort {
   }
 
   async countMedicines(): Promise<number> {
-    const result = await this.db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(medicines)
+    const result = await this.db.select({ count: sql<number>`count(*)::int` }).from(medicines)
     return result[0]?.count ?? 0
   }
 }

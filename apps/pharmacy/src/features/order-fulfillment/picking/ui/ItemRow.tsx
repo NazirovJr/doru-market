@@ -53,6 +53,72 @@ const StatusBadge = ({ item }: { readonly item: PharmacyTerminalOrderItemDto }):
   )
 }
 
+/** Что сканировать у этой позиции; клик подставляет код в поле ручного ввода. */
+const BarcodeHint = ({
+  barcode,
+  onPick,
+}: {
+  readonly barcode: string
+  readonly onPick: () => void
+}): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  return (
+    <button
+      type="button"
+      onClick={onPick}
+      title={t('pharmacy.picking.barcode_fill_hint')}
+      data-testid="picking-item-barcode"
+      className="w-fit text-left font-mono text-xs text-ink-muted underline decoration-dotted"
+    >
+      {t('pharmacy.picking.barcode_label', { barcode })}
+    </button>
+  )
+}
+
+interface Prefill {
+  readonly value: string
+  readonly seq: number
+}
+
+/** Подпись со штрихкодом позиции и форма ручного ввода; клик по подписи подставляет код в поле. */
+const ScanSection = ({
+  order,
+  item,
+  isSelected,
+  onSelect,
+}: Pick<ItemRowProps, 'order' | 'item' | 'isSelected' | 'onSelect'>): ReactElement => {
+  const [prefill, setPrefill] = useState<Prefill | undefined>(undefined)
+  const barcode = item.barcode ?? null
+  const pick = (value: string): void => {
+    setPrefill((previous) => ({ value, seq: (previous?.seq ?? 0) + 1 }))
+    if (!isSelected) onSelect(item.id)
+  }
+  return (
+    <>
+      {barcode === null ? null : (
+        <BarcodeHint
+          barcode={barcode}
+          onPick={() => {
+            pick(barcode)
+          }}
+        />
+      )}
+      {isSelected ? (
+        // Фокус переходит на следующую нерешённую позицию — быстрее сканировать заказ подряд.
+        <BarcodeScanForm
+          orderId={order.id}
+          itemId={item.id}
+          {...(prefill !== undefined && { prefill })}
+          onScanned={(resolvedId) => {
+            onSelect(findNextPendingItemId(order.items, resolvedId))
+          }}
+        />
+      ) : null}
+    </>
+  )
+}
+
 export const ItemRow = ({
   order,
   item,
@@ -97,15 +163,8 @@ export const ItemRow = ({
         <StatusBadge item={item} />
       </button>
 
-      {isSelected && actionable ? (
-        // Фокус переходит на следующую нерешённую позицию — быстрее сканировать заказ подряд.
-        <BarcodeScanForm
-          orderId={order.id}
-          itemId={item.id}
-          onScanned={(resolvedId) => {
-            onSelect(findNextPendingItemId(order.items, resolvedId))
-          }}
-        />
+      {actionable ? (
+        <ScanSection order={order} item={item} isSelected={isSelected} onSelect={onSelect} />
       ) : null}
 
       {actionable ? (

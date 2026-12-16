@@ -8,7 +8,13 @@ export const OrderCancelledDialog = (): ReactElement => {
   const { t } = useT(locale)
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
-      <div role="alertdialog" aria-modal="true" aria-labelledby="order-cancelled-title" data-testid="order-cancelled-dialog" className="flex max-w-sm flex-col gap-2 rounded-md bg-surface p-6 text-center">
+      <div
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="order-cancelled-title"
+        data-testid="order-cancelled-dialog"
+        className="flex max-w-sm flex-col gap-2 rounded-md bg-surface p-6 text-center"
+      >
         <p id="order-cancelled-title" className="text-base font-semibold text-brand-danger">
           {t('pharmacy.picking.cancelled_dialog.title')}
         </p>

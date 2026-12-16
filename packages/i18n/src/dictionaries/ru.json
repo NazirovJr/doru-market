@@ -18,7 +18,7 @@
   "auth.login.phone_placeholder": "+992 XX XXX XX XX",
   "auth.login.code_title": "Введите код из SMS",
   "auth.login.code_sent_to": "Код отправлен на {phone}",
-  "auth.login.send_code": "Отправить код",
+  "auth.login.send_code": "Получить код",
   "auth.login.resend_code": "Отправить код повторно",
   "auth.login.resend_countdown": "Повторно через {seconds} с",
   "auth.login.telegram_button": "Войти через Telegram",
@@ -1119,7 +1119,6 @@
   "catalog.dosage_form.suspension": "суспензия",
   "catalog.dosage_form.patch": "пластырь",
   "catalog.medicine.not_found_hint": "Возможно, препарат убран из каталога. Попробуйте найти его через поиск.",
-  "auth.login.send_code": "Получить код",
   "map.fallback.title": "Список аптек",
   "map.fallback.notice": "Карта недоступна, но мы показываем аптеки списком.",
   "map.fallback.open_on_map": "Открыть на внешней карте",
@@ -1169,5 +1168,7 @@
   "admin.onboarding_queue.column.id": "Заявка",
   "admin.onboarding_queue.column.status": "Статус",
   "admin.onboarding_queue.column.submitted_at": "Подана",
-  "admin.onboarding_queue.subject_aria_label": "Тип заявки"
+  "admin.onboarding_queue.subject_aria_label": "Тип заявки",
+  "pharmacy.picking.barcode_label": "Штрихкод: {barcode}",
+  "pharmacy.picking.barcode_fill_hint": "Нажмите, чтобы подставить в поле ввода"
 }

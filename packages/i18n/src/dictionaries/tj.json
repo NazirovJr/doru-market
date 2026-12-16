@@ -18,7 +18,7 @@
   "auth.login.phone_placeholder": "+992 XX XXX XX XX",
   "auth.login.code_title": "Рамзи аз SMS-ро ворид кунед",
   "auth.login.code_sent_to": "Рамз ба {phone} фиристода шуд",
-  "auth.login.send_code": "Рамзро фиристодан",
+  "auth.login.send_code": "Гирифтани код",
   "auth.login.resend_code": "Рамзро дубора фиристонед",
   "auth.login.resend_countdown": "Дубора пас аз {seconds} сония",
   "auth.login.telegram_button": "Тавассути Telegram ворид шавед",
@@ -1119,7 +1119,6 @@
   "catalog.dosage_form.suspension": "суспензия",
   "catalog.dosage_form.patch": "лавҳаи часпанда",
   "catalog.medicine.not_found_hint": "Эҳтимол, дору аз каталог хориҷ шудааст. Онро тавассути ҷустуҷӯ ёбед.",
-  "auth.login.send_code": "Гирифтани код",
   "map.fallback.title": "Рӯйхати дорухонаҳо",
   "map.fallback.notice": "Харита дастнорас аст, аммо дорухонаҳоро дар рӯйхат нишон медиҳем.",
   "map.fallback.open_on_map": "Дар харитаи беруна кушодан",
@@ -1169,5 +1168,7 @@
   "admin.onboarding_queue.column.id": "Ариза",
   "admin.onboarding_queue.column.status": "Ҳолат",
   "admin.onboarding_queue.column.submitted_at": "Санаи пешниҳод",
-  "admin.onboarding_queue.subject_aria_label": "Намуди ариза"
+  "admin.onboarding_queue.subject_aria_label": "Намуди ариза",
+  "pharmacy.picking.barcode_label": "Штрихкод: {barcode}",
+  "pharmacy.picking.barcode_fill_hint": "Барои ворид кардан ба майдон пахш кунед"
 }
