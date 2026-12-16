@@ -35,7 +35,10 @@ const TAB_PADDING_Y_PX = (MIN_HIT_AREA_PX - TAB_CONTENT_HEIGHT_PX) / 2
 const TABLIST_STYLE: CSSProperties = {
   display: 'flex',
   gap: 'var(--space-2)',
-  maxWidth: '100%',
+  // Отрицательный margin уменьшает вклад полосы в ширину родителя на 8px; без `max-content` родитель, подогнанный
+  // по содержимому, обрезал бы последнюю вкладку. На узком экране ширина ограничена родителем плюс компенсация.
+  width: 'max-content',
+  maxWidth: 'calc(100% + 8px)',
   overflowX: 'auto',
   padding: '4px',
   margin: '-4px',
