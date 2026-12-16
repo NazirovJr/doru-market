@@ -1,32 +1,15 @@
 /**
- * `tenant-isolation-idor.spec.ts` (DTJ-425, `TC-NFR-005`/`TC-NFR-006`, `SRS-NFR-005`/`SRS-NFR-006`)
- * — межтенантный IDOR (заказ тенанта A виден фармацевту тенанта B) + инъекция через палитру
- * брендинга White-Label (`PATCH /tenant-settings/:tenantId`). Реальный HTTP → реальный Postgres,
- * никаких моков use case/репозитория.
+ * `tenant-isolation-idor.spec.ts` (TC-NFR-005/006, SRS-NFR-005/006) — межтенантный IDOR и инъекция через палитру
+ * брендинга White-Label. Реальный HTTP и реальный Postgres, без моков use case/репозитория.
  *
- * **Часть 1 (`TC-NFR-005`) — расхождение с буквальной формулировкой тикета, зафиксировано, НЕ
- * ослаблено.** Тикет ожидает `403 CROSS_TENANT_ACCESS_DENIED` на уровне guard'а И спай на
- * репозиторий тенанта B с НУЛЕМ вызовов. Реальный `GetHandoverOtpUseCase`
- * (`apps/api/src/modules/orders/application/pharmacy-terminal/get-handover-otp.use-case.ts`)
- * реализует изоляцию ИНАЧЕ: `OrderRepositoryPort.findById(actor.tenantId, orderId)` — тенант
- * ВСЕГДА часть WHERE самого запроса (репозиторий ВЫЗЫВАЕТСЯ, не пропускается), заказ другого
- * тенанта физически не может попасть в результат → `404 NotFoundError`, не `403`. Проверено
- * чтением исходника (`loadAuthorizedOrder`), не предположение. Это ВСЁ ЕЩЁ полноценная защита от
- * IDOR (данные чужого тенанта НИКОГДА не покидают репозиторий/БД, факт существования заказа не
- * раскрывается — `404`, а не «этот заказ существует, но 403»), просто другой, тоже валидный
- * паттерн (tenant-scoped query), чем ожидал буквальный текст тикета (guard ДО репозитория). Тест
- * ниже проверяет РЕАЛЬНЫЙ инвариант — нулевую утечку данных — а не конкретный код ответа/спай на
- * количество вызовов, который потребовал бы переписывать боевой `GetHandoverOtpUseCase` под этот
- * тикет (вне `files_owned` DTJ-425, чужой код). Расхождение с буквальным текстом тикета
- * задокументировано в отчёте сдачи (`НАЙДЕННЫЕ ЧУЖИЕ ПРОБЛЕМЫ`), не тихо подогнано под факт.
+ * Часть 1 (TC-NFR-005): `GetHandoverOtpUseCase` изолирует тенантов запросом `OrderRepositoryPort.findById(actor.tenantId,
+ * orderId)` — тенант входит в `WHERE`, чужой заказ не попадает в результат и отдаёт `404`, а не `403` от guard'а.
+ * Это полноценная защита от IDOR (данные не покидают БД, существование заказа не раскрывается), поэтому тест проверяет
+ * нулевую утечку, а не конкретный код и число вызовов репозитория.
  *
- * **Часть 2 (`TC-NFR-006`) — реальный маршрут.** Тикет пишет `PUT /admin/tenants/:id/branding`
- * (такого маршрута нет нигде в кодовой базе) — реальный маршрут `PATCH
- * /api/v1/tenant-settings/:tenantId` (`TenantsController`), `brandPalette` валидируется
- * `BrandPaletteSchema` (`packages/contracts/src/admin/tenants.ts`, `z.record(..., z.string().
- * regex(/^#[0-9a-fA-F]{6}$/u))`) ДО того, как патч доходит до facade/БД. Пейлоады — ЕДИНЫЙ список
- * с `packages/ui/src/tokens/branding-allowlist.spec.ts` (DTJ-401), читаются из
- * `payloads/branding-injection.json` ОБОИМИ файлами (DoD: не дублируются независимым списком).
+ * Часть 2 (TC-NFR-006): реальный маршрут — `PATCH /api/v1/tenant-settings/:tenantId` (`TenantsController`);
+ * `brandPalette` валидируется `BrandPaletteSchema` (`packages/contracts/src/admin/tenants.ts`) до facade/БД. Пейлоады
+ * общие с `packages/ui/src/tokens/branding-allowlist.spec.ts` (`payloads/branding-injection.json`).
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'

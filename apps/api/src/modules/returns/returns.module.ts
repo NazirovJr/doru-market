@@ -1,41 +1,11 @@
 /**
- * NestJS-модуль `returns` (EP-11, DTJ-270). Barrel-файл (D-27): правится ТОЛЬКО добавлением
- * строк, перечитать перед правкой, конфликты слияния — за архитектором.
+ * NestJS-модуль `returns` (EP-11). Barrel-файл (D-27): правится только добавлением строк.
  *
- * DTJ-270 наполняет `providers`/`controllers` ПУСТЫМИ массивами намеренно (тот же приём, что
- * `payments.module.ts` DTJ-236) — на этом шаге модуль несёт только физический каркас (миграция
- * `0037_returns_disputes_support.sql`, Drizzle-схема `db/schema/returns.ts`/`support.ts`, четыре
- * порта к чужим модулям `application/ports/*-facade.port.ts`, публичный фасад `index.ts`). Ни
- * одного use case/адаптера этого модуля ещё не существует — биндить нечего. Модуль тем не менее
- * ЗАРЕГИСТРИРОВАН в `AppModule.imports` (см. `app.module.ts`), чтобы «пустой, но подключённый»
- * модуль отличался от «написанного, но неподключённого кода» (правило 2 AGENTS.md):
- * `pnpm --filter api build`/DI-резолвинг реального Nest-контейнера уже сегодня проверяют, что
- * модуль синтаксически валиден и не порождает циклических импортов, раньше, чем первый провайдер
- * появится и потенциально сломает граф.
- *
- * DTJ-271 (домен `OrderReturn`, VO, ошибки, state machine) — ЧИСТЫЙ `domain/`, ноль
- * `@nestjs/*`-импортов (`02` §2.6) — НЕ требует правки этого файла: домен не является Nest-
- * провайдером, use case, который его свяжет с DI, — DTJ-273 (вне периметра этой волны).
- *
- * DTJ-272 (`ReturnFinancialOutcomeResolver`, `application/policies/`) добавляет ОДНУ строку в
- * `providers` (D-27) — чистая функция без зависимостей (не читает БД, не вызывает порты), тем
- * не менее регистрируется провайдером (тот же приём, что `ESCROW_LEDGER_REPOSITORY` в
- * `payments.module.ts` DTJ-240: «провайдер резолвится в DI-графе заранее, вызывающий код —
- * DTJ-274 — появится позже») — резолвинг Nest проверяется уже сегодня, не откладывается до
- * появления первого потребителя.
- *
- * DTJ-273 — первые use case'ы/адаптеры модуля. `imports: [TenancyModule, SupportModule]` — оба
- * НЕ `@Global()`, тот же явный приём, что
- * `orders.module.ts`/`payments.module.ts` для `TenancyModule`. `RETURNS_DELIVERY_PORT` биндится
+ * Домен `OrderReturn` чистый и Nest-провайдером не является. `ReturnFinancialOutcomeResolver` — чистая функция,
+ * но зарегистрирован провайдером, чтобы DI проверял его резолвинг заранее. `imports: [TenancyModule, SupportModule,
+ * AuthModule]`: ни один из них не `@Global()`, а `OrderReturnsController` использует `AuthGuard`/`RolesGuard`
+ * (нужен `JWT_SIGNER` из `AuthModule`; регрессию ловит `app.module.spec.ts`). `RETURNS_DELIVERY_PORT` биндится
  * `ReturnsDeliveryFacadeAdapter` поверх `DeliveryFacade`.
- *
- * ИСПРАВЛЕНО при слиянии `feat/ep-11-returns-flow` в `development`: `imports` не содержал
- * `AuthModule`, хотя `OrderReturnsController` (DTJ-275) использует `@UseGuards(AuthGuard,
- * RolesGuard)` — `AuthGuard` не мог зарезолвить `JWT_SIGNER` (`AuthModule` НЕ `@Global()`, в
- * отличие от `DatabaseModule`/`RedisModule`). Найдено `apps/api/src/app.module.spec.ts`
- * («AppModule — сборка DI-графа (Ж2)») — гейтом, специально проверяющим, что каждая зависимость
- * каждого провайдера резолвится, именно тем классом дефекта, для которого этот тест и заведён.
- * Добавлен `AuthModule` в `imports` (тот же приём, что `support.module.ts`).
  */
 import { Module } from '@nestjs/common'
 import { TenancyModule } from '@/modules/tenancy/tenancy.module.js'

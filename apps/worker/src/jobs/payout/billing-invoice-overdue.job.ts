@@ -1,38 +1,16 @@
 /**
- * `BillingInvoiceOverdueJob` (EP-10, DTJ-252, SRS-DOM-161, SRS-PAY-037..039, `21-module-orders-
- * payments-escrow.md` §TC-PAY-013) — замыкает B2B-цикл: сеть, не оплатившая B2B-инвойс за
- * `cash_courier`-комиссию дольше grace period, теряет право принимать НОВЫЕ заказы. Уже
- * оформленные заказы клиентов НЕ прерываются (нельзя наказывать клиента за неплатёж сети,
- * буквальный текст «Задача» тикета) — эта джоба НЕ трогает `orders`.
+ * `BillingInvoiceOverdueJob` (SRS-DOM-161, SRS-PAY-037..039, TC-PAY-013) — сеть, не оплатившая B2B-инвойс за
+ * `cash_courier`-комиссию дольше grace period, теряет право принимать новые заказы. Уже оформленные заказы клиентов
+ * не прерываются, джоба `orders` не трогает.
  *
- * Мутация — НЕ здесь напрямую для `pharmacy_chains` (Группа A, чужая таблица `onboarding`):
- * джоба СКАНИРУЕТ `platform_billing_invoices` СВОИМ `pg.Pool` (`BillingInvoiceOverduePort`) и
- * делегирует РЕАЛЬНУЮ приостановку сети через HTTP-мост в `apps/api`
- * (`requestSuspendChainForUnpaidInvoice`, см. её JSDoc и JSDoc `SuspendChainForUnpaidInvoiceController`
- * «apps/worker физически не может вызвать DI-порт apps/api напрямую», тот же факт, что уже
- * установлен DTJ-247/250/253/254 — `apps/worker/package.json` не зависит от `@dorutj/api`).
+ * Джоба сканирует `platform_billing_invoices` своим `pg.Pool` (`BillingInvoiceOverduePort`), а приостановку
+ * `pharmacy_chains` делегирует HTTP-мостом в `apps/api` (`requestSuspendChainForUnpaidInvoice`): `apps/worker` не
+ * зависит от `@dorutj/api`. Блокировку при чекауте читает `OnboardingFacade.isPharmacyActive` (та же ветка, что у
+ * регуляторной приостановки, REQ-ONBOARD-13).
  *
- * Единая точка проверки блокировки при чекауте — `OnboardingFacade.isPharmacyActive`
- * (`OnboardingStatus`, `pharmacy_chains.status`), ТА ЖЕ ветка, что `PharmacySuspendedEvent`
- * регуляторной приостановки Onboarding-модуля (REQ-ONBOARD-13) — эта джоба лишь производит
- * условие («сеть suspended»), которое `isPharmacyActive` уже читает (DTJ-227/229), не
- * дублирует ЕЁ логику здесь.
- *
- * `issued → overdue` (локальная мутация СВОИМ пулом, ПОСЛЕ успешного HTTP suspend) —
- * естественная идемпотентность повторного тика: следующий скан `WHERE status='issued'` больше
- * НЕ находит уже обработанный инвойс, значит НЕ повторяет HTTP-вызов на каждый тик (сеть уже
- * `suspended` на apps/api — `OnboardingFacade.suspendChainForUnpaidInvoice` идемпотентна и
- * там, см. её JSDoc — но повторный вызов КАЖДЫЙ день для ОДНОГО и того же просроченного
- * инвойса — лишняя нагрузка/шум логов без этого перехода). `billing_invoice_status` УЖЕ несёт
- * значение `'overdue'` (миграция `0038_platform_billing_invoices.sql`/`enums.schema.ts`, DTJ-251,
- * её же JSDoc: «`issued` → `paid`/`overdue` (`BillingInvoiceOverdueJob`, DTJ-252, ВНЕ периметра
- * ТОГО тикета)» — этот тикет реализует ИМЕННО эту сторону перехода, задел уже существовал).
- * Порядок операций — suspend HTTP СНАЧАЛА, markOverdue локально ПОСЛЕ: если HTTP упал, инвойс
- * остаётся `issued` и будет повторно найден следующим тиком (не потерян молча).
- *
- * `Promise.allSettled`, не `Promise.all` (зеркало `UnpaidOrderTimeoutJob`/
- * `CashCommissionAggregationJob`) — ошибка ОДНОЙ сети/ОДНОГО инвойса не должна прерывать
- * обработку остальных в том же тике.
+ * Порядок: сначала HTTP suspend, потом локальный `issued → overdue`. При сбое HTTP инвойс остаётся `issued` и будет
+ * найден следующим тиком; после успеха скан `WHERE status='issued'` его больше не видит, повторных вызовов нет.
+ * `Promise.allSettled`: ошибка одной сети не прерывает остальные в тике.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { BILLING_INVOICE_OVERDUE_GRACE_PERIOD_DAYS, SUSPEND_CHAIN_CLIENT_DEPS } from './billing-invoice-overdue.constants.js'

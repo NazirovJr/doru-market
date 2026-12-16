@@ -1,35 +1,17 @@
 /**
- * Drizzle-схема таблицы `users` (EP-01, DTJ-014/027).
+ * Drizzle-схема `users` — единая таблица идентичности для всех 6 ролей (`customer`, `pharmacist`, `pharmacy_admin`,
+ * `courier`, `support_agent`, `super_admin`). Роль — одна колонка, различие в guard/policy application-слоя
+ * (SRS-API-017): проще миграции, одна цель для `customer_id` в заказах, а один `phone_number` в разных тенантах —
+ * независимые аккаунты (White-Label).
  *
- * `users` — единая таблица идентичности для ВСЕХ 6 ролей (`customer`, `pharmacist`,
- * `pharmacy_admin`, `courier`, `support_agent`, `super_admin`).
- * Различие в guard/policy application-слоя, НЕ в схеме (SRS-API-017). Это
- * сознательное упрощение R1 — облегчает миграцию (роль — одна колонка, не 6 таблиц
- * с джойнами), сохраняет ссылочную целостность (любой `customer_id` в заказе
- * ссылается на ОДНУ таблицу) и совместимо с White-Label: один и тот же
- * `phone_number` — НЕЗАВИСИМЫЕ аккаунты в разных тенантах.
+ * `tenantId`/`pharmacyId`/`chainId` — `uuid` без `.references(...)`: FK добавлены эволюционными миграциями
+ * (аналог `0015_deferred_fks.sql`, `11-database-schema.md`).
  *
- * **Отложенные FK** (см. §«Технический контекст» тикета): колонки
- * `tenantId`/`pharmacyId`/`chainId` созданы как `uuid` БЕЗ `.references(...)` —
- * целевые таблицы (`tenants` EP-02, `pharmacies`/`pharmacy_chains` EP-03) ещё не
- * существуют на момент этого тикета. EP-02/EP-03 добавляют
- * `ALTER TABLE users ADD CONSTRAINT ... FOREIGN KEY` своими эволюционными
- * миграциями (аналог `0015_deferred_fks.sql` из `11-database-schema.md`).
+ * `phone_number` nullable (миграция `0007_users_phone_nullable.sql`): SRS-API-031 шаг 9 разрешает Telegram-вход без
+ * телефона. `unique_phone_per_tenant` остаётся корректным: несколько `NULL` UNIQUE-индекс не нарушают.
  *
- * **NULLABLE `phone_number`** (DTJ-027, миграция `0007_users_phone_nullable.sql`):
- * изначально `phone_number NOT NULL` (DTJ-014, OTP-только flow), но
- * `SRS-API-031` шаг 9 явно разрешает Telegram-путь БЕЗ телефона на момент
- * первого входа. Снятие `NOT NULL` — компромисс (см. DTJ-027 «Риски»):
- * альтернатива (отдельная таблица `telegram_only_users`) сложнее и нарушает
- * C15. `unique_phone_per_tenant` constraint по-прежнему работает корректно:
- * Postgres-стандарт — несколько строк с `phone_number = NULL` НЕ нарушают
- * UNIQUE-индекс (NULL ≠ NULL).
- *
- * SRS-DB-004: soft-delete через `deletedAt` (право на удаление ПДн).
- * SRS-DB-001: PK — `gen_random_uuid()` как фолбэк уровня БД, прикладной код
- * передаёт UUID v7 явно через `IdGeneratorPort` (DTJ-006).
- *
- * @see tickets/ep01-foundation/DTJ-014.md, DTJ-027.md
+ * SRS-DB-004: soft-delete через `deletedAt` (право на удаление ПДн). SRS-DB-001: PK — `gen_random_uuid()` как
+ * фолбэк БД, приложение передаёт UUID v7 через `IdGeneratorPort`.
  */
 import { sql } from 'drizzle-orm'
 import {

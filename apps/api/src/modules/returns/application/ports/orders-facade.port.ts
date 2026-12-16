@@ -1,28 +1,13 @@
 /**
- * Порт `ReturnsOrdersPort` (EP-11, DTJ-270, `21-module-orders-payments-escrow.md` §7.1).
+ * Порт `ReturnsOrdersPort` (`21-module-orders-payments-escrow.md` §7.1) — межмодульный фасад `returns → orders`
+ * (`docs/architecture/clean-architecture.md` §1.2), единственный способ чтения заказа из `returns`. Deep-импорт
+ * `modules/orders/**` запрещён (`dependency-cruiser`, `no-cross-module-deep-import`); сигнатуры используют только
+ * примитивы и локальные типы `returns` (паттерн `modules/payments/application/ports/orders-facade.port.ts`).
  *
- * Межмодульный фасад `returns → orders` (`docs/architecture/clean-architecture.md` §1.2) — ЕДИНСТВЕННЫЙ
- * разрешённый способ, которым `returns` читает заказ. Прямой импорт `modules/orders/domain/*`/
- * `modules/orders/application/*` из `returns` — блокирующее нарушение (`dependency-cruiser`,
- * `no-cross-module-deep-import`). 1:1 паттерн `modules/payments/application/ports/
- * orders-facade.port.ts` (DTJ-236): сигнатуры используют ТОЛЬКО примитивы/локальные типы
- * `returns`, никогда доменные VO `orders`.
- *
- * `tenantId` — первый обязательный параметр (тот же приём, что `PaymentsOrdersPort`): чужой
- * тенант обязан вести себя как «заказа не существует» (404), не «доступ запрещён» (403)
- * (SRS-API-043/046).
- *
- * Реализация — `DrizzleReturnsOrdersFacadeAdapter` (`infrastructure/adapters/`, DTJ-273): прямое
- * чтение `orders`/`order_items`/`pharmacies` (таблицы, не `modules/orders/**` — тот же приём, что
- * `DrizzleSupportOrdersFacadeAdapter`/`InventoryFacadeAdapter` в orders).
- *
- * РАСШИРЕНИЕ (DTJ-273/274/275, файл СВЕРХ буквального `files_owned` этих тикетов — правило 11
- * AGENTS.md, тот же приём, что DTJ-240): `OrderReturnContext` дополнен полями, которых не было в
- * скаффолдинге DTJ-270 (интерфейс объявлялся заведомо неполным — «не полная проекция», см. JSDoc
- * ниже) — `chainId`/`customerId` нужны `ReturnsPolicy` (владение «своя сеть»/«свой заказ»,
- * DTJ-273 п.6, DTJ-275 `GET /:id`), `billingStrategy` — `RefundOnReturnResolvedUseCase` (DTJ-274,
- * SRS-RET-009), `items` — `ConfirmReturnReceivedUseCase`/`ReturnsInventoryPort.restock` (DTJ-273
- * п.4, нужны позиции заказа для физического восстановления остатка).
+ * `tenantId` — первый обязательный параметр: чужой тенант ведёт себя как «заказа нет» (404), не 403 (SRS-API-043/046).
+ * Реализация — `DrizzleReturnsOrdersFacadeAdapter` (`infrastructure/adapters/`), прямое чтение `orders`/`order_items`/`pharmacies`.
+ * `OrderReturnContext` — не полная проекция `Order`, только поля, нужные `ReturnsPolicy` (`chainId`/`customerId`),
+ * `RefundOnReturnResolvedUseCase` (`billingStrategy`, SRS-RET-009) и `ConfirmReturnReceivedUseCase`/`ReturnsInventoryPort.restock` (`items`).
  */
 
 /** DI-токен для провайдера `ReturnsOrdersPort`. */

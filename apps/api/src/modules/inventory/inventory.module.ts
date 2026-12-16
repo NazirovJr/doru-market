@@ -1,40 +1,10 @@
 /**
- * NestJS-модуль `inventory` (EP-05, DTJ-140). Barrel-файл (D-27) — правится
- * ТОЛЬКО добавлением строк. Текущее содержимое:
- *   - `IngestInventoryBatchUseCase` (DTJ-148) — устаревший плоский путь R1-бутстрапа.
- *   - `IngestInventoryBatchWithMatchingUseCase` (DTJ-148) — полный FSM + matcher.
- *     Контроллер пока вызывает СТАРЫЙ use case; миграция — DTJ-157/161.
- *   - `CompositeInventoryMatcherService` (DTJ-146/147) — composite-матчинг (шаги 1-4).
- *   - `DetectStuckFullSyncSessionsUseCase` + cron (DTJ-152) — watchdog зависших сессий.
- *   - `BullmqInventorySyncQueueAdapter` (DTJ-153) — постановка job'ов в очередь.
- *   - `InventoryBatchUpdateController` (DTJ-157) — `POST /api/v1/inventory/batch-update`.
- *   - InMemory-адаптеры репозиториев (Drizzle-реализации — DTJ-154, ждут БД).
- *
- * `DrizzleFullSyncCompletionAdapter` (DTJ-151) зарегистрирован, но НЕ
- * активирован — провайдер остаётся `InMemoryFullSyncCompletion` до
- * разблокировки БД-инфраструктуры.
- *
- * `DrizzleInventorySyncErrorsRepository` (DTJ-145) — реальная Postgres-запись
- * построчных ошибок батча в `inventory_sync_errors`. Зарегистрирована как
- * самостоятельный DI-провайдер (не биндинг `INVENTORY_SYNC_BATCH_REPOSITORY`
- * целиком): её FK `batch_id → inventory_sync_batch(id)` требует, чтобы батч
- * уже существовал строкой в реальном Postgres, а это (`findById`/`save`/
- * `createIfNotExists`) — Drizzle-персистентность DTJ-154, которой ещё нет
- * (сегодня батч существует только в `InMemoryInventorySyncBatchRepository`).
- * Переключать `INVENTORY_SYNC_BATCH_REPOSITORY` до DTJ-154 нельзя — это
- * уронит FK-constraint'ом каждый реальный `POST /inventory/batch-update`.
- * См. JSDoc `drizzle-inventory-sync-errors.repository.ts`.
- */
-/**
- * ОБНОВЛЕНО — волна 5, блок C (`docs/history/briefs/cto-decision-wave5.md` §3): DTJ-154
- * закрыт, блокер FK из абзаца выше СНЯТ. Все шесть портов ниже переведены
- * с `InMemory*` на Drizzle-реализации (персистентность переживает рестарт
- * процесса — приёмочный критерий волны 5). Абзацы выше про
- * `InMemoryFullSyncCompletion`/недоступность `INVENTORY_SYNC_BATCH_REPOSITORY`
- * — ИСТОРИЯ (как решение появилось), не текущее состояние; текущее —
- * `providers` ниже. `InMemory*`-классы НЕ удалены (используются в
- * unit-тестах контроллера/гварда — конструируются напрямую `new`, не через
- * DI) и остаются доступны как отдельные провайдеры.
+ * NestJS-модуль `inventory`. Barrel-файл (D-27): правится только добавлением строк.
+ *   - `IngestInventoryBatchUseCase` — плоский путь R1-бутстрапа; `IngestInventoryBatchWithMatchingUseCase` — FSM + matcher.
+ *   - `CompositeInventoryMatcherService` — composite-матчинг; `DetectStuckFullSyncSessionsUseCase` + cron — watchdog зависших сессий.
+ *   - `BullmqInventorySyncQueueAdapter` — постановка job'ов; контроллеры REST/Excel/ручного ввода/отчётов.
+ *   - Репозитории, outbox, full-sync и верификация API-ключей привязаны к Drizzle/Redis-реализациям.
+ *     `InMemory*`-классы остаются провайдерами для unit-тестов, которые создают их через `new`.
  */
 import { Module } from '@nestjs/common'
 import { AuthModule } from '@/modules/auth/auth.module.js'

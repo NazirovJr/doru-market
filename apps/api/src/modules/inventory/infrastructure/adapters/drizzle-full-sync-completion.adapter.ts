@@ -1,38 +1,15 @@
 /**
- * Drizzle-реализация `FullSyncCompletionPort` (EP-05, DTJ-151, SRS-INV-041/042).
+ * Drizzle-реализация `FullSyncCompletionPort` (SRS-INV-041/042).
  *
- * Вызывается из `IngestInventoryBatchWithMatchingUseCase` (DTJ-148, шаг 5)
- * при `syncType='full' && isLastPage=true`. Обнуляет остатки, чей
- * `batch_number` НЕ встретился ни в одной странице текущего
- * `full_sync_session_id` (товар физически закончился/снят с продажи в
- * 1С).
+ * Вызывается из `IngestInventoryBatchWithMatchingUseCase` при `syncType='full' && isLastPage=true`: обнуляет остатки,
+ * чей `batch_number` не встретился ни на одной странице текущего `full_sync_session_id`. `touchedBatchNumbers` читаются
+ * из БД (`findTouchedBatchNumbersForSession`), а не из памяти — страницы обрабатывают параллельные job'ы.
  *
- * **Защита от гонки (SRS-INV-042):** условие
- * `updatedAt < :fullSyncTimestamp` исключает партии, обновлённые
- * дельтой ПОСЛЕ начала снапшота, но применённые ДО его последней
- * страницы. Без этого условия гонка приводит к ложному занулению
- * корректных остатков.
+ * Защита от гонки (SRS-INV-042): условие `updatedAt < :fullSyncTimestamp` не трогает партии, обновлённые дельтой после
+ * начала снапшота. Партии не удаляются, только `quantity=0` (аудит, SRS-DB-020).
  *
- * `touchedBatchNumbers` читается из БД по `fullSyncSessionId` через
- * `findTouchedBatchNumbersForSession()` (тикет DTJ-151 явно требует
- * «читать из БД, не из памяти» при многостраничных сессиях с
- * параллельными job'ами воркера).
- *
- * Партии НЕ удаляются физически — только `quantity=0` (аудит/история,
- * тот же принцип, что просроченные партии, SRS-DB-020).
- *
- * `DrizzleDb`-зависимость инжектится извне через токен `DRIZZLE_DB` (см.
- * `drizzle.provider.ts`) — явный `@Inject`, esbuild (vitest) не эмитит
- * `design:paramtypes` (DTJ-001), а без `@Injectable()` на классе Nest вообще не
- * видит метаданных конструктора и тихо создаёт инстанс без аргументов (`db`
- * остаётся `undefined`, не бросая ошибку при бутстрапе).
- *
- * `zeroOutMissing` принимает ОПЦИОНАЛЬНЫЙ `tx` (волна 6, self-deadlock пула
- * соединений, тот же дефект, что чинили в checkout DTJ-231/233) — использует
- * его через `resolveDrizzleClient` (и прокидывает в
- * `findTouchedBatchNumbersForSession`), чтобы zero-out был частью ТОЙ ЖЕ
- * транзакции, что и `IngestInventoryBatchWithMatchingUseCase.execute` (см.
- * её JSDoc).
+ * DI: явные `@Injectable()` и `@Inject(DRIZZLE_DB)` — без них Nest молча создаёт инстанс без аргументов (`db` undefined).
+ * `zeroOutMissing` принимает опциональный `tx` (через `resolveDrizzleClient`), чтобы zero-out входил в транзакцию use case.
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { and, eq, isNotNull, lt, notInArray, sql } from 'drizzle-orm'

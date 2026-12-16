@@ -1,34 +1,17 @@
 /**
- * Ядро джобы `escrow-reconciliation` (EP-10, DTJ-247, SRS-PAY-013/014/SRS-PAY-042,
- * `21-module-orders-payments-escrow.md` §4.3) — единственный автоматический страж целостности
- * эскроу-леджера платформы. НЕ пытается исправить расхождение (SRS-PAY-013, «Задача» тикета) —
- * только алертит: `support_tickets(channel='system_auto', category='payment_issue')` +
- * `audit_log(category='ledger_adjustment')` + метрика `escrow_ledger_imbalance_count`.
+ * Ядро джобы `escrow-reconciliation` (SRS-PAY-013/014/042, `21-module-orders-payments-escrow.md` §4.3) — страж
+ * целостности эскроу-леджера. Расхождение не исправляет, а алертит: `support_tickets(channel='system_auto',
+ * category='payment_issue')` + `audit_log(category='ledger_adjustment')` + метрика `escrow_ledger_imbalance_count`.
  *
- * ПОЧЕМУ БАЛАНС СЧИТАЕТСЯ В SQL, НЕ ЧЕРЕЗ `EscrowLedger.isBalanced()` (буквальный текст тикета
- * называет именно её): `EscrowLedger`/`EscrowLedgerEntry` — домен `apps/api/src/modules/
- * payments/domain/**`, `apps/worker` НЕ зависит от `@dorutj/api` физически (проверено —
- * `apps/worker/package.json`, нет пути импорта между `apps/*` в этой монорепе, только через
- * `packages/*`). Формула SRS-PAY-010 (буквально та же, что реализует `EscrowLedger.isBalanced`)
- * пересчитана здесь ОДНИМ агрегирующим SQL-запросом (`PgEscrowReconciliationAdapter.
- * findImbalancedOrders`) — это НЕ дублирование ради лени: (1) устраняет необходимость грузить
- * КАЖДУЮ запись КАЖДОГО заказа в память джобы ради N+1 вызовов, снимая как раз риск
- * производительности, названный в разделе «Риски» тикета; (2) домен `apps/api` физически
- * недостижим отсюда, копия формулы — единственный вариант (тот же класс необходимого
- * дублирования через границу деплоя, что `EscrowLedgerImbalanceMetric`, см. её JSDoc). Тест-план
- * тикета («сбалансированный/разбалансированный набор записей на нескольких заказах
- * одновременно») проверяется через РЕАЛЬНЫЙ Postgres (интеграционный тест), не подменой
- * `isBalanced()` — тождественность формулы доказывается ИМ, не совпадением имени функции.
+ * Баланс считается одним агрегирующим SQL (`PgEscrowReconciliationAdapter.findImbalancedOrders`), а не через
+ * `EscrowLedger.isBalanced()`: домен `apps/api` недостижим из `apps/worker` (нет зависимости на `@dorutj/api`), а SQL
+ * избавляет от загрузки всех записей в память. Формула — SRS-PAY-010, как в `isBalanced`; тождественность доказывает
+ * интеграционный тест на реальном Postgres.
  *
- * `apps/worker` не мутирует `escrow_ledger`/`orders` НИ ПРИ КАКОМ результате (DoD тикета) —
- * `EscrowReconciliationScannerPort` несёт ТОЛЬКО `findImbalancedOrders` (SELECT), пишущие
- * порты (`SupportTicketPort`/`AuditLogPort`) касаются ТОЛЬКО `support_tickets`/`audit_log`.
- *
- * SRS-PAY-042: повторное обнаружение ТОГО ЖЕ расхождения (тикет уже открыт) НЕ плодит новый
- * `support_ticket` — но `audit_log` получает НОВУЮ строку (append-only, UPDATE физически
- * невозможен — SRS-DB-024, `REVOKE UPDATE, DELETE`, `migrations/0034_support_tickets_audit_log.
- * sql`) с инкрементированным `metadata.repeatDetectionCount` — «обновить audit_log-метаданные»
- * из текста тикета буквально означает ЭТО, не SQL `UPDATE` (который роль БД физически отвергает).
+ * Worker не мутирует `escrow_ledger`/`orders`: `EscrowReconciliationScannerPort` содержит только SELECT, пишущие порты
+ * касаются лишь `support_tickets`/`audit_log`. SRS-PAY-042: повторное обнаружение не плодит `support_ticket`, но
+ * `audit_log` получает новую строку с `metadata.repeatDetectionCount` (таблица append-only, `UPDATE` отозван
+ * миграцией `0034_support_tickets_audit_log.sql`, SRS-DB-024).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import { RECONCILIATION_DEDUP_DAYS } from './escrow-reconciliation.constants.js'

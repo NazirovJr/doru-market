@@ -1,45 +1,16 @@
 /**
- * NestJS-модуль `notifications` (EP-16, DTJ-368). Barrel-файл (D-27): правится ТОЛЬКО добавлением
- * строк, перечитать перед правкой, конфликты слияния — за архитектором.
+ * NestJS-модуль `notifications`. Barrel-файл (D-27): правится только добавлением строк.
  *
- * `notifications` — application-уровня контекст БЕЗ богатого домена (`10-domain-model.md`:
- * `NotificationJob`), Provider Pattern по каналу (`NotifyProviderPort`, см. его JSDoc):
- *   - `NOTIFY_PROVIDER_TELEGRAM` → `TelegramNotifyProvider` (реален, этот тикет).
- *   - `NOTIFY_PROVIDER_IN_APP` → `InAppNotifyProvider` (реален, этот тикет).
- *   - `NOTIFY_PROVIDER_SMS` / `NOTIFY_PROVIDER_PUSH` — **НЕ забинжены.** Токены объявлены
- *     (`notify-provider.port.ts`), но `auth.SmsProviderPort.sendOtp(phone, code, purpose)` —
- *     OTP-специфичная сигнатура (`OtpPurpose = 'login' | 'onboarding_contact'`), НЕ совместима
- *     структурно с generic `NotifyProviderPort.send(userId, channel, message)` без придумывания
- *     семантики (передать текст произвольного уведомления вместо OTP-кода было бы подделкой
- *     поведения, не адаптером). Реализации генерик-push (`WebPushProvider`/`MockPushProvider`)
- *     — ПРОВЕРЕНО: не существует НИГДЕ в кодовой базе, вопреки технической части тикета DTJ-368
- *     («SmsProvider/PushProvider УЖЕ существуют как инфраструктура contextа identity»). Оба факта
- *     — расхождение между тикетом и фактическим состоянием репозитория, зафиксировано для
- *     координатора/Tech Lead (см. отчёт сдачи тикета), не додумано молча (`docs/guides/developer-handbook.md`
- *     §10). Добавление обоих токенов — тривиальная правка ОДНОЙ строки в `providers`, когда
- *     появится (а) generic-метод отправки текста в `auth` (гостевая правка ИЛИ новый узкий порт) и
- *     (б) реальный push-провайдер (отдельный тикет/эпик).
+ * Контекст application-уровня без богатого домена (`NotificationJob`, `10-domain-model.md`); провайдеры по каналу
+ * (`NotifyProviderPort`): `NOTIFY_PROVIDER_TELEGRAM` и `NOTIFY_PROVIDER_IN_APP`. `NOTIFY_PROVIDER_SMS`/`NOTIFY_PROVIDER_PUSH`
+ * не забинжены: `auth.SmsProviderPort.sendOtp` OTP-специфичен и несовместим с generic `send(userId, channel, message)`,
+ * а generic push-провайдера в кодовой базе нет. Привязка — одна строка в `providers`, когда появится
+ * generic-метод отправки в `auth` и реальный push-провайдер.
  *
- * `IDENTITY_FACADE_PORT`/`NOTIFICATIONS_REPOSITORY_PORT` — вспомогательные узкие порты, нужные
- * ОБОИМ реальным провайдерам (см. их JSDoc).
- *
- * `imports: [AuthModule]` — ТОЛЬКО модуль (не барабан) во избежание цикла `module → barrel →
- * module` (тот же приём, что `admin.module.ts`); `USERS_REPOSITORY` использован через барабан
- * `@/modules/auth/index.js` в самом адаптере.
- *
- * На этом тикете добавлен `ListOwnNotificationsUseCase` и `NotificationsFeedController` для
- * `GET /api/v1/notifications` (DTJ-372).
- *
- * DTJ-369: добавлен `NOTIFICATION_TEMPLATES_REPOSITORY_PORT` → `NotificationTemplatesRepository`.
- *
- * DTJ-370: `NOTIFICATIONS_REPOSITORY_PORT` → реальный `NotificationsRepository`; добавлены
- * `DispatchNotificationUseCase`, `NOTIFICATION_DISPATCH_QUEUE_PORT` и `OutboxToNotificationsConsumer`
- * (DTJ-032: больше не держит свой `Worker` — обработчик общего роутера `common/events`).
- *
- * `NOTIFICATION_PREFERENCES_REPOSITORY_PORT` → `NotificationPreferencesRepository`; добавлены
- * `GetUserPreferencesUseCase`/`UpdateUserPreferencesUseCase` и `NotificationPreferencesController`.
- *
- * `ListUndeliveredNotificationsUseCase`/`NotificationsDiagnosticsController` — читают уже провайженный `NOTIFICATIONS_REPOSITORY_PORT`, новых портов не требуют.
+ * `IDENTITY_FACADE_PORT`/`NOTIFICATIONS_REPOSITORY_PORT` — узкие порты обоих провайдеров. `imports: [AuthModule]` —
+ * именно модуль, не barrel, чтобы не создать цикл `module → barrel → module`; `USERS_REPOSITORY` берётся из
+ * `@/modules/auth/index.js` в адаптере. Консьюмер `OutboxToNotificationsConsumer` — обработчик общего роутера
+ * `common/events`, собственного `Worker` не держит.
  */
 import { Module } from '@nestjs/common'
 import { AuthModule } from '@/modules/auth/auth.module.js'

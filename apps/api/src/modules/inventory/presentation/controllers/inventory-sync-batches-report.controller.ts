@@ -1,28 +1,13 @@
 /**
- * `InventorySyncBatchesReportController` (EP-05, DTJ-163, SRS-INV-043/044/046).
+ * `InventorySyncBatchesReportController` (SRS-INV-043/044/046) — отчёты кабинета аптеки для `pharmacist`/
+ * `pharmacy_admin`/`super_admin` (в отличие от `InventorySyncBatchStatusController` для системного принципала `pharmacy_system`):
+ *   - `GET /inventory-sync-batches` — курсорный список (SRS-INV-043, SRS-API-004);
+ *   - `GET /inventory-sync-batches/:batchId/errors` — локализованные построчные ошибки (SRS-INV-044);
+ *   - `GET /inventory-sync-batches/pending-moderation-count?pharmacyId=...` — число записей на модерации (SRS-INV-046).
  *
- * Read-модель отчёта кабинета аптеки для ЧЕЛОВЕЧЕСКОЙ роли (`pharmacist`/`pharmacy_admin`/
- * `super_admin`) — в отличие от `InventorySyncBatchStatusController` (DTJ-158), который
- * обслуживает системный принципал `pharmacy_system` через `PharmacyApiKeyGuard`. Три маршрута:
- *
- *   - `GET /inventory-sync-batches` — курсорный список (SRS-INV-043, `SRS-API-004` пагинация).
- *   - `GET /inventory-sync-batches/:batchId/errors` — построчные ошибки батча, локализованные
- *     (SRS-INV-044).
- *   - `GET /inventory-sync-batches/pending-moderation-count?pharmacyId=...` — число ожидающих
- *     модерации записей (SRS-INV-046), БЕЗ доступа к самой очереди.
- *
- * **Порядок маршрутов НЕ создаёт коллизию с DTJ-158** (тот же базовый путь
- * `inventory-sync-batches`, ДРУГОЙ класс контроллера): Fastify/`find-my-way` отдаёт приоритет
- * СТАТИЧЕСКИМ сегментам (`pending-moderation-count`) над параметрическими (`:batchId` из
- * DTJ-158) на той же глубине пути — устоявшаяся, документированная гарантия роутера, не
- * специфичное для Nest поведение. `:batchId/errors` (2 сегмента) структурно не пересекается с
- * `:batchId` DTJ-158 (1 сегмент). **Не проверено живым HTTP-вызовом в этой сессии** (юнит-тесты
- * вызывают методы контроллеров напрямую, минуя роутер, см. `docs/history/wave-4-handoff.md` §3.2 про
- * этот класс дефектов) — зафиксировать как остаточный интеграционный риск для координатора.
- *
- * Скоуп по роли и локализация `errorCode → message` — целиком в
- * `InventorySyncReportQueryService` (application), контроллер только парсит HTTP и
- * форматирует ответ (`docs/architecture/clean-architecture.md`, presentation не содержит бизнес-правил).
+ * Коллизии с `InventorySyncBatchStatusController` (`:batchId`, тот же базовый путь) нет: `find-my-way` отдаёт приоритет
+ * статическим сегментам над параметрическими, а `:batchId/errors` имеет другую глубину. Живым HTTP-вызовом это не проверено.
+ * Скоуп по роли и локализация — в `InventorySyncReportQueryService`; контроллер только парсит HTTP.
  */
 import { Controller, Get, HttpException, HttpStatus, Inject, Param, Query, Headers, UseGuards } from '@nestjs/common'
 import {
