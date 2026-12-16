@@ -33,58 +33,56 @@ body {
 }
 
 /*
- * Базовый вид «голых» нативных контролов страниц админки. Селекторы исключают элементы с `style`/`class`
- * (так рисуют себя компоненты `@dorutj/ui`), поэтому на них правила не влияют.
+ * Базовый вид «голых» нативных контролов страниц админки. Правила вне `@layer`, иначе их перебивает preflight Tailwind. Селекторы исключают элементы с `class`; компоненты `@dorutj/ui`
+ * задают свой вид inline-стилями, которые сильнее этих правил.
  */
-@layer base {
-  input:not([style], [class], [type='checkbox'], [type='radio'], [type='hidden']),
-  select:not([style], [class]),
-  textarea:not([style], [class]) {
-    min-height: 36px;
-    max-width: 100%;
-    border: 1px solid var(--brand-secondary);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-surface);
-    padding: 6px 10px;
-    font-size: var(--font-size-sm);
-    color: var(--color-ink);
-  }
+main input:not([class]):not([type='checkbox']):not([type='radio']):not([type='hidden']),
+main select:not([class]),
+main textarea:not([class]) {
+  min-height: 36px;
+  max-width: 100%;
+  border: 1px solid var(--brand-secondary);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  padding: 6px 10px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink);
+}
 
-  input:not([style], [class], [type='checkbox'], [type='radio']):focus-visible,
-  select:not([style], [class]):focus-visible,
-  textarea:not([style], [class]):focus-visible,
-  button:not([style], [class]):focus-visible {
-    outline: 2px solid var(--brand-accent);
-    outline-offset: 1px;
-  }
+main input:not([style]):not([class]):not([type='checkbox']):not([type='radio']):focus-visible,
+main select:not([style]):not([class]):focus-visible,
+main textarea:not([style]):not([class]):focus-visible,
+main button:not([style]):not([class]):focus-visible {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 1px;
+}
 
-  button:not([style], [class]) {
-    min-height: 36px;
-    cursor: pointer;
-    border: 1px solid var(--brand-secondary);
-    border-radius: var(--radius-sm);
-    background-color: var(--color-surface);
-    padding: 6px 14px;
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
-    color: var(--color-ink);
-  }
+main button:not([style]):not([class]) {
+  min-height: 36px;
+  cursor: pointer;
+  border: 1px solid var(--brand-secondary);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  padding: 6px 14px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
 
-  button:not([style], [class]):hover:not(:disabled) {
-    background-color: var(--color-page);
-  }
+main button:not([style]):not([class]):hover:not(:disabled) {
+  background-color: var(--color-page);
+}
 
-  button:not([style], [class]):disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-  }
+main button:not([style]):not([class]):disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
 
-  label:not([class]) {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--font-size-sm);
-    color: var(--color-ink-muted);
-  }
+main label:not([class]) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
 }
