@@ -280,6 +280,28 @@ describe('MapPage (DTJ-199/DTJ-409)', () => {
     expect(screen.queryByTestId('map-page-loading')).not.toBeInTheDocument()
   })
 
+  it('5a. тайл-сервер недоступен — вместо пустой карты список аптек из того же ответа API', async () => {
+    const pins = [
+      { pharmacyId: '11111111-1111-1111-1111-111111111111', name: 'Аптека №1', lat: 38.55, lon: 68.78, isOpenNow: true, is24x7: false, offer: null },
+      { pharmacyId: '22222222-2222-2222-2222-222222222222', name: 'Аптека №2', lat: 38.56, lon: 68.79, isOpenNow: false, is24x7: true, offer: null },
+    ]
+    stubFetchOnce(() => Promise.resolve(jsonResponse({ data: pins })))
+
+    renderMapPage()
+    await waitFor(() => {
+      expect(createdMaps.length).toBeGreaterThan(0)
+    })
+    act(() => {
+      getLastMap().fire('error')
+    })
+
+    expect(await screen.findByTestId('map-view-unavailable')).toBeInTheDocument()
+    await waitFor(() => {
+      expect(screen.getAllByTestId('map-fallback-item')).toHaveLength(2)
+    })
+    expect(screen.getByText('Аптека №1')).toBeInTheDocument()
+  })
+
   it('6. панорамирование карты — новый запрос уходит с новым bbox (через debounce внутри MapView)', async () => {
     const fetchMock = stubFetchOnce(() => Promise.resolve(jsonResponse({ data: [] })))
 

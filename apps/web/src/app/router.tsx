@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppLayout } from '@/app/layout'
+import { RouteErrorPage } from '@/pages/not-found/route-error-page'
 
 /**
  * DTJ-003: каркас маршрутизации. `/login` подключён DTJ-028 как
@@ -15,6 +16,7 @@ const routes: RouteObject[] = [
   {
     path: '/',
     element: <AppLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
         index: true,
@@ -93,6 +95,14 @@ const routes: RouteObject[] = [
         path: 'support/new',
         lazy: async () => {
           const { default: Component } = await import('@/pages/support/create-ticket-page')
+          return { Component }
+        },
+      },
+      {
+        // Неизвестный адрес: страница внутри шапки приложения вместо дефолтной ошибки React Router.
+        path: '*',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/not-found/not-found-page')
           return { Component }
         },
       },
