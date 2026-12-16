@@ -33,6 +33,8 @@ import {
   CATALOG_FACADE_PORT,
   type CatalogFacadePort,
   type MedicineOrderSnapshot,
+  type PharmacyPriceLine,
+  pharmacyPriceKey,
 } from '@/modules/orders/application/ports/catalog-facade.port.js'
 
 const ZERO_DIRAM = 0n
@@ -65,6 +67,39 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
         isPrescriptionRequired: snapshot.isPrescriptionRequired,
         controlCategory: snapshot.controlCategory,
       })
+    }
+    return out
+  }
+
+  /** Правило выбора лота совпадает с `InventoryFacadeAdapter.selectAndLockFefoBatch` — см. JSDoc порта. */
+  async getPharmacyUnitPrices(lines: readonly PharmacyPriceLine[]): Promise<ReadonlyMap<string, bigint>> {
+    if (lines.length === 0) return new Map()
+    const pharmacyIds = [...new Set(lines.map((line) => line.pharmacyId))]
+    const medicineIds = [...new Set(lines.map((line) => line.medicineId))]
+    const lots = await this.db
+      .select({
+        pharmacyId: pharmacyInventory.pharmacyId,
+        medicineId: pharmacyInventory.medicineId,
+        price: pharmacyInventory.price,
+        quantity: pharmacyInventory.quantity,
+      })
+      .from(pharmacyInventory)
+      .where(
+        and(
+          inArray(pharmacyInventory.pharmacyId, pharmacyIds),
+          inArray(pharmacyInventory.medicineId, medicineIds),
+          gt(pharmacyInventory.quantity, 0),
+          sql`${pharmacyInventory.expiresAt} > CURRENT_DATE`,
+        ),
+      )
+      .orderBy(pharmacyInventory.expiresAt)
+    const out = new Map<string, bigint>()
+    for (const line of lines) {
+      const ownLots = lots.filter(
+        (lot) => lot.pharmacyId === line.pharmacyId && lot.medicineId === line.medicineId,
+      )
+      const lot = ownLots.find((candidate) => candidate.quantity >= line.quantity) ?? ownLots[0]
+      if (lot !== undefined) out.set(pharmacyPriceKey(line.pharmacyId, line.medicineId), BigInt(lot.price))
     }
     return out
   }

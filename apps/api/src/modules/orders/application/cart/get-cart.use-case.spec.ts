@@ -31,7 +31,9 @@ class FakeAvailabilityCalculator {
 
   getAvailableQuantity(pharmacyId: string, medicineId: string, excludeCartItemId?: string): Promise<number> {
     this.calls.push({ pharmacyId, medicineId, excludeCartItemId })
-    return Promise.resolve(excludeCartItemId === undefined ? 0 : (this.byCartItemId.get(excludeCartItemId) ?? 0))
+    return Promise.resolve(
+      excludeCartItemId === undefined ? 0 : (this.byCartItemId.get(excludeCartItemId) ?? 0),
+    )
   }
 }
 
@@ -79,7 +81,13 @@ function setUp() {
 
 function seedCartWithItem(
   cartRepository: InMemoryCartRepository,
-  overrides: { cartId?: string; itemId?: string; medicineId?: string; pharmacyId?: string; quantity?: number } = {},
+  overrides: {
+    cartId?: string
+    itemId?: string
+    medicineId?: string
+    pharmacyId?: string
+    quantity?: number
+  } = {},
 ) {
   const cartId = overrides.cartId ?? randomUUID()
   const itemId = overrides.itemId ?? randomUUID()
@@ -98,6 +106,71 @@ function seedCartWithItem(
 }
 
 describe('GetCartUseCase', () => {
+  it('цена и сумма группы берутся из инвентаря выбранной аптеки, а не из справочной цены снимка', async () => {
+    const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
+    const { cartId, itemId, medicineId, pharmacyId } = seedCartWithItem(cartRepository, { quantity: 2 })
+    catalogFacadePort.setSnapshot({
+      medicineId,
+      unitPriceDiram: 1400n, // MIN по всем аптекам
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
+    catalogFacadePort.setPharmacyPrice(pharmacyId, medicineId, 1500n)
+    availabilityCalculator.setAvailableQuantity(itemId, 10)
+
+    const view = await useCase.execute(TENANT_ID, cartId)
+
+    expect(view.items[0]?.priceDiram).toBe(1500n)
+    expect(view.meta.pharmacyGroups[0]?.subtotalDiram).toBe(3000n)
+  })
+
+  it('одно лекарство в двух аптеках с разной ценой — у каждой строки своя цена', async () => {
+    const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
+    const first = seedCartWithItem(cartRepository)
+    const secondPharmacyId = randomUUID()
+    const secondItemId = randomUUID()
+    cartRepository.seedItem({
+      id: secondItemId,
+      cartId: first.cartId,
+      medicineId: first.medicineId,
+      pharmacyId: secondPharmacyId,
+      quantity: 1,
+      addedAt: new Date(),
+    })
+    catalogFacadePort.setSnapshot({
+      medicineId: first.medicineId,
+      unitPriceDiram: 1400n,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
+    catalogFacadePort.setPharmacyPrice(first.pharmacyId, first.medicineId, 1500n)
+    catalogFacadePort.setPharmacyPrice(secondPharmacyId, first.medicineId, 1650n)
+    availabilityCalculator.setAvailableQuantity(first.itemId, 5)
+    availabilityCalculator.setAvailableQuantity(secondItemId, 5)
+
+    const view = await useCase.execute(TENANT_ID, first.cartId)
+
+    const priceByPharmacy = new Map(view.items.map((item) => [item.pharmacyId, item.priceDiram]))
+    expect(priceByPharmacy.get(first.pharmacyId)).toBe(1500n)
+    expect(priceByPharmacy.get(secondPharmacyId)).toBe(1650n)
+  })
+
+  it('в аптеке нет лота для пары — запасной вариант, справочная цена снимка', async () => {
+    const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
+    const { cartId, itemId, medicineId } = seedCartWithItem(cartRepository)
+    catalogFacadePort.setSnapshot({
+      medicineId,
+      unitPriceDiram: 1400n,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
+    availabilityCalculator.setAvailableQuantity(itemId, 0)
+
+    const view = await useCase.execute(TENANT_ID, cartId)
+
+    expect(view.items[0]?.priceDiram).toBe(1400n)
+  })
+
   it('AC1: ответ содержит АКТУАЛЬНУЮ цену, не ту, что была на момент AddCartItemUseCase', async () => {
     const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
     const { cartId, itemId, medicineId, pharmacyId } = seedCartWithItem(cartRepository, { quantity: 2 })
@@ -130,7 +203,8 @@ describe('GetCartUseCase', () => {
   })
 
   it('доработка по замечанию CTO: pharmacyName резолвится через OnboardingFacadePort, когда имя известно', async () => {
-    const { cartRepository, catalogFacadePort, onboardingFacadePort, availabilityCalculator, useCase } = setUp()
+    const { cartRepository, catalogFacadePort, onboardingFacadePort, availabilityCalculator, useCase } =
+      setUp()
     const { cartId, itemId, medicineId, pharmacyId } = seedCartWithItem(cartRepository, { quantity: 1 })
     catalogFacadePort.setSnapshot({
       medicineId,
@@ -206,11 +280,19 @@ describe('GetCartUseCase', () => {
     const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
     const cartId = randomUUID()
     cartRepository.seedCart({ id: cartId, tenantId: TENANT_ID, customerId: null, sessionToken: 'guest-1' })
-    const { itemId: itemA, medicineId: medA, pharmacyId: pharmA } = seedCartWithItem(cartRepository, {
+    const {
+      itemId: itemA,
+      medicineId: medA,
+      pharmacyId: pharmA,
+    } = seedCartWithItem(cartRepository, {
       cartId,
       quantity: 1,
     })
-    const { itemId: itemB, medicineId: medB, pharmacyId: pharmB } = seedCartWithItem(cartRepository, {
+    const {
+      itemId: itemB,
+      medicineId: medB,
+      pharmacyId: pharmB,
+    } = seedCartWithItem(cartRepository, {
       cartId,
       quantity: 1,
     })
@@ -272,7 +354,8 @@ describe('GetCartUseCase', () => {
   })
 
   it('DoD: НЕ выполняет N+1 к CatalogFacadePort — ровно ОДИН вызов getMedicineSnapshot на несколько позиций', async () => {
-    const { cartRepository, catalogFacadePort, onboardingFacadePort, availabilityCalculator, useCase } = setUp()
+    const { cartRepository, catalogFacadePort, onboardingFacadePort, availabilityCalculator, useCase } =
+      setUp()
     const cartId = randomUUID()
     cartRepository.seedCart({ id: cartId, tenantId: TENANT_ID, customerId: null, sessionToken: 'guest-1' })
     const seededA = seedCartWithItem(cartRepository, { cartId })
