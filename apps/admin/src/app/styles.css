@@ -8,6 +8,7 @@
   --color-ink-muted: var(--brand-text-muted);
   --color-line: var(--brand-border);
   --color-primary: var(--brand-primary);
+  --color-secondary: var(--brand-secondary);
   --color-primary-hover: var(--brand-primary-hover);
   --color-accent: var(--brand-accent);
   --color-success: var(--brand-success);

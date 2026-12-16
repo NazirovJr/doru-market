@@ -64,7 +64,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => { expect(screen.getByText('Сотрудники не найдены')).toBeInTheDocument() })
     expect(screen.queryAllByTestId('staff-account-row')).toHaveLength(0)
   })
 

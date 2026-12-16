@@ -3,6 +3,10 @@ import { useT } from '@dorutj/i18n'
 import { Badge, Button, Input, Select, Switch } from '@dorutj/ui'
 import type { PharmacyAccountAdminSummaryDto, PharmacyApiKeyCreatedDto, PharmacyApiKeySummaryDto } from '@dorutj/contracts'
 import { useLocale } from '@/shared/config/locale-provider'
+import { formatIsoDateTime } from '@/shared/lib/format'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { PageShell } from '@/shared/ui/page-shell'
 import {
   useCreatePharmacyApiKey,
   useOwnPharmacies,
@@ -30,26 +34,35 @@ export const ApiKeysPage = (): ReactElement => {
   const keysQuery = usePharmacyApiKeys(selectedPharmacyId)
 
   return (
-    <section data-testid="api-keys-page">
-      <h1>{t('admin.api_keys.title')}</h1>
+    <PageShell
+      title={t('admin.api_keys.title')}
+      testId="api-keys-page"
+      actions={<CreateApiKeyButton pharmacyId={selectedPharmacyId} onCreated={setCreated} />}
+    >
+      <div className="max-w-sm">
+        <PharmacySelect items={items} value={selectedPharmacyId} onChange={setPharmacyId} />
+      </div>
 
-      <PharmacySelect items={items} value={selectedPharmacyId} onChange={setPharmacyId} />
-      <CreateApiKeyButton pharmacyId={selectedPharmacyId} onCreated={setCreated} />
-
-      {keysQuery.isLoading ? <p role="status">{t('admin.api_keys.loading')}</p> : null}
-      {keysQuery.error !== null ? <p role="alert">{t('admin.api_keys.error')}</p> : null}
-
-      <ApiKeysTable
-        items={keysQuery.data ?? []}
-        pharmacyId={selectedPharmacyId ?? ''}
+      <DataState
         isLoading={keysQuery.isLoading}
-        revokingId={revokingId}
-        onToggleRevoke={setRevokingId}
-        onRotated={setCreated}
-      />
+        error={keysQuery.error}
+        onRetry={() => void keysQuery.refetch()}
+        isEmpty={(keysQuery.data ?? []).length === 0 && selectedPharmacyId !== null}
+        loadingLabel={t('admin.api_keys.loading')}
+        errorKey="admin.api_keys.error"
+        emptyKey="admin.api_keys.empty"
+      >
+        <ApiKeysTable
+          items={keysQuery.data ?? []}
+          pharmacyId={selectedPharmacyId ?? ''}
+          revokingId={revokingId}
+          onToggleRevoke={setRevokingId}
+          onRotated={setCreated}
+        />
+      </DataState>
 
       <ApiKeyCreatedModal created={created} onClose={() => { setCreated(null) }} />
-    </section>
+    </PageShell>
   )
 }
 
@@ -91,141 +104,131 @@ const CreateApiKeyButton = ({ pharmacyId, onCreated }: CreateApiKeyButtonProps):
       >
         {t('admin.api_keys.action.create')}
       </Button>
-      {createMutation.isError ? <p role="alert">{t('admin.api_keys.create.error')}</p> : null}
+      {createMutation.isError ? <p role="alert" className="w-full text-sm text-danger-text">{t('admin.api_keys.create.error')}</p> : null}
     </>
   )
 }
 
-const TABLE_COLUMN_COUNT = 6
-
 interface ApiKeysTableProps {
   readonly items: readonly PharmacyApiKeySummaryDto[]
   readonly pharmacyId: string
-  readonly isLoading: boolean
   readonly revokingId: string | null
   readonly onToggleRevoke: (keyId: string | null) => void
   readonly onRotated: (created: PharmacyApiKeyCreatedDto) => void
 }
 
-const ApiKeysTable = ({ items, pharmacyId, isLoading, revokingId, onToggleRevoke, onRotated }: ApiKeysTableProps): ReactElement => {
+const ApiKeysTable = ({ items, pharmacyId, revokingId, onToggleRevoke, onRotated }: ApiKeysTableProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
+  const columns: readonly DataTableColumn<PharmacyApiKeySummaryDto>[] = [
+    { key: 'prefix', header: t('admin.api_keys.column.key_prefix'), render: (item) => item.keyPrefix },
+    {
+      key: 'status',
+      header: t('admin.api_keys.column.status'),
+      render: (item) => (
+        <Badge tone={item.isActive ? 'success' : 'neutral'}>
+          {item.isActive ? t('admin.api_keys.status.active') : t('admin.api_keys.status.revoked')}
+        </Badge>
+      ),
+    },
+    { key: 'mtls', header: t('admin.api_keys.column.mtls'), render: (item) => <MtlsSwitch item={item} pharmacyId={pharmacyId} /> },
+    { key: 'lastUsed', header: t('admin.api_keys.column.last_used_at'), render: (item) => (item.lastUsedAt === null ? '—' : formatIsoDateTime(item.lastUsedAt)) },
+    { key: 'createdAt', header: t('admin.api_keys.column.created_at'), render: (item) => formatIsoDateTime(item.createdAt) },
+    {
+      key: 'actions',
+      header: t('admin.api_keys.column.actions'),
+      render: (item) => (
+        <ApiKeyActions
+          item={item}
+          pharmacyId={pharmacyId}
+          onToggleRevoke={() => { onToggleRevoke(revokingId === item.id ? null : item.id) }}
+          onRotated={onRotated}
+        />
+      ),
+    },
+  ]
   return (
-    <>
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.api_keys.column.key_prefix')}</th>
-            <th>{t('admin.api_keys.column.status')}</th>
-            <th>{t('admin.api_keys.column.mtls')}</th>
-            <th>{t('admin.api_keys.column.last_used_at')}</th>
-            <th>{t('admin.api_keys.column.created_at')}</th>
-            <th>{t('admin.api_keys.column.actions')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((item) => (
-            <ApiKeyRow
-              key={item.id}
-              item={item}
-              pharmacyId={pharmacyId}
-              isRevoking={revokingId === item.id}
-              onToggleRevoke={() => { onToggleRevoke(revokingId === item.id ? null : item.id) }}
-              onDone={() => { onToggleRevoke(null) }}
-              onRotated={onRotated}
-            />
-          ))}
-        </tbody>
-      </table>
-      {!isLoading && items.length === 0 ? <p>{t('admin.api_keys.empty')}</p> : null}
-    </>
+    <DataTable
+      ariaLabel={t('admin.api_keys.title')}
+      columns={columns}
+      rows={items}
+      getRowKey={(item) => item.id}
+      rowTestId="api-key-row"
+      expandedTestId="revoke-confirm-row"
+      renderExpanded={(item) =>
+        revokingId === item.id ? <RevokeConfirm keyId={item.id} pharmacyId={pharmacyId} onDone={() => { onToggleRevoke(null) }} /> : null
+      }
+    />
   )
 }
 
-interface ApiKeyRowProps {
+const MtlsSwitch = ({ item, pharmacyId }: { readonly item: PharmacyApiKeySummaryDto; readonly pharmacyId: string }): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  const mtlsMutation = useSetPharmacyApiKeyMtls(pharmacyId)
+  return (
+    <Switch
+      label={t('admin.api_keys.column.mtls')}
+      checked={item.requireMtls}
+      disabled={!item.isActive || mtlsMutation.isPending}
+      onChange={(checked) => { mtlsMutation.mutate({ keyId: item.id, requireMtls: checked }) }}
+    />
+  )
+}
+
+interface ApiKeyActionsProps {
   readonly item: PharmacyApiKeySummaryDto
   readonly pharmacyId: string
-  readonly isRevoking: boolean
   readonly onToggleRevoke: () => void
-  readonly onDone: () => void
   readonly onRotated: (created: PharmacyApiKeyCreatedDto) => void
 }
 
-const ApiKeyRow = ({ item, pharmacyId, isRevoking, onToggleRevoke, onDone, onRotated }: ApiKeyRowProps): ReactElement => {
+const ApiKeyActions = ({ item, pharmacyId, onToggleRevoke, onRotated }: ApiKeyActionsProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const rotateMutation = useRotatePharmacyApiKey(pharmacyId)
-  const mtlsMutation = useSetPharmacyApiKeyMtls(pharmacyId)
-
   return (
-    <>
-      <tr data-testid="api-key-row">
-        <td>{item.keyPrefix}</td>
-        <td>
-          <Badge tone={item.isActive ? 'success' : 'neutral'}>
-            {item.isActive ? t('admin.api_keys.status.active') : t('admin.api_keys.status.revoked')}
-          </Badge>
-        </td>
-        <td>
-          <Switch
-            label={t('admin.api_keys.column.mtls')}
-            checked={item.requireMtls}
-            disabled={!item.isActive || mtlsMutation.isPending}
-            onChange={(checked) => { mtlsMutation.mutate({ keyId: item.id, requireMtls: checked }) }}
-          />
-        </td>
-        <td>{item.lastUsedAt ?? '—'}</td>
-        <td>{item.createdAt}</td>
-        <td>
-          <Button
-            variant="secondary"
-            disabled={!item.isActive || rotateMutation.isPending}
-            onClick={() => { rotateMutation.mutate(item.id, { onSuccess: onRotated }) }}
-          >
-            {t('admin.api_keys.action.rotate')}
-          </Button>
-          <Button variant="danger" disabled={!item.isActive} onClick={onToggleRevoke}>
-            {t('admin.api_keys.action.revoke')}
-          </Button>
-        </td>
-      </tr>
-      {rotateMutation.isError ? (
-        <tr>
-          <td colSpan={TABLE_COLUMN_COUNT}>
-            <p role="alert">{t('admin.api_keys.rotate.error')}</p>
-          </td>
-        </tr>
-      ) : null}
-      {isRevoking ? <RevokeConfirmRow keyId={item.id} pharmacyId={pharmacyId} onDone={onDone} /> : null}
-    </>
+    <div className="flex flex-col items-start gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="secondary"
+          disabled={!item.isActive || rotateMutation.isPending}
+          onClick={() => { rotateMutation.mutate(item.id, { onSuccess: onRotated }) }}
+        >
+          {t('admin.api_keys.action.rotate')}
+        </Button>
+        <Button variant="danger" disabled={!item.isActive} onClick={onToggleRevoke}>
+          {t('admin.api_keys.action.revoke')}
+        </Button>
+      </div>
+      {rotateMutation.isError ? <p role="alert" className="text-sm text-danger-text">{t('admin.api_keys.rotate.error')}</p> : null}
+    </div>
   )
 }
 
-interface RevokeConfirmRowProps {
+interface RevokeConfirmProps {
   readonly keyId: string
   readonly pharmacyId: string
   readonly onDone: () => void
 }
 
-const RevokeConfirmRow = ({ keyId, pharmacyId, onDone }: RevokeConfirmRowProps): ReactElement => {
+const RevokeConfirm = ({ keyId, pharmacyId, onDone }: RevokeConfirmProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const revokeMutation = useRevokePharmacyApiKey(pharmacyId)
   const [reason, setReason] = useState('')
 
   return (
-    <tr data-testid="revoke-confirm-row">
-      <td colSpan={TABLE_COLUMN_COUNT}>
-        <Input label={t('admin.api_keys.revoke.reason_label')} value={reason} onChange={(e) => { setReason(e.target.value) }} />
-        <Button
-          variant="danger"
-          disabled={reason.trim().length === 0 || revokeMutation.isPending}
-          onClick={() => { revokeMutation.mutate({ keyId, reason: reason.trim() }, { onSuccess: onDone }) }}
-        >
-          {t('admin.api_keys.revoke.confirm')}
-        </Button>
-        {revokeMutation.isError ? <p role="alert">{t('admin.api_keys.revoke.error')}</p> : null}
-      </td>
-    </tr>
+    <div className="flex max-w-md flex-col items-start gap-3">
+      <Input label={t('admin.api_keys.revoke.reason_label')} value={reason} onChange={(e) => { setReason(e.target.value) }} />
+      <Button
+        variant="danger"
+        disabled={reason.trim().length === 0 || revokeMutation.isPending}
+        onClick={() => { revokeMutation.mutate({ keyId, reason: reason.trim() }, { onSuccess: onDone }) }}
+      >
+        {t('admin.api_keys.revoke.confirm')}
+      </Button>
+      {revokeMutation.isError ? <p role="alert" className="text-sm text-danger-text">{t('admin.api_keys.revoke.error')}</p> : null}
+    </div>
   )
 }

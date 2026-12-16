@@ -3,31 +3,15 @@ import { useEffect, useState, type ChangeEvent, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import { useT } from '@dorutj/i18n'
 import type { PharmacyAccountAdminSummaryDto } from '@dorutj/contracts'
+import { Badge, Button } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
+import { FIELD_CLASS, FILTER_BAR_CLASS, LINK_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { LoadMore } from '@/shared/ui/load-more'
+import { PageShell } from '@/shared/ui/page-shell'
+import { isKnownPharmacyStatus, PHARMACY_STATUS_VALUES, pharmacyStatusTone } from './pharmacy-status'
 import { usePharmacyAccounts, usePharmacyAccountsFilters, type PharmacyAccountsFilters } from '../api/use-pharmacy-accounts'
-
-const STATUS_VALUES = ['draft', 'pending_review', 'changes_requested', 'approved', 'active', 'rejected', 'suspended', 'terminated'] as const
-
-const STATUS_BADGE_STATE: Readonly<Record<(typeof STATUS_VALUES)[number], 'success' | 'warning' | 'danger' | 'neutral'>> = {
-  draft: 'neutral',
-  pending_review: 'warning',
-  changes_requested: 'warning',
-  approved: 'success',
-  active: 'success',
-  rejected: 'danger',
-  suspended: 'danger',
-  terminated: 'danger',
-}
-
-const BADGE_TOKENS: Readonly<Record<'success' | 'warning' | 'danger' | 'neutral', { readonly bg: string; readonly text: string }>> = {
-  success: { bg: 'var(--color-status-success-bg)', text: 'var(--color-status-success-text)' },
-  warning: { bg: 'var(--color-status-warning-bg)', text: 'var(--color-status-warning-text)' },
-  danger: { bg: 'var(--color-status-danger-bg)', text: 'var(--color-status-danger-text)' },
-  neutral: { bg: 'var(--color-status-neutral-bg)', text: 'var(--color-status-neutral-text)' },
-}
-
-const BADGE_PADDING = '2px 8px'
-const BADGE_BORDER_RADIUS = '4px'
 
 export const PharmacyAccountsPage = (): ReactElement => {
   const { locale } = useLocale()
@@ -55,9 +39,33 @@ export const PharmacyAccountsPage = (): ReactElement => {
     }
   }
 
+  const columns: readonly DataTableColumn<PharmacyAccountAdminSummaryDto>[] = [
+    {
+      key: 'name',
+      header: t('admin.pharmacy_accounts.column.name'),
+      render: (account) => (
+        <Link className={LINK_CLASS} to={`/admin/onboarding-queue/pharmacy-accounts/${account.id}`}>
+          {account.name}
+        </Link>
+      ),
+    },
+    { key: 'chain', header: t('admin.pharmacy_accounts.column.chain'), render: (account) => account.chainName ?? '—' },
+    {
+      key: 'status',
+      header: t('admin.pharmacy_accounts.column.status'),
+      render: (account) => (
+        <span data-testid="pharmacy-account-status-badge">
+          <Badge tone={pharmacyStatusTone(account.status)}>
+            {isKnownPharmacyStatus(account.status) ? t(`admin.pharmacy_accounts.status.${account.status}`) : account.status}
+          </Badge>
+        </span>
+      ),
+    },
+    { key: 'license', header: t('admin.pharmacy_accounts.column.license_expiry'), render: (account) => account.licenseExpiryDate ?? '—' },
+  ]
+
   return (
-    <section data-testid="pharmacy-accounts-page">
-      <h1>{t('admin.pharmacy_accounts.title')}</h1>
+    <PageShell title={t('admin.pharmacy_accounts.title')} testId="pharmacy-accounts-page">
       <PharmacyAccountsFiltersForm
         filters={filters}
         nameDraft={nameDraft}
@@ -68,32 +76,25 @@ export const PharmacyAccountsPage = (): ReactElement => {
           resetFilters()
         }}
       />
-
-      {query.isLoading ? <p role="status">{t('admin.pharmacy_accounts.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.pharmacy_accounts.error')}</p> : null}
-
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.pharmacy_accounts.column.name')}</th>
-            <th>{t('admin.pharmacy_accounts.column.chain')}</th>
-            <th>{t('admin.pharmacy_accounts.column.status')}</th>
-            <th>{t('admin.pharmacy_accounts.column.license_expiry')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((account) => (
-            <PharmacyAccountRow key={account.id} account={account} />
-          ))}
-        </tbody>
-      </table>
-      {!query.isLoading && items.length === 0 ? <p>{t('admin.pharmacy_accounts.empty')}</p> : null}
-      {query.data?.hasMore === true ? (
-        <button type="button" onClick={loadMore}>
-          {t('admin.pharmacy_accounts.load_more')}
-        </button>
-      ) : null}
-    </section>
+      <DataState
+        isLoading={query.isLoading && items.length === 0}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={items.length === 0 && !query.isLoading}
+        loadingLabel={t('admin.pharmacy_accounts.loading')}
+        errorKey="admin.pharmacy_accounts.error"
+        emptyKey="admin.pharmacy_accounts.empty"
+      >
+        <DataTable
+          ariaLabel={t('admin.pharmacy_accounts.title')}
+          columns={columns}
+          rows={items}
+          getRowKey={(account) => account.id}
+          rowTestId="pharmacy-account-row"
+        />
+        {query.data?.hasMore === true ? <LoadMore label={t('admin.pharmacy_accounts.load_more')} onClick={loadMore} /> : null}
+      </DataState>
+    </PageShell>
   )
 }
 
@@ -116,69 +117,44 @@ const PharmacyAccountsFiltersForm = ({
   const { t } = useT(locale)
   return (
     <form
+      className={FILTER_BAR_CLASS}
       data-testid="pharmacy-accounts-filters"
       onSubmit={(e) => {
         e.preventDefault()
         onSetFilter('name', nameDraft.trim() === '' ? undefined : nameDraft.trim())
       }}
     >
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.pharmacy_accounts.filter.status')}
         <select
           value={filters.status ?? ''}
           onChange={(e: ChangeEvent<HTMLSelectElement>) => { onSetFilter('status', e.target.value === '' ? undefined : e.target.value) }}
         >
           <option value="">{t('admin.pharmacy_accounts.filter.status_all')}</option>
-          {STATUS_VALUES.map((status) => (
+          {PHARMACY_STATUS_VALUES.map((status) => (
             <option key={status} value={status}>
               {t(`admin.pharmacy_accounts.status.${status}`)}
             </option>
           ))}
         </select>
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.pharmacy_accounts.filter.chain_id')}
         <input
           value={filters.chainId ?? ''}
           onChange={(e: ChangeEvent<HTMLInputElement>) => { onSetFilter('chainId', e.target.value.trim() === '' ? undefined : e.target.value.trim()) }}
         />
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.pharmacy_accounts.filter.name')}
         <input value={nameDraft} onChange={(e: ChangeEvent<HTMLInputElement>) => { onNameDraftChange(e.target.value) }} />
       </label>
-      <button type="submit">{t('admin.pharmacy_accounts.filter.apply')}</button>
-      <button type="button" onClick={onReset}>
+      <Button type="submit" variant="primary">
+        {t('admin.pharmacy_accounts.filter.apply')}
+      </Button>
+      <Button type="button" variant="secondary" onClick={onReset}>
         {t('admin.pharmacy_accounts.filter.reset')}
-      </button>
+      </Button>
     </form>
   )
-}
-
-const PharmacyAccountRow = ({ account }: { readonly account: PharmacyAccountAdminSummaryDto }): ReactElement => {
-  const { locale } = useLocale()
-  const { t } = useT(locale)
-  const state = isKnownStatus(account.status) ? STATUS_BADGE_STATE[account.status] : 'neutral'
-  const tokens = BADGE_TOKENS[state]
-  return (
-    <tr data-testid="pharmacy-account-row">
-      <td>
-        <Link to={`/admin/onboarding-queue/pharmacy-accounts/${account.id}`}>{account.name}</Link>
-      </td>
-      <td>{account.chainName ?? '—'}</td>
-      <td>
-        <span
-          data-testid="pharmacy-account-status-badge"
-          style={{ backgroundColor: tokens.bg, color: tokens.text, padding: BADGE_PADDING, borderRadius: BADGE_BORDER_RADIUS }}
-        >
-          {isKnownStatus(account.status) ? t(`admin.pharmacy_accounts.status.${account.status}`) : account.status}
-        </span>
-      </td>
-      <td>{account.licenseExpiryDate ?? '—'}</td>
-    </tr>
-  )
-}
-
-function isKnownStatus(status: string): status is (typeof STATUS_VALUES)[number] {
-  return (STATUS_VALUES as readonly string[]).includes(status)
 }

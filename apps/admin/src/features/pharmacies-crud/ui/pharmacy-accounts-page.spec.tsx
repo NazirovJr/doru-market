@@ -66,7 +66,7 @@ describe('PharmacyAccountsPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => { expect(screen.getByText('Аптеки не найдены')).toBeInTheDocument() })
     expect(screen.queryAllByTestId('pharmacy-account-row')).toHaveLength(0)
   })
 

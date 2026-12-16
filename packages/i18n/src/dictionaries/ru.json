@@ -1051,5 +1051,9 @@
   "admin.no_access.title": "В админку нет доступа для вашей роли",
   "admin.no_access.message": "У вашей учётной записи нет ни одного раздела панели. Обратитесь к системному администратору или войдите под другой учётной записью.",
   "admin.forbidden.go_home": "На главную",
-  "admin.analytics.period_aria_label": "Период отчёта"
+  "admin.analytics.period_aria_label": "Период отчёта",
+  "admin.onboarding_queue.column.id": "Заявка",
+  "admin.onboarding_queue.column.status": "Статус",
+  "admin.onboarding_queue.column.submitted_at": "Подана",
+  "admin.onboarding_queue.subject_aria_label": "Тип заявки"
 }

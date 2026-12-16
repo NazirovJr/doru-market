@@ -1051,5 +1051,9 @@
   "admin.no_access.title": "No admin access for your role",
   "admin.no_access.message": "Your account has no sections in this panel. Contact the system administrator or sign in with another account.",
   "admin.forbidden.go_home": "Go to home",
-  "admin.analytics.period_aria_label": "Report period"
+  "admin.analytics.period_aria_label": "Report period",
+  "admin.onboarding_queue.column.id": "Application",
+  "admin.onboarding_queue.column.status": "Status",
+  "admin.onboarding_queue.column.submitted_at": "Submitted",
+  "admin.onboarding_queue.subject_aria_label": "Application type"
 }

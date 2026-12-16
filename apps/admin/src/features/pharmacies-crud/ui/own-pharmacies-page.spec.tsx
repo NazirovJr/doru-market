@@ -99,7 +99,7 @@ describe('OwnPharmaciesPage (DTJ-362)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => { expect(screen.getByText('Точек пока нет')).toBeInTheDocument() })
     expect(screen.queryAllByTestId('own-pharmacy-row')).toHaveLength(0)
   })
 

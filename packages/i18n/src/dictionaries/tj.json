@@ -1051,5 +1051,9 @@
   "admin.no_access.title": "Ба панели маъмурият дастрасӣ нест",
   "admin.no_access.message": "Ҳисоби шумо ба ягон бахши панел ҳуқуқ надорад. Бо маъмури система тамос гиред ё бо ҳисоби дигар ворид шавед.",
   "admin.forbidden.go_home": "Ба саҳифаи асосӣ",
-  "admin.analytics.period_aria_label": "Давраи ҳисобот"
+  "admin.analytics.period_aria_label": "Давраи ҳисобот",
+  "admin.onboarding_queue.column.id": "Ариза",
+  "admin.onboarding_queue.column.status": "Ҳолат",
+  "admin.onboarding_queue.column.submitted_at": "Санаи пешниҳод",
+  "admin.onboarding_queue.subject_aria_label": "Намуди ариза"
 }
