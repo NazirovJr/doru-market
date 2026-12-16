@@ -8,6 +8,9 @@ import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useSupportTickets } from '../api/use-support-tickets'
 import { compareByUrgency, isOverdue } from '../model/sla-status'
+import { LINK_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { PageShell } from '@/shared/ui/page-shell'
 import { SlaBadge } from './SlaBadge'
 import { SupportTicketFilters } from './SupportTicketFilters'
 
@@ -24,27 +27,38 @@ export const SupportTicketQueue = (): ReactElement => {
   }, [query.data, onlyOverdue])
 
   return (
-    <section data-testid="support-ticket-queue">
-      <h1>{t('admin.support.queue.title')}</h1>
+    <PageShell title={t('admin.support.queue.title')} testId="support-ticket-queue">
       <SupportTicketFilters
         filters={filters}
         onFilterChange={setFilter}
         onlyOverdue={onlyOverdue}
         onOnlyOverdueChange={setOnlyOverdue}
       />
-      {query.isLoading ? <p role="status">{t('admin.support.queue.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.support.queue.error')}</p> : null}
-      {!query.isLoading && query.error === null && sortedItems.length === 0 ? <p>{t('admin.support.queue.empty')}</p> : null}
-      <ul>
-        {sortedItems.map((ticket) => (
-          <li key={ticket.id} data-testid="support-ticket-row" data-ticket-id={ticket.id}>
-            <Link to={`/admin/support-tickets/${ticket.id}`}>
-              {t(`support.category.${ticket.category}`)} — {t(`support.status.${ticket.status}`)}
-            </Link>
-            <SlaBadge firstResponseDueAt={ticket.firstResponseDueAt} firstRespondedAt={ticket.firstRespondedAt} />
-          </li>
-        ))}
-      </ul>
-    </section>
+      <DataState
+        isLoading={query.isLoading}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={sortedItems.length === 0}
+        loadingLabel={t('admin.support.queue.loading')}
+        errorKey="admin.support.queue.error"
+        emptyKey="admin.support.queue.empty"
+      >
+        <ul className="flex flex-col gap-2">
+          {sortedItems.map((ticket) => (
+            <li
+              key={ticket.id}
+              data-testid="support-ticket-row"
+              data-ticket-id={ticket.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-line bg-surface px-4 py-3"
+            >
+              <Link className={LINK_CLASS} to={`/admin/support-tickets/${ticket.id}`}>
+                {t(`support.category.${ticket.category}`)} — {t(`support.status.${ticket.status}`)}
+              </Link>
+              <SlaBadge firstResponseDueAt={ticket.firstResponseDueAt} firstRespondedAt={ticket.firstRespondedAt} />
+            </li>
+          ))}
+        </ul>
+      </DataState>
+    </PageShell>
   )
 }
