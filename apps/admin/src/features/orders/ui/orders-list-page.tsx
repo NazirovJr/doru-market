@@ -2,10 +2,14 @@
 import { useEffect, useState, type ChangeEvent, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import { formatMoney, useT } from '@dorutj/i18n'
-import { Badge, CursorTable, type CursorTableColumn, type BadgeTone } from '@dorutj/ui'
+import { Badge, Button, CursorTable, type CursorTableColumn, type BadgeTone } from '@dorutj/ui'
 import type { OrderAdminSummaryDto } from '@dorutj/contracts'
 import { useLocale } from '@/shared/config/locale-provider'
 import { ADMIN_LOCALE } from '@/shared/config/locale'
+import { formatIsoDate } from '@/shared/lib/format'
+import { FIELD_CLASS, FILTER_BAR_CLASS, LINK_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { PageShell } from '@/shared/ui/page-shell'
 import { useOrdersAdmin, useOrdersAdminFilters, type OrdersAdminFilters } from '../api/use-orders-admin'
 import { ORDER_STATUS_BADGE_TONE, ORDER_STATUS_VALUES } from './order-status.constants'
 
@@ -33,7 +37,11 @@ export const OrdersListPage = (): ReactElement => {
     {
       key: 'orderNumber',
       header: t('admin.orders.column.order_number'),
-      render: (order) => <Link to={`/admin/orders/${order.id}`}>{order.orderNumber}</Link>,
+      render: (order) => (
+        <Link className={LINK_CLASS} to={`/admin/orders/${order.id}`}>
+          {order.orderNumber}
+        </Link>
+      ),
     },
     {
       key: 'status',
@@ -43,12 +51,11 @@ export const OrdersListPage = (): ReactElement => {
     { key: 'tenant', header: t('admin.orders.column.tenant'), render: (order) => order.tenantId },
     { key: 'pharmacy', header: t('admin.orders.column.pharmacy'), render: (order) => order.pharmacyId ?? '—' },
     { key: 'amount', header: t('admin.orders.column.amount'), render: (order) => formatMoney(order.totalAmountDiram, ADMIN_LOCALE) },
-    { key: 'createdAt', header: t('admin.orders.column.created_at'), render: (order) => new Date(order.createdAt).toLocaleDateString() },
+    { key: 'createdAt', header: t('admin.orders.column.created_at'), render: (order) => formatIsoDate(order.createdAt) },
   ]
 
   return (
-    <section data-testid="orders-admin-page">
-      <h1>{t('admin.orders.title')}</h1>
+    <PageShell title={t('admin.orders.title')} testId="orders-admin-page">
       <OrdersFiltersForm
         filters={filters}
         orderNumberDraft={orderNumberDraft}
@@ -59,23 +66,29 @@ export const OrdersListPage = (): ReactElement => {
           resetFilters()
         }}
       />
-
-      {query.error !== null ? <p role="alert">{t('admin.orders.error')}</p> : null}
-
-      <CursorTable
-        aria-label={t('admin.orders.title')}
-        columns={columns}
-        items={items}
-        getItemKey={(order) => order.id}
-        nextCursor={query.data?.nextCursor ?? null}
-        isLoading={query.isLoading}
-        onLoadMore={() => {
-          if (query.data?.nextCursor != null) setCursor(query.data.nextCursor)
-        }}
-        loadMoreLabel={t('admin.orders.load_more')}
-        emptyState={!query.isLoading ? <p>{t('admin.orders.empty')}</p> : undefined}
-      />
-    </section>
+      <DataState
+        isLoading={query.isLoading && items.length === 0}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={items.length === 0 && !query.isLoading}
+        loadingLabel={t('admin.orders.loading')}
+        errorKey="admin.orders.error"
+        emptyKey="admin.orders.empty"
+      >
+        <CursorTable
+          aria-label={t('admin.orders.title')}
+          columns={columns}
+          items={items}
+          getItemKey={(order) => order.id}
+          nextCursor={query.data?.nextCursor ?? null}
+          isLoading={query.isLoading}
+          onLoadMore={() => {
+            if (query.data?.nextCursor != null) setCursor(query.data.nextCursor)
+          }}
+          loadMoreLabel={t('admin.orders.load_more')}
+        />
+      </DataState>
+    </PageShell>
   )
 }
 
@@ -92,17 +105,18 @@ const OrdersFiltersForm = ({ filters, orderNumberDraft, onOrderNumberDraftChange
   const { t } = useT(locale)
   return (
     <form
+      className={FILTER_BAR_CLASS}
       data-testid="orders-admin-filters"
       onSubmit={(e) => {
         e.preventDefault()
         onSetFilter('orderNumber', orderNumberDraft.trim() === '' ? undefined : orderNumberDraft.trim())
       }}
     >
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.orders.filter.order_number')}
         <input value={orderNumberDraft} onChange={(e: ChangeEvent<HTMLInputElement>) => { onOrderNumberDraftChange(e.target.value) }} />
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.orders.filter.status')}
         <select
           value={filters.status ?? ''}
@@ -116,21 +130,21 @@ const OrdersFiltersForm = ({ filters, orderNumberDraft, onOrderNumberDraftChange
           ))}
         </select>
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.orders.filter.tenant_id')}
         <input
           value={filters.tenantId ?? ''}
           onChange={(e: ChangeEvent<HTMLInputElement>) => { onSetFilter('tenantId', e.target.value.trim() === '' ? undefined : e.target.value.trim()) }}
         />
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.orders.filter.pharmacy_id')}
         <input
           value={filters.pharmacyId ?? ''}
           onChange={(e: ChangeEvent<HTMLInputElement>) => { onSetFilter('pharmacyId', e.target.value.trim() === '' ? undefined : e.target.value.trim()) }}
         />
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.orders.filter.created_from')}
         <input
           type="date"
@@ -138,7 +152,7 @@ const OrdersFiltersForm = ({ filters, orderNumberDraft, onOrderNumberDraftChange
           onChange={(e: ChangeEvent<HTMLInputElement>) => { onSetFilter('createdFrom', e.target.value === '' ? undefined : e.target.value) }}
         />
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.orders.filter.created_to')}
         <input
           type="date"
@@ -146,10 +160,12 @@ const OrdersFiltersForm = ({ filters, orderNumberDraft, onOrderNumberDraftChange
           onChange={(e: ChangeEvent<HTMLInputElement>) => { onSetFilter('createdTo', e.target.value === '' ? undefined : e.target.value) }}
         />
       </label>
-      <button type="submit">{t('admin.orders.filter.apply')}</button>
-      <button type="button" onClick={onReset}>
+      <Button type="submit" variant="primary">
+        {t('admin.orders.filter.apply')}
+      </Button>
+      <Button type="button" variant="secondary" onClick={onReset}>
         {t('admin.orders.filter.reset')}
-      </button>
+      </Button>
     </form>
   )
 }
