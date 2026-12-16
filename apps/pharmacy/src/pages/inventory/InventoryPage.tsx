@@ -4,6 +4,8 @@ import { Tabs, type TabItem } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { PointEditForm } from '@/features/inventory-manual/ui/PointEditForm'
 import { ExcelImportDropzone } from '@/features/inventory-bulk/ui/ExcelImportDropzone'
+import { useAuthStore } from '@/shared/api/auth-store'
+import { canSaveInventory } from '@/shared/auth/inventory-permissions'
 import { BulkEditGrid } from '@/features/inventory-bulk/ui/BulkEditGrid'
 
 type InventoryTab = 'point_edit' | 'bulk_edit'
@@ -12,20 +14,41 @@ const BulkEditPanel = (): ReactElement => {
   return (
     <div className="flex flex-col gap-6" data-testid="inventory-bulk-edit-panel">
       <ExcelImportDropzone />
-      <BulkEditGrid />
+      <BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" />
     </div>
+  )
+}
+
+/** Фармацевт (`GET /inventory` ему разрешён, запись — нет): только список остатков, без форм ввода. */
+const ReadOnlyInventory = (): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  return (
+    <section
+      className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-2 md:py-4"
+      data-testid="inventory-readonly-page"
+    >
+      <h1 className="m-0 text-lg font-semibold text-ink">{t('pharmacy.inventory.read_only.title')}</h1>
+      <p className="m-0 text-sm text-ink-muted" data-testid="inventory-readonly-note">
+        {t('pharmacy.inventory.read_only.note')}
+      </p>
+      <BulkEditGrid titleKey="pharmacy.inventory.read_only.title" />
+    </section>
   )
 }
 
 const InventoryPage = (): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
+  const canSave = canSaveInventory(useAuthStore((state) => state.user?.role))
   const [tab, setTab] = useState<InventoryTab>('point_edit')
 
   const tabs: TabItem[] = [
     { id: 'point_edit', label: t('pharmacy.inventory.tabs.point_edit') },
     { id: 'bulk_edit', label: t('pharmacy.inventory.tabs.bulk_edit') },
   ]
+
+  if (!canSave) return <ReadOnlyInventory />
 
   return (
     <section

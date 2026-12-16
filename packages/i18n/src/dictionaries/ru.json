@@ -114,6 +114,8 @@
   "checkout.failed_group.generic": "Не удалось оформить заказ для этой аптеки.",
   "pharmacy.inventory.tabs.point_edit": "Точечное редактирование",
   "pharmacy.inventory.tabs.bulk_edit": "Массовое редактирование",
+  "pharmacy.inventory.read_only.title": "Остатки аптеки",
+  "pharmacy.inventory.read_only.note": "Вы можете просматривать остатки. Изменять их может администратор аптеки.",
   "pharmacy.inventory.bulk_edit.coming_soon": "Массовый ввод остатков появится в следующем обновлении",
   "pharmacy.inventory.autocomplete.placeholder": "Начните вводить название…",
   "pharmacy.inventory.autocomplete.loading": "Ищем…",

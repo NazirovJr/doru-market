@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react'
-import { useT } from '@dorutj/i18n'
+import { useT, type TranslationKey } from '@dorutj/i18n'
 import { Button, DataTable } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useAuthStore } from '@/shared/api/auth-store'
@@ -22,7 +22,12 @@ import { MedicinePicker } from './MedicinePicker'
 import { GridPager } from './GridPager'
 import { AddRowControl, GridPlaceholder, buildGridColumns, makeRowId, todayIsoDate } from './BulkGridParts'
 
-export const BulkEditGrid = (): ReactElement => {
+export interface BulkEditGridProps {
+  /** Заголовок над таблицей. */
+  readonly titleKey: TranslationKey
+}
+
+export const BulkEditGrid = ({ titleKey }: BulkEditGridProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const [rows, setRows] = useState<readonly BulkGridRow[]>([])
@@ -109,7 +114,7 @@ export const BulkEditGrid = (): ReactElement => {
 
   return (
     <div className="flex flex-col gap-3" data-testid="bulk-edit-grid">
-      <p className="text-sm font-medium text-ink">{t('pharmacy.inventory.bulk_edit.grid_title')}</p>
+      <p className="text-sm font-medium text-ink">{t(titleKey)}</p>
 
       <AddRowControl
         canEdit={hasEditPermission}
