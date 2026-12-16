@@ -36,11 +36,13 @@ const OrderResultRow = ({
   order,
   pharmacyNameById,
   locale,
+  onViewOrder,
   t,
 }: {
   readonly order: CreateOrderResultItem
   readonly pharmacyNameById: ReadonlyMap<string, string | null>
   readonly locale: Locale
+  readonly onViewOrder?: ((orderId: string) => void) | undefined
   readonly t: TranslateFunction
 }): ReactElement => (
   <div
@@ -55,6 +57,16 @@ const OrderResultRow = ({
     {order.paymentPending ? (
       <p className="text-xs text-ink-muted">{t('checkout.result.payment_pending')}</p>
     ) : null}
+    {onViewOrder === undefined ? null : (
+      <button
+        type="button"
+        data-testid="checkout-result-view-order"
+        onClick={() => { onViewOrder(order.orderId) }}
+        className="mt-2 inline-flex min-h-12 items-center justify-center rounded-md border border-line px-4 font-semibold text-ink"
+      >
+        {t('checkout.result.view_order')}
+      </button>
+    )}
   </div>
 )
 
@@ -83,6 +95,8 @@ export interface CheckoutResultSectionProps {
   readonly pharmacyNameById: ReadonlyMap<string, string | null>
   readonly locale: Locale
   readonly onContinue: () => void
+  /** Переход на карточку созданного заказа (`/orders/:id`); без него кнопка не показывается. */
+  readonly onViewOrder?: (orderId: string) => void
   readonly t: TranslateFunction
 }
 
@@ -91,6 +105,7 @@ export const CheckoutResultSection = ({
   pharmacyNameById,
   locale,
   onContinue,
+  onViewOrder,
   t,
 }: CheckoutResultSectionProps): ReactElement => (
   <section data-testid="checkout-result-section" className="flex flex-col gap-4">
@@ -98,7 +113,7 @@ export const CheckoutResultSection = ({
       <div className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold text-ink">{t('checkout.result.orders_title')}</h2>
         {result.orders.map((order) => (
-          <OrderResultRow key={order.orderId} order={order} pharmacyNameById={pharmacyNameById} locale={locale} t={t} />
+          <OrderResultRow key={order.orderId} order={order} pharmacyNameById={pharmacyNameById} locale={locale} onViewOrder={onViewOrder} t={t} />
         ))}
       </div>
     )}
