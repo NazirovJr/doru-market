@@ -11,8 +11,10 @@ const MS_PER_HOUR = 3_600_000
 const DERIVED_TERMINAL_STATUSES: ReadonlySet<OrderStatus> = new Set(['paid_escrow', 'cancelled', 'refunded', 'return_in_progress'])
 
 /**
- * Возврат можно запросить, пока заказ в пути (`picked_up`) или после вручения (`delivered`) внутри
- * окна спора тенанта, и если нет незавершённого возврата (`RequestReturnUseCase`, SRS-RET-001/012).
+ * Возврат можно запросить после вручения (`delivered`) внутри окна спора тенанта и если нет
+ * незавершённого возврата (`RequestReturnUseCase`, SRS-RET-001/012). Для `picked_up` use case принимает
+ * только причины курьерской ветки (`refused_at_door`/`undeliverable`), которые покупателю в форме не
+ * предлагаются, поэтому кнопка «Запросить возврат» там была бы тупиком и не показывается.
  */
 export function canRequestReturn(
   order: Pick<CustomerOrderDetailRow, 'status' | 'deliveredAt'>,
@@ -20,7 +22,6 @@ export function canRequestReturn(
   now: Date,
 ): boolean {
   if (context.hasActiveReturn) return false
-  if (order.status === 'picked_up') return true
   if (order.status !== 'delivered' || order.deliveredAt === null) return false
   return now.getTime() <= order.deliveredAt.getTime() + context.disputeWindowHours * MS_PER_HOUR
 }

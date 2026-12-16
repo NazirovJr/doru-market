@@ -39,8 +39,8 @@ describe('canRequestReturn', () => {
     expect(canRequestReturn(row({ deliveredAt: delivered }), ctx, NOW)).toBe(false)
   })
 
-  it('picked_up — можно (возврат до вручения)', () => {
-    expect(canRequestReturn(row({ status: 'picked_up', deliveredAt: null }), ctx, NOW)).toBe(true)
+  it('picked_up — нельзя: покупателю в форме нет допустимых причин для этого статуса', () => {
+    expect(canRequestReturn(row({ status: 'picked_up', deliveredAt: null }), ctx, NOW)).toBe(false)
   })
 
   it('есть незавершённый возврат — нельзя', () => {
