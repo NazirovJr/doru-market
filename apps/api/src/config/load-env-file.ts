@@ -8,6 +8,8 @@ import { existsSync } from 'node:fs'
 
 const ENV_FILE = '.env'
 
-if (existsSync(ENV_FILE)) {
+// Тесты (NODE_ENV=test) получают окружение только из своего vitest-конфига: локальный .env разработчика
+// (например DEV_FIXED_OTP=true) иначе незаметно меняет поведение интеграционных наборов.
+if (process.env.NODE_ENV !== 'test' && existsSync(ENV_FILE)) {
   process.loadEnvFile(ENV_FILE)
 }

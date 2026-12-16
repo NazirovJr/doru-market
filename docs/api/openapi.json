@@ -18,7 +18,9 @@
   "paths": {
     "/api/v1/audit-log": {
       "get": {
-        "tags": ["AuditLogController"],
+        "tags": [
+          "AuditLogController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -28,7 +30,9 @@
     },
     "/api/v1/health": {
       "get": {
-        "tags": ["HealthController"],
+        "tags": [
+          "HealthController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -38,7 +42,9 @@
     },
     "/api/v1/ready": {
       "get": {
-        "tags": ["HealthController"],
+        "tags": [
+          "HealthController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -48,7 +54,9 @@
     },
     "/api/v1/finance/billing-invoices": {
       "get": {
-        "tags": ["BillingInvoicesController"],
+        "tags": [
+          "BillingInvoicesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -58,7 +66,9 @@
     },
     "/api/v1/finance/billing-invoices/{id}/mark-paid": {
       "post": {
-        "tags": ["BillingInvoicesController"],
+        "tags": [
+          "BillingInvoicesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -78,7 +88,9 @@
     },
     "/api/v1/finance/billing-invoices/{id}/lift-block": {
       "post": {
-        "tags": ["BillingInvoicesController"],
+        "tags": [
+          "BillingInvoicesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -98,7 +110,9 @@
     },
     "/api/v1/finance/commission-rates": {
       "get": {
-        "tags": ["CommissionRatesController"],
+        "tags": [
+          "CommissionRatesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -106,7 +120,9 @@
         }
       },
       "post": {
-        "tags": ["CommissionRatesController"],
+        "tags": [
+          "CommissionRatesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -116,7 +132,9 @@
     },
     "/api/v1/finance/commission-rates/{id}": {
       "patch": {
-        "tags": ["CommissionRatesController"],
+        "tags": [
+          "CommissionRatesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -136,7 +154,9 @@
     },
     "/api/v1/feature-flags": {
       "get": {
-        "tags": ["FeatureFlagsController"],
+        "tags": [
+          "FeatureFlagsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -144,7 +164,9 @@
         }
       },
       "post": {
-        "tags": ["FeatureFlagsController"],
+        "tags": [
+          "FeatureFlagsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -154,7 +176,9 @@
     },
     "/api/v1/feature-flags/{id}": {
       "patch": {
-        "tags": ["FeatureFlagsController"],
+        "tags": [
+          "FeatureFlagsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -174,7 +198,9 @@
     },
     "/api/v1/finance/escrow-ledger": {
       "get": {
-        "tags": ["FinanceLedgerController"],
+        "tags": [
+          "FinanceLedgerController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -184,7 +210,9 @@
     },
     "/api/v1/finance/payout-schedule": {
       "get": {
-        "tags": ["FinanceLedgerController"],
+        "tags": [
+          "FinanceLedgerController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -194,7 +222,9 @@
     },
     "/api/v1/finance/reconciliation-alerts": {
       "get": {
-        "tags": ["FinanceLedgerController"],
+        "tags": [
+          "FinanceLedgerController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -204,7 +234,9 @@
     },
     "/api/v1/admin/orders/{id}/payment-override": {
       "post": {
-        "tags": ["OrdersAdminActionsController"],
+        "tags": [
+          "OrdersAdminActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -224,7 +256,9 @@
     },
     "/api/v1/admin/orders/{id}/admin-force-cancel": {
       "post": {
-        "tags": ["OrdersAdminActionsController"],
+        "tags": [
+          "OrdersAdminActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -244,7 +278,9 @@
     },
     "/api/v1/admin/orders": {
       "get": {
-        "tags": ["OrdersAdminController"],
+        "tags": [
+          "OrdersAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -254,7 +290,9 @@
     },
     "/api/v1/admin/orders/{id}": {
       "get": {
-        "tags": ["OrdersAdminController"],
+        "tags": [
+          "OrdersAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -274,7 +312,9 @@
     },
     "/api/v1/pharmacy-accounts": {
       "get": {
-        "tags": ["PharmacyAccountsOverviewController"],
+        "tags": [
+          "PharmacyAccountsOverviewController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -282,7 +322,9 @@
         }
       },
       "post": {
-        "tags": ["PharmacyAccountsPublicController"],
+        "tags": [
+          "PharmacyAccountsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -292,7 +334,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/inventory-summary": {
       "get": {
-        "tags": ["PharmacyAccountsOverviewController"],
+        "tags": [
+          "PharmacyAccountsOverviewController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -312,7 +356,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/api-keys": {
       "post": {
-        "tags": ["PharmacyApiKeysController"],
+        "tags": [
+          "PharmacyApiKeysController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -330,7 +376,9 @@
         ]
       },
       "get": {
-        "tags": ["PharmacyApiKeysController"],
+        "tags": [
+          "PharmacyApiKeysController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -350,7 +398,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/api-keys/{keyId}/revoke": {
       "post": {
-        "tags": ["PharmacyApiKeysController"],
+        "tags": [
+          "PharmacyApiKeysController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -378,7 +428,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/api-keys/{keyId}/rotate": {
       "post": {
-        "tags": ["PharmacyApiKeysController"],
+        "tags": [
+          "PharmacyApiKeysController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -406,7 +458,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/api-keys/{keyId}": {
       "patch": {
-        "tags": ["PharmacyApiKeysController"],
+        "tags": [
+          "PharmacyApiKeysController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -434,7 +488,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/schedule": {
       "get": {
-        "tags": ["PharmacyScheduleController"],
+        "tags": [
+          "PharmacyScheduleController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -452,7 +508,9 @@
         ]
       },
       "patch": {
-        "tags": ["PharmacyScheduleController"],
+        "tags": [
+          "PharmacyScheduleController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -472,7 +530,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/delivery-zone": {
       "patch": {
-        "tags": ["PharmacyScheduleController"],
+        "tags": [
+          "PharmacyScheduleController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -492,7 +552,9 @@
     },
     "/api/v1/platform-settings": {
       "get": {
-        "tags": ["PlatformSettingsController"],
+        "tags": [
+          "PlatformSettingsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -502,7 +564,9 @@
     },
     "/api/v1/reports/{reportType}/export": {
       "post": {
-        "tags": ["ReportExportController"],
+        "tags": [
+          "ReportExportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -522,7 +586,9 @@
     },
     "/api/v1/reports/export-jobs/{exportJobId}": {
       "get": {
-        "tags": ["ReportExportController"],
+        "tags": [
+          "ReportExportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -542,7 +608,9 @@
     },
     "/api/v1/staff-accounts": {
       "get": {
-        "tags": ["StaffAccountsController"],
+        "tags": [
+          "StaffAccountsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -550,7 +618,9 @@
         }
       },
       "post": {
-        "tags": ["StaffAccountsController"],
+        "tags": [
+          "StaffAccountsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -560,7 +630,9 @@
     },
     "/api/v1/staff-accounts/{id}": {
       "patch": {
-        "tags": ["StaffAccountsController"],
+        "tags": [
+          "StaffAccountsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -580,7 +652,9 @@
     },
     "/api/v1/staff-accounts/{id}/provision-courier": {
       "post": {
-        "tags": ["StaffAccountsController"],
+        "tags": [
+          "StaffAccountsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -600,7 +674,9 @@
     },
     "/api/v1/tenants": {
       "get": {
-        "tags": ["TenantsController"],
+        "tags": [
+          "TenantsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -610,7 +686,9 @@
     },
     "/api/v1/tenants/{id}": {
       "get": {
-        "tags": ["TenantsController"],
+        "tags": [
+          "TenantsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -630,7 +708,9 @@
     },
     "/api/v1/tenant-settings/{tenantId}": {
       "patch": {
-        "tags": ["TenantsController"],
+        "tags": [
+          "TenantsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -650,7 +730,9 @@
     },
     "/api/v1/users": {
       "get": {
-        "tags": ["UsersAdminController"],
+        "tags": [
+          "UsersAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -660,7 +742,9 @@
     },
     "/api/v1/users/{id}": {
       "patch": {
-        "tags": ["UsersAdminController"],
+        "tags": [
+          "UsersAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -680,7 +764,9 @@
     },
     "/api/v1/users/{id}/role": {
       "patch": {
-        "tags": ["UsersAdminController"],
+        "tags": [
+          "UsersAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -700,7 +786,9 @@
     },
     "/api/v1/users/{id}/grant-platform-role": {
       "post": {
-        "tags": ["UsersAdminController"],
+        "tags": [
+          "UsersAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -720,7 +808,9 @@
     },
     "/api/v1/analytics/funnel": {
       "get": {
-        "tags": ["AnalyticsDashboardController"],
+        "tags": [
+          "AnalyticsDashboardController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -730,7 +820,9 @@
     },
     "/api/v1/analytics/platform-metrics": {
       "get": {
-        "tags": ["AnalyticsDashboardController"],
+        "tags": [
+          "AnalyticsDashboardController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -740,7 +832,9 @@
     },
     "/api/v1/analytics/events": {
       "post": {
-        "tags": ["AnalyticsEventsController"],
+        "tags": [
+          "AnalyticsEventsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -750,7 +844,9 @@
     },
     "/api/v1/analytics/top-analogs": {
       "get": {
-        "tags": ["AnalyticsReportsController"],
+        "tags": [
+          "AnalyticsReportsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -760,7 +856,9 @@
     },
     "/api/v1/analytics/onboarding-funnel": {
       "get": {
-        "tags": ["AnalyticsReportsController"],
+        "tags": [
+          "AnalyticsReportsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -770,7 +868,9 @@
     },
     "/api/v1/_test/last-otp": {
       "get": {
-        "tags": ["E2eLastOtpController"],
+        "tags": [
+          "E2eLastOtpController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -780,7 +880,9 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "tags": ["MeController"],
+        "tags": [
+          "MeController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -790,7 +892,9 @@
     },
     "/api/v1/auth/otp/request": {
       "post": {
-        "tags": ["OtpRequestController"],
+        "tags": [
+          "OtpRequestController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -800,7 +904,9 @@
     },
     "/api/v1/auth/otp/verify": {
       "post": {
-        "tags": ["OtpVerifyController"],
+        "tags": [
+          "OtpVerifyController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -810,7 +916,9 @@
     },
     "/api/v1/auth/refresh": {
       "post": {
-        "tags": ["RefreshController"],
+        "tags": [
+          "RefreshController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -820,7 +928,9 @@
     },
     "/api/v1/auth/logout": {
       "post": {
-        "tags": ["SessionsController"],
+        "tags": [
+          "SessionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -830,7 +940,9 @@
     },
     "/api/v1/auth/logout-all": {
       "post": {
-        "tags": ["SessionsController"],
+        "tags": [
+          "SessionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -840,7 +952,9 @@
     },
     "/api/v1/auth/sessions": {
       "get": {
-        "tags": ["SessionsController"],
+        "tags": [
+          "SessionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -850,7 +964,9 @@
     },
     "/api/v1/auth/sessions/{id}": {
       "delete": {
-        "tags": ["SessionsController"],
+        "tags": [
+          "SessionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -870,7 +986,9 @@
     },
     "/api/v1/auth/telegram": {
       "post": {
-        "tags": ["TelegramAuthController"],
+        "tags": [
+          "TelegramAuthController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -880,7 +998,9 @@
     },
     "/api/v1/medicines/{id}/analogs": {
       "get": {
-        "tags": ["AnalogsController"],
+        "tags": [
+          "AnalogsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -900,7 +1020,9 @@
     },
     "/api/v1/medicines/search": {
       "get": {
-        "tags": ["CatalogSearchController"],
+        "tags": [
+          "CatalogSearchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -910,7 +1032,9 @@
     },
     "/api/v1/medicines/suggest": {
       "get": {
-        "tags": ["CatalogSearchController"],
+        "tags": [
+          "CatalogSearchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -920,7 +1044,9 @@
     },
     "/api/v1/categories": {
       "get": {
-        "tags": ["CategoriesController"],
+        "tags": [
+          "CategoriesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -930,7 +1056,9 @@
     },
     "/api/v1/medicines": {
       "get": {
-        "tags": ["MedicinesController"],
+        "tags": [
+          "MedicinesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -940,7 +1068,9 @@
     },
     "/api/v1/medicines/{id}": {
       "get": {
-        "tags": ["MedicinesController"],
+        "tags": [
+          "MedicinesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -960,7 +1090,9 @@
     },
     "/api/v1/pharmacies/map": {
       "get": {
-        "tags": ["PharmaciesMapController"],
+        "tags": [
+          "PharmaciesMapController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -970,7 +1102,9 @@
     },
     "/api/v1/courier-earnings": {
       "get": {
-        "tags": ["CourierEarningsController"],
+        "tags": [
+          "CourierEarningsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -980,7 +1114,9 @@
     },
     "/api/v1/courier-payouts": {
       "get": {
-        "tags": ["CourierPayoutsController"],
+        "tags": [
+          "CourierPayoutsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -990,7 +1126,9 @@
     },
     "/api/v1/courier-ratings": {
       "post": {
-        "tags": ["CourierRatingsController"],
+        "tags": [
+          "CourierRatingsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1000,7 +1138,9 @@
     },
     "/api/v1/courier-shifts": {
       "post": {
-        "tags": ["CourierShiftsController"],
+        "tags": [
+          "CourierShiftsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1010,7 +1150,9 @@
     },
     "/api/v1/courier-shifts/{id}/end": {
       "post": {
-        "tags": ["CourierShiftsController"],
+        "tags": [
+          "CourierShiftsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1030,7 +1172,9 @@
     },
     "/api/v1/delivery-assignments/{id}/depart": {
       "post": {
-        "tags": ["DeliveryAssignmentActionsController"],
+        "tags": [
+          "DeliveryAssignmentActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1050,7 +1194,9 @@
     },
     "/api/v1/delivery-assignments/{id}/depart-to-customer": {
       "post": {
-        "tags": ["DeliveryAssignmentActionsController"],
+        "tags": [
+          "DeliveryAssignmentActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1070,7 +1216,9 @@
     },
     "/api/v1/delivery-assignments/{id}/record-cash": {
       "post": {
-        "tags": ["DeliveryAssignmentActionsController"],
+        "tags": [
+          "DeliveryAssignmentActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1090,7 +1238,9 @@
     },
     "/api/v1/delivery-assignments/{id}/deliver": {
       "post": {
-        "tags": ["DeliveryAssignmentActionsController"],
+        "tags": [
+          "DeliveryAssignmentActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1110,7 +1260,9 @@
     },
     "/api/v1/delivery-assignments/{id}/reissue-handover-otp": {
       "post": {
-        "tags": ["DeliveryAssignmentActionsController"],
+        "tags": [
+          "DeliveryAssignmentActionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1130,7 +1282,9 @@
     },
     "/api/v1/delivery-assignments/mine": {
       "get": {
-        "tags": ["DeliveryAssignmentDetailController"],
+        "tags": [
+          "DeliveryAssignmentDetailController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1140,7 +1294,9 @@
     },
     "/api/v1/delivery-assignments/{id}": {
       "get": {
-        "tags": ["DeliveryAssignmentDetailController"],
+        "tags": [
+          "DeliveryAssignmentDetailController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1160,7 +1316,9 @@
     },
     "/api/v1/delivery-assignments/available-pool": {
       "get": {
-        "tags": ["DeliveryAssignmentsDispatchController"],
+        "tags": [
+          "DeliveryAssignmentsDispatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1170,7 +1328,9 @@
     },
     "/api/v1/delivery-assignments/{id}/claim": {
       "post": {
-        "tags": ["DeliveryAssignmentsDispatchController"],
+        "tags": [
+          "DeliveryAssignmentsDispatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1190,7 +1350,9 @@
     },
     "/api/v1/delivery-assignments/{id}/assign-manual": {
       "post": {
-        "tags": ["DeliveryAssignmentsDispatchController"],
+        "tags": [
+          "DeliveryAssignmentsDispatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1210,7 +1372,9 @@
     },
     "/api/v1/delivery-assignments/{id}/reassign": {
       "post": {
-        "tags": ["DeliveryAssignmentsDispatchController"],
+        "tags": [
+          "DeliveryAssignmentsDispatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1230,7 +1394,9 @@
     },
     "/api/v1/delivery-assignments": {
       "get": {
-        "tags": ["DeliveryAssignmentsDispatchController"],
+        "tags": [
+          "DeliveryAssignmentsDispatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1240,7 +1406,9 @@
     },
     "/api/v1/delivery-offers": {
       "get": {
-        "tags": ["DeliveryOffersController"],
+        "tags": [
+          "DeliveryOffersController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1250,7 +1418,9 @@
     },
     "/api/v1/delivery-offers/{id}/accept": {
       "post": {
-        "tags": ["DeliveryOffersController"],
+        "tags": [
+          "DeliveryOffersController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1270,7 +1440,9 @@
     },
     "/api/v1/delivery-offers/{id}/decline": {
       "post": {
-        "tags": ["DeliveryOffersController"],
+        "tags": [
+          "DeliveryOffersController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1290,7 +1462,9 @@
     },
     "/api/v1/delivery-pricing-rules": {
       "get": {
-        "tags": ["DeliveryPricingController"],
+        "tags": [
+          "DeliveryPricingController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1298,7 +1472,9 @@
         }
       },
       "put": {
-        "tags": ["DeliveryPricingController"],
+        "tags": [
+          "DeliveryPricingController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1308,7 +1484,9 @@
     },
     "/api/v1/delivery-zones": {
       "get": {
-        "tags": ["DeliveryZonesController"],
+        "tags": [
+          "DeliveryZonesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1316,7 +1494,9 @@
         }
       },
       "post": {
-        "tags": ["DeliveryZonesController"],
+        "tags": [
+          "DeliveryZonesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1326,7 +1506,9 @@
     },
     "/api/v1/delivery-zones/{id}": {
       "patch": {
-        "tags": ["DeliveryZonesController"],
+        "tags": [
+          "DeliveryZonesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1346,7 +1528,9 @@
     },
     "/api/v1/internal/delivery-assignments/{id}/resolve-depart-sla-watchdog": {
       "post": {
-        "tags": ["CourierDepartSlaWatchdogController"],
+        "tags": [
+          "CourierDepartSlaWatchdogController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1366,7 +1550,9 @@
     },
     "/api/v1/internal/delivery-offers/{id}/resolve-timeout": {
       "post": {
-        "tags": ["DeliveryOfferTimeoutController"],
+        "tags": [
+          "DeliveryOfferTimeoutController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1386,7 +1572,9 @@
     },
     "/api/v1/i18n/{locale}": {
       "get": {
-        "tags": ["I18nController"],
+        "tags": [
+          "I18nController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1406,7 +1594,9 @@
     },
     "/api/v1/inventory/batch-update": {
       "post": {
-        "tags": ["InventoryBatchUpdateController"],
+        "tags": [
+          "InventoryBatchUpdateController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1416,7 +1606,9 @@
     },
     "/api/v1/inventory-sync-batches/{sourceUploadId}/error-report": {
       "get": {
-        "tags": ["InventoryExcelErrorReportController"],
+        "tags": [
+          "InventoryExcelErrorReportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1436,7 +1628,9 @@
     },
     "/api/v1/inventory-excel-import": {
       "post": {
-        "tags": ["InventoryExcelImportController"],
+        "tags": [
+          "InventoryExcelImportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1446,7 +1640,9 @@
     },
     "/api/v1/inventory-import-template": {
       "get": {
-        "tags": ["InventoryImportTemplateController"],
+        "tags": [
+          "InventoryImportTemplateController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1456,7 +1652,9 @@
     },
     "/api/v1/inventory": {
       "get": {
-        "tags": ["InventoryListController"],
+        "tags": [
+          "InventoryListController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1466,7 +1664,9 @@
     },
     "/api/v1/inventory-manual-entry": {
       "post": {
-        "tags": ["InventoryManualEntryController"],
+        "tags": [
+          "InventoryManualEntryController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1476,7 +1676,9 @@
     },
     "/api/v1/inventory-sync-batches/{batchId}": {
       "get": {
-        "tags": ["InventorySyncBatchStatusController"],
+        "tags": [
+          "InventorySyncBatchStatusController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1496,7 +1698,9 @@
     },
     "/api/v1/inventory-sync-batches": {
       "get": {
-        "tags": ["InventorySyncBatchesReportController"],
+        "tags": [
+          "InventorySyncBatchesReportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1506,7 +1710,9 @@
     },
     "/api/v1/inventory-sync-batches/pending-moderation-count": {
       "get": {
-        "tags": ["InventorySyncBatchesReportController"],
+        "tags": [
+          "InventorySyncBatchesReportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1516,7 +1722,9 @@
     },
     "/api/v1/inventory-sync-batches/upload/{sourceUploadId}": {
       "get": {
-        "tags": ["InventorySyncBatchesReportController"],
+        "tags": [
+          "InventorySyncBatchesReportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1536,7 +1744,9 @@
     },
     "/api/v1/inventory-sync-batches/{batchId}/errors": {
       "get": {
-        "tags": ["InventorySyncBatchesReportController"],
+        "tags": [
+          "InventorySyncBatchesReportController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1556,7 +1766,9 @@
     },
     "/api/v1/internal/inventory/sync-batches/{id}/process": {
       "post": {
-        "tags": ["ProcessInventorySyncBatchController"],
+        "tags": [
+          "ProcessInventorySyncBatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1576,7 +1788,9 @@
     },
     "/api/v1/internal/pharmacy-api-keys/{id}/revoke-expired": {
       "post": {
-        "tags": ["RevokeExpiredRotatedKeyController"],
+        "tags": [
+          "RevokeExpiredRotatedKeyController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1596,7 +1810,9 @@
     },
     "/api/v1/notification-preferences": {
       "get": {
-        "tags": ["NotificationPreferencesController"],
+        "tags": [
+          "NotificationPreferencesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1604,7 +1820,9 @@
         }
       },
       "patch": {
-        "tags": ["NotificationPreferencesController"],
+        "tags": [
+          "NotificationPreferencesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1614,7 +1832,9 @@
     },
     "/api/v1/notifications/undelivered": {
       "get": {
-        "tags": ["NotificationsDiagnosticsController"],
+        "tags": [
+          "NotificationsDiagnosticsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1624,7 +1844,9 @@
     },
     "/api/v1/notifications": {
       "get": {
-        "tags": ["NotificationsFeedController"],
+        "tags": [
+          "NotificationsFeedController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1634,7 +1856,9 @@
     },
     "/api/v1/onboarding-documents": {
       "post": {
-        "tags": ["OnboardingDocumentsController"],
+        "tags": [
+          "OnboardingDocumentsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1644,7 +1868,9 @@
     },
     "/api/v1/onboarding-documents/files/{key}": {
       "get": {
-        "tags": ["OnboardingDocumentsController"],
+        "tags": [
+          "OnboardingDocumentsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1664,7 +1890,9 @@
     },
     "/api/v1/admin/pharmacy-accounts": {
       "get": {
-        "tags": ["PharmacyAccountsAdminController"],
+        "tags": [
+          "PharmacyAccountsAdminController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1674,7 +1902,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/submit": {
       "post": {
-        "tags": ["PharmacyAccountsPublicController"],
+        "tags": [
+          "PharmacyAccountsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1694,7 +1924,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/request-reactivation": {
       "post": {
-        "tags": ["PharmacyAccountsPublicController"],
+        "tags": [
+          "PharmacyAccountsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1714,7 +1946,9 @@
     },
     "/api/v1/pharmacy-chains": {
       "post": {
-        "tags": ["PharmacyChainsPublicController"],
+        "tags": [
+          "PharmacyChainsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1724,7 +1958,9 @@
     },
     "/api/v1/pharmacy-chains/{id}/verify-contact-phone": {
       "post": {
-        "tags": ["PharmacyChainsPublicController"],
+        "tags": [
+          "PharmacyChainsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1744,7 +1980,9 @@
     },
     "/api/v1/pharmacy-chains/{id}/request-contact-phone-otp": {
       "post": {
-        "tags": ["PharmacyChainsPublicController"],
+        "tags": [
+          "PharmacyChainsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1764,7 +2002,9 @@
     },
     "/api/v1/pharmacy-chains/{id}/submit": {
       "post": {
-        "tags": ["PharmacyChainsPublicController"],
+        "tags": [
+          "PharmacyChainsPublicController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1784,7 +2024,9 @@
     },
     "/api/v1/admin/pharmacy-accounts/{id}/suspend": {
       "post": {
-        "tags": ["PharmacySuspensionController"],
+        "tags": [
+          "PharmacySuspensionController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1804,7 +2046,9 @@
     },
     "/api/v1/admin/pharmacy-accounts/{id}/force-cancel-incomplete-orders": {
       "post": {
-        "tags": ["PharmacySuspensionController"],
+        "tags": [
+          "PharmacySuspensionController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1824,7 +2068,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-chains/{id}/approve": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1844,7 +2090,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-chains/{id}/request-changes": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1864,7 +2112,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-chains/{id}/reject": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1884,7 +2134,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-chains/{id}/terminate": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1904,7 +2156,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-accounts/{id}/approve": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1924,7 +2178,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-accounts/{id}/request-changes": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1944,7 +2200,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-accounts/{id}/reject": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1964,7 +2222,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-accounts/{id}/terminate": {
       "post": {
-        "tags": ["PharmacyVerificationDecisionsController"],
+        "tags": [
+          "PharmacyVerificationDecisionsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1984,7 +2244,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-chains": {
       "get": {
-        "tags": ["PharmacyVerificationQueueController"],
+        "tags": [
+          "PharmacyVerificationQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -1994,7 +2256,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-accounts": {
       "get": {
-        "tags": ["PharmacyVerificationQueueController"],
+        "tags": [
+          "PharmacyVerificationQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2004,7 +2268,9 @@
     },
     "/api/v1/admin/verifications/pharmacy-accounts/{id}": {
       "get": {
-        "tags": ["PharmacyVerificationQueueController"],
+        "tags": [
+          "PharmacyVerificationQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2024,7 +2290,9 @@
     },
     "/api/v1/pharmacy-verifications/{id}/revoke": {
       "post": {
-        "tags": ["PharmacyVerificationRevocationController"],
+        "tags": [
+          "PharmacyVerificationRevocationController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2044,7 +2312,9 @@
     },
     "/api/v1/cart": {
       "get": {
-        "tags": ["CartController"],
+        "tags": [
+          "CartController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2054,7 +2324,9 @@
     },
     "/api/v1/cart/items": {
       "post": {
-        "tags": ["CartController"],
+        "tags": [
+          "CartController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2064,7 +2336,9 @@
     },
     "/api/v1/cart/items/{id}": {
       "patch": {
-        "tags": ["CartController"],
+        "tags": [
+          "CartController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2082,7 +2356,9 @@
         ]
       },
       "delete": {
-        "tags": ["CartController"],
+        "tags": [
+          "CartController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2102,7 +2378,9 @@
     },
     "/api/v1/orders": {
       "post": {
-        "tags": ["CheckoutController"],
+        "tags": [
+          "CheckoutController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2110,7 +2388,9 @@
         }
       },
       "get": {
-        "tags": ["PharmacyTerminalQueueController"],
+        "tags": [
+          "PharmacyTerminalQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2120,7 +2400,9 @@
     },
     "/api/v1/orders/{id}/cancel": {
       "post": {
-        "tags": ["CheckoutController"],
+        "tags": [
+          "CheckoutController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2140,7 +2422,9 @@
     },
     "/api/v1/orders/{id}/payment-status": {
       "get": {
-        "tags": ["OrderPaymentStatusController"],
+        "tags": [
+          "OrderPaymentStatusController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2160,7 +2444,9 @@
     },
     "/api/v1/orders/{id}/retry-payment": {
       "post": {
-        "tags": ["RetryPaymentController"],
+        "tags": [
+          "RetryPaymentController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2180,7 +2466,9 @@
     },
     "/api/v1/orders/mine": {
       "get": {
-        "tags": ["CustomerOrdersController"],
+        "tags": [
+          "CustomerOrdersController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2190,7 +2478,9 @@
     },
     "/api/v1/orders/mine/{id}": {
       "get": {
-        "tags": ["CustomerOrdersController"],
+        "tags": [
+          "CustomerOrdersController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2210,7 +2500,9 @@
     },
     "/api/v1/internal/orders/partial-fulfillment-requests/{id}/resolve-timeout": {
       "post": {
-        "tags": ["PartialFulfillmentTimeoutController"],
+        "tags": [
+          "PartialFulfillmentTimeoutController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2230,7 +2522,9 @@
     },
     "/api/v1/internal/orders/{id}/picking-sla-breach": {
       "post": {
-        "tags": ["PickingSlaBreachController"],
+        "tags": [
+          "PickingSlaBreachController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2250,7 +2544,9 @@
     },
     "/api/v1/internal/orders/{id}/system-cancel": {
       "post": {
-        "tags": ["SystemCancelOrderController"],
+        "tags": [
+          "SystemCancelOrderController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2270,7 +2566,9 @@
     },
     "/api/v1/orders/{id}/complete-picking": {
       "post": {
-        "tags": ["CompletePickingController"],
+        "tags": [
+          "CompletePickingController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2290,7 +2588,9 @@
     },
     "/api/v1/orders/{id}/handover-otp": {
       "get": {
-        "tags": ["HandoverOtpController"],
+        "tags": [
+          "HandoverOtpController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2310,7 +2610,9 @@
     },
     "/api/v1/orders/{id}/handover-otp/regenerate": {
       "post": {
-        "tags": ["HandoverOtpController"],
+        "tags": [
+          "HandoverOtpController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2330,7 +2632,9 @@
     },
     "/api/v1/orders/{id}/propose-partial-fulfillment": {
       "post": {
-        "tags": ["PartialFulfillmentController"],
+        "tags": [
+          "PartialFulfillmentController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2350,7 +2654,9 @@
     },
     "/api/v1/orders/{id}/items/{itemId}/scan": {
       "post": {
-        "tags": ["PharmacyTerminalItemsController"],
+        "tags": [
+          "PharmacyTerminalItemsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2378,7 +2684,9 @@
     },
     "/api/v1/orders/{id}/items/{itemId}/report-issue": {
       "post": {
-        "tags": ["PharmacyTerminalItemsController"],
+        "tags": [
+          "PharmacyTerminalItemsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2406,7 +2714,9 @@
     },
     "/api/v1/orders/{id}": {
       "get": {
-        "tags": ["PharmacyTerminalQueueController"],
+        "tags": [
+          "PharmacyTerminalQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2426,7 +2736,9 @@
     },
     "/api/v1/orders/{id}/accept": {
       "post": {
-        "tags": ["PharmacyTerminalQueueController"],
+        "tags": [
+          "PharmacyTerminalQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2446,7 +2758,9 @@
     },
     "/api/v1/orders/{id}/reclaim": {
       "post": {
-        "tags": ["PharmacyTerminalQueueController"],
+        "tags": [
+          "PharmacyTerminalQueueController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2466,7 +2780,9 @@
     },
     "/api/v1/admin/payment-override": {
       "post": {
-        "tags": ["AdminPaymentOverrideController"],
+        "tags": [
+          "AdminPaymentOverrideController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2476,7 +2792,9 @@
     },
     "/api/v1/dev/mock-bank/simulate-payment": {
       "post": {
-        "tags": ["MockBankSimulatePaymentController"],
+        "tags": [
+          "MockBankSimulatePaymentController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2486,7 +2804,9 @@
     },
     "/api/v1/internal/payouts/transfer-batch": {
       "post": {
-        "tags": ["PayoutTransferBatchController"],
+        "tags": [
+          "PayoutTransferBatchController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2496,7 +2816,9 @@
     },
     "/api/v1/internal/pharmacy-chains/{id}/suspend-for-unpaid-invoice": {
       "post": {
-        "tags": ["SuspendChainForUnpaidInvoiceController"],
+        "tags": [
+          "SuspendChainForUnpaidInvoiceController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2516,7 +2838,9 @@
     },
     "/api/v1/orders/{id}/ledger": {
       "get": {
-        "tags": ["GetOrderLedgerController"],
+        "tags": [
+          "GetOrderLedgerController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2536,7 +2860,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/billing-invoices": {
       "get": {
-        "tags": ["GetBillingInvoicesController"],
+        "tags": [
+          "GetBillingInvoicesController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2556,7 +2882,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/payouts": {
       "get": {
-        "tags": ["GetPayoutsController"],
+        "tags": [
+          "GetPayoutsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2576,7 +2904,9 @@
     },
     "/api/v1/pharmacy-accounts/{id}/payouts/export": {
       "get": {
-        "tags": ["GetPayoutsController"],
+        "tags": [
+          "GetPayoutsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2596,7 +2926,9 @@
     },
     "/api/v1/payments/webhook": {
       "post": {
-        "tags": ["PaymentsWebhookController"],
+        "tags": [
+          "PaymentsWebhookController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2606,7 +2938,9 @@
     },
     "/api/v1/order-returns": {
       "post": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2614,7 +2948,9 @@
         }
       },
       "get": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2624,7 +2960,9 @@
     },
     "/api/v1/order-returns/{id}/mark-in-transit": {
       "post": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2644,7 +2982,9 @@
     },
     "/api/v1/order-returns/{id}/confirm": {
       "post": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2664,7 +3004,9 @@
     },
     "/api/v1/order-returns/{id}/reject": {
       "post": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2684,7 +3026,9 @@
     },
     "/api/v1/order-returns/{id}/admin-override": {
       "post": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2704,7 +3048,9 @@
     },
     "/api/v1/order-returns/{id}/retry-transit": {
       "post": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2724,7 +3070,9 @@
     },
     "/api/v1/order-returns/{id}": {
       "get": {
-        "tags": ["OrderReturnsController"],
+        "tags": [
+          "OrderReturnsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2744,7 +3092,9 @@
     },
     "/api/v1/internal/support-tickets/{id}/escalate-priority": {
       "post": {
-        "tags": ["EscalateTicketPriorityController"],
+        "tags": [
+          "EscalateTicketPriorityController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2764,7 +3114,9 @@
     },
     "/api/v1/support-tickets": {
       "post": {
-        "tags": ["SupportTicketsController"],
+        "tags": [
+          "SupportTicketsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2772,7 +3124,9 @@
         }
       },
       "get": {
-        "tags": ["SupportTicketsController"],
+        "tags": [
+          "SupportTicketsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2782,7 +3136,9 @@
     },
     "/api/v1/support-tickets/{id}": {
       "get": {
-        "tags": ["SupportTicketsController"],
+        "tags": [
+          "SupportTicketsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2802,7 +3158,9 @@
     },
     "/api/v1/support-tickets/{id}/messages": {
       "post": {
-        "tags": ["SupportTicketsController"],
+        "tags": [
+          "SupportTicketsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2822,7 +3180,9 @@
     },
     "/api/v1/support-tickets/{id}/status": {
       "post": {
-        "tags": ["SupportTicketsController"],
+        "tags": [
+          "SupportTicketsController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2842,7 +3202,9 @@
     },
     "/api/v1/tenant/branding": {
       "get": {
-        "tags": ["TenancyBrandingController"],
+        "tags": [
+          "TenancyBrandingController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2852,7 +3214,9 @@
     },
     "/api/v1/admin/tenants/{id}/branding": {
       "put": {
-        "tags": ["TenancyBrandingController"],
+        "tags": [
+          "TenancyBrandingController"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -2872,7 +3236,9 @@
     },
     "/api/v1/tenant/meta": {
       "get": {
-        "tags": ["TenantMetaController"],
+        "tags": [
+          "TenantMetaController"
+        ],
         "responses": {
           "200": {
             "description": "OK"

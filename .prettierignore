@@ -10,3 +10,5 @@ docs/spec
 *.md
 .serena
 docs/product/design/claude-design-canvas
+# Генерируется pnpm openapi:generate, сверяется побайтно openapi:check — не форматировать
+docs/api/openapi.json

@@ -3,14 +3,14 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { PharmacyAccountAdminSummaryDto, TenantSummaryDto } from '@dorutj/contracts'
-import { useTenantsList } from '@/features/tenants/api/use-tenants'
-import {
-  fetchPharmacyAccountsPage,
-  type PharmacyAccountsFilters,
-} from '@/features/pharmacies-crud/api/use-pharmacy-accounts'
+import { adminRequest } from '@/shared/api/admin-client'
+import { httpGetJsonWithMeta } from '@/shared/api/http-client'
 
+// Те же эндпоинты, что у списков тенантов и аптек; shared не импортирует features (fe-shared-is-lowest).
+const TENANTS_PATH = '/tenants'
+const PHARMACY_ACCOUNTS_PATH = '/api/v1/pharmacy-accounts'
 const LOOKUP_LIMIT = 100
-const NO_FILTERS: PharmacyAccountsFilters = { status: undefined, chainId: undefined, name: undefined }
+const LOOKUP_STALE_MS = 60_000
 
 export type NameLookup = (id: string) => string | undefined
 
@@ -23,7 +23,15 @@ function toLookup(entries: readonly (readonly [string, string | undefined])[]): 
 }
 
 export function useTenantNames(): NameLookup {
-  const { data } = useTenantsList()
+  const { data } = useQuery({
+    queryKey: ['admin', 'tenants', 'list'], // тот же ключ и форма данных, что у useTenantsList — общий кэш
+    queryFn: () =>
+      adminRequest<{ data: readonly TenantSummaryDto[] }>(
+        `${TENANTS_PATH}?limit=${String(LOOKUP_LIMIT)}`,
+      ).then((r) => r.data),
+    staleTime: LOOKUP_STALE_MS,
+    retry: false,
+  })
   return useMemo(() => {
     const tenants: readonly TenantSummaryDto[] = Array.isArray(data) ? data : []
     return toLookup(tenants.map((tenant) => [tenant.id, tenant.brandName] as const))
@@ -33,8 +41,11 @@ export function useTenantNames(): NameLookup {
 export function usePharmacyNames(): NameLookup {
   const { data } = useQuery({
     queryKey: ['admin', 'name-lookup', 'pharmacies'],
-    queryFn: () => fetchPharmacyAccountsPage(NO_FILTERS, { cursor: null, limit: LOOKUP_LIMIT }),
-    staleTime: 60_000,
+    queryFn: () =>
+      httpGetJsonWithMeta<readonly PharmacyAccountAdminSummaryDto[]>(PHARMACY_ACCOUNTS_PATH, {
+        limit: String(LOOKUP_LIMIT),
+      }).then((result) => ({ items: result.data })),
+    staleTime: LOOKUP_STALE_MS,
     retry: false,
   })
   return useMemo(() => {
