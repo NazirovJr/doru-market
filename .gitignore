@@ -20,3 +20,6 @@ arch-graph.dot
 
 # Отчёты vitest в JSON — генерируются прогоном тестов
 .vitest-reports/
+
+# Локальное файловое хранилище (LOCAL_STORAGE_DIR по умолчанию)
+var/
