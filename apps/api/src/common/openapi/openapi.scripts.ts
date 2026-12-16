@@ -12,7 +12,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { buildOpenApiDocument } from './openapi.builder.js'
 
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..')
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..', '..', '..')
 const OUTPUT_PATH = path.join(REPO_ROOT, 'docs', 'api', 'openapi.json')
 
 const USAGE = `Usage: tsx openapi.scripts.ts [generate|check]`
