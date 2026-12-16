@@ -28,7 +28,6 @@ const ReadOnlyInventory = (): ReactElement => {
       className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-2 md:py-4"
       data-testid="inventory-readonly-page"
     >
-      <h1 className="m-0 text-lg font-semibold text-ink">{t('pharmacy.inventory.read_only.title')}</h1>
       <p className="m-0 text-sm text-ink-muted" data-testid="inventory-readonly-note">
         {t('pharmacy.inventory.read_only.note')}
       </p>
