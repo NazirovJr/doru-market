@@ -22,8 +22,8 @@ import {
 import { type RefreshDto, refreshDtoSchema } from '@/modules/auth/presentation/dto/refresh.dto.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
 import { HTTP_STATUS_OK } from '@/common/http/http-status.constants.js'
+import { getClientIp } from '@/common/http/client-ip.js'
 
-const IP_ADDRESS_PLACEHOLDER = '0.0.0.0'
 
 interface FastifyLikeRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>
@@ -55,7 +55,7 @@ export class RefreshController {
     @Body(new ZodValidationPipe(refreshDtoSchema)) dto: RefreshDto,
     @Req() request: FastifyLikeRequest,
   ): Promise<SuccessEnvelope<RefreshResponseBody> | ErrorEnvelope> {
-    const ipAddress = request.ip ?? IP_ADDRESS_PLACEHOLDER
+    const ipAddress = getClientIp(request)
     const result = await this.useCase.execute({
       refreshToken: dto.refreshToken,
       ipAddress,

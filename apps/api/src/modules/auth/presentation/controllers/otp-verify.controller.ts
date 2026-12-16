@@ -23,15 +23,16 @@ import {
 import { type VerifyOtpDto, verifyOtpDtoSchema } from '@/modules/auth/presentation/dto/verify-otp.dto.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
 import { HTTP_STATUS_OK } from '@/common/http/http-status.constants.js'
+import { getClientIp } from '@/common/http/client-ip.js'
 
 const DEVICE_LABEL_BROWSER = 'browser'
 const DEVICE_LABEL_MOBILE_APP = 'mobile-app'
-const IP_ADDRESS_PLACEHOLDER = '0.0.0.0'
 const USER_AGENT_HEADER = 'user-agent'
 const MOBILE_APP_UA_TOKEN = 'DoruTJ'
 
 interface FastifyLikeRequest {
   readonly headers: Readonly<Record<string, string | string[] | undefined>>
+  readonly ip?: string
 }
 
 interface VerifyOtpResponseBody {
@@ -70,7 +71,7 @@ export class OtpVerifyController {
       tenantId: resolveTenantIdForVerify(),
       deviceLabel: deriveDeviceLabel(request.headers[USER_AGENT_HEADER]),
       userAgent: extractUserAgent(request.headers[USER_AGENT_HEADER]),
-      ipAddress: IP_ADDRESS_PLACEHOLDER,
+      ipAddress: getClientIp(request),
     })
     if (!isOk(result)) throw result.error
     return ok(toResponseBody(result.value))

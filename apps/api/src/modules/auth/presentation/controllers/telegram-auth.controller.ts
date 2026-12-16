@@ -38,8 +38,8 @@ import {
   type TelegramAuthDto,
   telegramAuthDtoSchema,
 } from '@/modules/auth/presentation/dto/telegram-auth.dto.js'
+import { getClientIp } from '@/common/http/client-ip.js'
 
-const IP_ADDRESS_PLACEHOLDER = '0.0.0.0'
 const USER_AGENT_HEADER = 'user-agent'
 
 interface FastifyLikeRequest {
@@ -78,7 +78,7 @@ export class TelegramAuthController {
     @Body(new ZodValidationPipe(telegramAuthDtoSchema)) dto: TelegramAuthDto,
     @Req() request: FastifyLikeRequest,
   ): Promise<SuccessEnvelope<TelegramAuthResponseBody> | ErrorEnvelope> {
-    const ipAddress = request.ip ?? IP_ADDRESS_PLACEHOLDER
+    const ipAddress = getClientIp(request)
     const userAgent = extractUserAgent(request.headers[USER_AGENT_HEADER])
     const result = await this.useCase.execute({
       initData: dto.initData,
