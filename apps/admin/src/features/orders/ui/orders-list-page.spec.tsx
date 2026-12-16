@@ -40,25 +40,76 @@ afterEach(() => {
 
 describe('OrdersListPage (DTJ-355)', () => {
   it('рендерит строку заказа с номером-ссылкой на карточку', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [ORDER], meta: { pagination: { nextCursor: null, hasMore: false } } })))
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ data: [ORDER], meta: { pagination: { nextCursor: null, hasMore: false } } }),
+        ),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByText('DTJ-260927-00001')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('DTJ-260927-00001')).toBeInTheDocument()
+    })
     const link = screen.getByText('DTJ-260927-00001').closest('a')
     expect(link).toHaveAttribute('href', '/admin/orders/order-1')
   })
 
-  it('АС3 — data: [] (номер не найден) — показывает "не найдено", не падает', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [], meta: { pagination: { nextCursor: null, hasMore: false } } })))
+  it('показывает названия тенанта и аптеки из справочников, без них — короткий id', async () => {
+    const TENANT_ID = '11111111-2222-3333-4444-555555555555'
+    const PHARMACY_ID = '99999999-8888-7777-6666-555555555555'
+    const order = { ...ORDER, tenantId: TENANT_ID, pharmacyId: PHARMACY_ID }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) => {
+        if (url.includes('/admin/orders')) {
+          return Promise.resolve(
+            jsonResponse({ data: [order], meta: { pagination: { nextCursor: null, hasMore: false } } }),
+          )
+        }
+        if (url.includes('/tenants')) {
+          return Promise.resolve(jsonResponse({ data: [{ id: TENANT_ID, brandName: 'Sifat Pharmacy' }] }))
+        }
+        return Promise.resolve(
+          jsonResponse({ data: [], meta: { pagination: { nextCursor: null, hasMore: false } } }),
+        )
+      }),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByText('Заказы не найдены')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Sifat Pharmacy')).toHaveAttribute('title', TENANT_ID)
+    })
+    expect(screen.getByText('99999999')).toHaveAttribute('title', PHARMACY_ID)
+  })
+
+  it('АС3 — data: [] (номер не найден) — показывает "не найдено", не падает', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(
+          jsonResponse({ data: [], meta: { pagination: { nextCursor: null, hasMore: false } } }),
+        ),
+    )
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByText('Заказы не найдены')).toBeInTheDocument()
+    })
   })
 
   it('ошибка загрузки — показывает alert', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 })

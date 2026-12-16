@@ -13,6 +13,8 @@ import { DataState } from '@/shared/ui/data-state'
 import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
 import { LoadMore } from '@/shared/ui/load-more'
 import { PageShell } from '@/shared/ui/page-shell'
+import { EntityLabel } from '@/shared/ui/entity-label'
+import { usePharmacyNames } from '@/shared/api/use-name-lookups'
 import { getCurrentChainId } from '@/shared/auth/current-role'
 import {
   useStaffAccounts,
@@ -38,6 +40,7 @@ export const StaffAccountsPage = (): ReactElement => {
   const [deactivatingId, setDeactivatingId] = useState<string | null>(null)
 
   const query = useStaffAccounts(cursor)
+  const pharmacyName = usePharmacyNames()
 
   useEffect(() => {
     if (query.data === undefined) return
@@ -58,7 +61,16 @@ export const StaffAccountsPage = (): ReactElement => {
       header: t('admin.staff.column.role'),
       render: (item) => t(`admin.staff.role.${item.role}`),
     },
-    { key: 'pharmacy', header: t('admin.staff.column.pharmacy'), render: (item) => item.pharmacyId ?? '—' },
+    {
+      key: 'pharmacy',
+      header: t('admin.staff.column.pharmacy'),
+      render: (item) => (
+        <EntityLabel
+          id={item.pharmacyId}
+          name={item.pharmacyId === null ? undefined : pharmacyName(item.pharmacyId)}
+        />
+      ),
+    },
     {
       key: 'status',
       header: t('admin.staff.column.status'),

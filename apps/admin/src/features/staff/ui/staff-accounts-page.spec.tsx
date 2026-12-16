@@ -20,6 +20,14 @@ function fakeJwt(payload: Record<string, unknown>): string {
   return `${base64url({ alg: 'none' })}.${base64url(payload)}.sig`
 }
 
+/** Справочник аптек (названия в колонке) грузится отдельным запросом и не входит в последовательность моков сценария. */
+function withLookups(fetchMock: (url: string, init?: RequestInit) => unknown): typeof fetch {
+  return ((url: string, init?: RequestInit) =>
+    url.includes('/pharmacy-accounts')
+      ? Promise.resolve(jsonResponse({ data: [] }))
+      : (fetchMock(url, init) as Promise<Response>)) as typeof fetch
+}
+
 function renderPage(): void {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   render(
@@ -63,6 +71,27 @@ describe('StaffAccountsPage (DTJ-364)', () => {
     expect(screen.getByText('+992917123456')).toBeInTheDocument()
   })
 
+  it('в колонке аптеки — название из справочника аптек, без него короткий id', async () => {
+    const known = { ...STAFF, id: 'user-a', pharmacyId: 'aaaaaaaa-1111-2222-3333-444444444444' }
+    const unknown = { ...STAFF, id: 'user-b', pharmacyId: 'bbbbbbbb-1111-2222-3333-444444444444' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes('/pharmacy-accounts')
+            ? jsonResponse({ data: [{ id: known.pharmacyId, name: 'Sifat №1' }] })
+            : jsonResponse({ data: [known, unknown] }),
+        ),
+      ),
+    )
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByText('Sifat №1')).toHaveAttribute('title', known.pharmacyId)
+    })
+    expect(screen.getByText('bbbbbbbb')).toHaveAttribute('title', unknown.pharmacyId)
+  })
+
   it('пустой список — без падения, показывает "не найдено"', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
@@ -75,7 +104,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
 
   it('запрос списка всегда шлёт scope=own (сервер резолвит сеть из JWT, не из query)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     await waitFor(() => {
@@ -91,7 +120,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: [STAFF] }))
       .mockResolvedValueOnce(jsonResponse({ data: { ...STAFF, isActive: false } }))
       .mockResolvedValue(jsonResponse({ data: [{ ...STAFF, isActive: false }] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     await waitFor(() => {
@@ -124,7 +153,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: [] }))
       .mockResolvedValueOnce(jsonResponse({ data: { userId: 'new-user', role: 'pharmacist' } }))
       .mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     fireEvent.change(screen.getByLabelText('Телефон', { exact: false }), { target: { value: '917123456' } })
@@ -154,7 +183,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: { userId: 'new-courier', role: 'courier' } }))
       .mockResolvedValueOnce(jsonResponse({ data: { id: 'c-1' } }))
       .mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     fireEvent.change(screen.getByLabelText('Роль'), { target: { value: 'courier' } })
@@ -181,7 +210,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: { userId: 'new-courier', role: 'courier' } }))
       .mockResolvedValueOnce(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500))
       .mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     fireEvent.change(screen.getByLabelText('Роль'), { target: { value: 'courier' } })
