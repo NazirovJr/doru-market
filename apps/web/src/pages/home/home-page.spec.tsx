@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { LocaleProvider } from '@/shared/config/locale-provider'
@@ -33,16 +33,60 @@ function renderHomePage(): ReturnType<typeof render> {
   )
 }
 
+const categoriesBody = {
+  data: [
+    { id: 1, slug: 'a', name: { tj: 'Дард', ru: 'Обезболивающие', en: 'Analgesics' }, children: [] },
+    { id: 4, slug: 'b', name: { tj: 'Шамолхӯрӣ', ru: 'Противопростудные', en: 'Cold' }, children: [] },
+  ],
+}
+
+function stubApi(categories: unknown = categoriesBody): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn((url: string) =>
+    Promise.resolve(
+      new Response(JSON.stringify(url.includes('/categories') ? categories : { data: [] }), { status: 200 }),
+    ),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
 describe('HomePage (DTJ-192, SRS-CAT-001)', () => {
-  it('SearchBar — первый и единственный содержательный дочерний элемент главного экрана', () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 }))),
-    )
+  it('строка поиска стоит до быстрых ссылок и категорий; над ней только текстовый заголовок', () => {
+    stubApi()
     renderHomePage()
 
     const home = screen.getByTestId('home-page')
-    const firstElementChild = home.firstElementChild
-    expect(firstElementChild).toBe(screen.getByTestId('search-bar'))
+    const searchBar = screen.getByTestId('search-bar')
+    expect(home.querySelector('h1')).not.toBeNull()
+    const quick = screen.getByTestId('home-quick-map')
+    expect(searchBar.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(home.querySelector('h1')?.compareDocumentPosition(searchBar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('быстрые ссылки ведут на карту, поддержку и заявку аптеки', () => {
+    stubApi()
+    renderHomePage()
+
+    expect(screen.getByTestId('home-quick-map')).toHaveAttribute('href', '/map')
+    expect(screen.getByTestId('home-quick-support')).toHaveAttribute('href', '/support')
+    expect(screen.getByTestId('home-quick-pharmacy')).toHaveAttribute('href', '/pharmacy-application')
+  })
+
+  it('категории из GET /categories показываются на языке интерфейса', async () => {
+    stubApi()
+    renderHomePage()
+
+    const items = await screen.findAllByTestId('home-category')
+    expect(items.map((item) => item.textContent)).toEqual(['Дард', 'Шамолхӯрӣ'])
+  })
+
+  it('пустой или недоступный список категорий не ломает экран и не рисует блок', async () => {
+    const fetchMock = stubApi({ data: [] })
+    renderHomePage()
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled()
+    })
+    expect(screen.queryByTestId('home-categories')).not.toBeInTheDocument()
   })
 })

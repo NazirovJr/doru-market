@@ -13,7 +13,7 @@ import { HttpError } from '@/shared/api/http-client'
  *
  * Расхождения от дизайна (DTJ-028 «Технический контекст»):
  *   - №1 (5 попыток вместо 3) — учтено в `login-flow.model.MAX_VERIFY_ATTEMPTS`.
- *   - №4 (hit-slop ≥48×48px) — `min-h-[48px]` на input/button.
+ *   - №4 (hit-slop ≥48×48px) — `min-h-12` на input/button.
  *   - №5 (`--focus-ring` через `--color-brand-primary` в Tailwind) — в styles.css.
  *
  * TODO(EP-18): заменить сырой `<input>`/`<button>` на `packages/ui`
@@ -34,7 +34,6 @@ const PHONE_MASK_BOUNDARIES = [
   PHONE_MASK_THIRD_END,
   PHONE_MASK_FOURTH_END,
 ]
-const MIN_TAP_ZONE_PX = 48
 
 function formatPhone(digitsOnly: string): string {
   // `XX XXX XX XX`. Не используем intl-tel-input — намеренно минимальный
@@ -117,8 +116,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
         {t('auth.login.phone_title')}
       </label>
       <div
-        className="flex items-center gap-2 rounded-md border border-line bg-surface px-3"
-        style={{ minHeight: MIN_TAP_ZONE_PX }}
+        className="flex min-h-12 items-center gap-2 rounded-md border border-line bg-surface px-3"
       >
         <span className="font-mono text-ink-muted">{PHONE_PREFIX}</span>
         <input
@@ -152,10 +150,9 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       <button
         type="submit"
         disabled={!isValid || isSubmitting}
-        className="rounded-md bg-brand-primary px-4 py-2 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-primary"
-        style={{ minHeight: MIN_TAP_ZONE_PX }}
+        className="min-h-12 rounded-md bg-brand-primary px-4 py-2 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-primary"
       >
-        {isSubmitting ? `${t('auth.login.phone_title')}…` : t('auth.login.resend_code')}
+        {isSubmitting ? `${t('auth.login.phone_title')}…` : t('auth.login.send_code')}
       </button>
     </form>
   )

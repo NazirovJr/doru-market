@@ -221,11 +221,11 @@ describe('SearchResultsPage (DTJ-193)', () => {
 describe('SearchResultsPage — путь покупки (DTJ-440)', () => {
   const { t } = useT('tj')
 
-  it('10. клик по карточке ведёт на /medicines/:id', async () => {
+  it('10. название лекарства — ссылка на /medicines/:id, клик ведёт на карточку', async () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: [resultItem('otc')] })))
 
     renderSearchPage('/search?text=аспирин')
-    fireEvent.click(await screen.findByRole('button', { name: 'Товар otc' }))
+    fireEvent.click(await screen.findByRole('link', { name: 'Товар otc' }))
 
     expect(await screen.findByTestId('medicine-route')).toBeInTheDocument()
   })

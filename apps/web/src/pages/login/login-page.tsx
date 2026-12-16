@@ -141,8 +141,7 @@ const LockedScreen = ({
       <button
         type="button"
         onClick={onResend}
-        className="rounded-md bg-brand-primary px-4 py-2 font-semibold text-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
-        style={{ minHeight: 48 }}
+        className="min-h-12 rounded-md bg-brand-primary px-4 py-2 font-semibold text-white focus:outline-none focus:ring-2 focus:ring-brand-primary"
       >
         {resendLabel}
       </button>
