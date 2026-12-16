@@ -198,6 +198,11 @@ async function requestWithAuthRetry(
   init: HttpClientOptions,
   alreadyRetried: boolean,
 ): Promise<Response> {
+  // accessToken живёт только в памяти: при гонке с bootstrap-restore (или F5) первый запрос не должен уйти без токена.
+  const { refreshToken, accessToken } = useAuthStore.getState()
+  if (!alreadyRetried && refreshToken !== null && accessToken === null) {
+    await refreshAccessTokenOnce()
+  }
   const response = await performRequest(path, init)
   if (!(await isTokenExpired(response))) {
     return response
