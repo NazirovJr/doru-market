@@ -53,7 +53,7 @@ const SideNav = ({ roleRoutes, activePath, isOpen, onNavigate, t }: SideNavProps
   <nav
     id={SIDE_NAV_ID}
     aria-label={t('admin.shell.nav_aria_label')}
-    className={`${isOpen ? 'flex' : 'hidden'} flex-col gap-4 overflow-y-auto border-t border-line px-3 py-4 lg:flex lg:flex-1 lg:border-t-0`}
+    className={`${isOpen ? 'flex' : 'hidden'} min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain border-t border-line px-3 py-4 lg:flex lg:flex-1 lg:border-t-0`}
   >
     {groupRoutes(roleRoutes).map(({ group, items }) => (
       <div key={group} className="flex flex-col gap-1">
@@ -105,7 +105,7 @@ export const AppLayout = (): ReactElement => {
   return (
     <div className="min-h-screen bg-page text-ink lg:flex">
       {hasNav ? (
-        <aside className="flex flex-col border-b border-line bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
+        <aside className="flex flex-col border-b border-line bg-surface lg:sticky lg:top-0 lg:h-dvh lg:min-h-0 lg:w-64 lg:shrink-0 lg:border-b-0 lg:border-r">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <TenantBrandLogo fallbackName={t('brand.name')} size={32} />
             <div className="lg:hidden">
