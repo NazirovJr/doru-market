@@ -60,7 +60,7 @@ describe('UsersPage', () => {
     // укладываются в 1с — не баг компонента, а нагрузка среды.
     await waitFor(
       () => {
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByText('Пользователи не найдены')).toBeInTheDocument()
       },
       { timeout: 5000 },
     )

@@ -1,25 +1,18 @@
 /**
- * `FeatureFlagsPage` (EP-15, DTJ-352) — экран `/admin/feature-flags`. Таблица всех флагов
- * (флаг/скоуп/тенант/`isEnabled`/`rolloutPercentage`) + форма добавления. Единственный файл
- * (`files_owned` тикета — ровно этот путь), поэтому запросы к API инлайн в компоненте, без
- * отдельных `api/`/`model/` подпапок — тот же приём, что `onboarding-queue.page.tsx` (DTJ-075).
- *
- * Switch-переключатель `isEnabled` — тикет ссылается на `packages/ui`, но
- * `packages/ui/src/index.ts` пуст (EP-18/DTJ-406 ещё не наполнил пакет, проверено, тот же факт,
- * что уже задокументирован `role-routes.ts`/`SlaBadge.tsx`) — здесь native `<input type=
- * "checkbox">`, стилизованный CSS-переменными `index.html` (`--brand-*`), заменяется на реальный
- * `Switch` из `packages/ui` одной правкой, когда компонент появится.
- *
- * Тенант в форме добавления — текстовый UUID-инпут, НЕ `Select` из списка тенантов DTJ-351: тот
- * тикет (эндпоинт `GET /api/v1/tenants`) на момент реализации ЕЩЁ НЕ существует в кодовой базе
- * (проверено — `apps/api/src/modules/admin/presentation/tenants.controller.ts` отсутствует).
- * Заменяется на `Select` одной правкой, когда DTJ-351 будет сдан.
+ * `FeatureFlagsPage` — экран `/admin/feature-flags`: таблица флагов (флаг/скоуп/тенант/`isEnabled`/
+ * `rolloutPercentage`) + форма добавления. Тенант в форме — текстовый UUID, а не `Select`: у API нет
+ * списка тенантов для не-супер-админских вызовов этого экрана.
  */
 import { useState, type ChangeEvent, type ReactElement, type SyntheticEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
 import { FEATURE_FLAG_SCOPE_VALUES, type FeatureFlagDto, type FeatureFlagScope, type UpsertFeatureFlagDto } from '@dorutj/contracts'
+import { Button } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
+import { FIELD_CLASS, FILTER_BAR_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { PageShell } from '@/shared/ui/page-shell'
 import { adminRequest } from '@/shared/api/admin-client'
 
 const FEATURE_FLAGS_PATH = '/feature-flags'
@@ -94,84 +87,91 @@ export const FeatureFlagsPage = (): ReactElement => {
     setIsAdding(false)
   }
 
+  const columns: readonly DataTableColumn<FeatureFlagDto>[] = [
+    { key: 'flagKey', header: t('admin.feature_flags.column.flag_key'), render: (flag) => flag.flagKey },
+    { key: 'scope', header: t('admin.feature_flags.column.scope'), render: (flag) => t(`admin.feature_flags.scope.${flag.scope}`) },
+    { key: 'tenant', header: t('admin.feature_flags.column.tenant'), render: (flag) => flag.tenantId ?? '—' },
+    {
+      key: 'enabled',
+      header: t('admin.feature_flags.column.enabled'),
+      render: (flag) => (
+        <input
+          type="checkbox"
+          role="switch"
+          className="size-5 accent-primary"
+          checked={flag.isEnabled}
+          onChange={() => { handleToggle(flag) }}
+          aria-label={t('admin.feature_flags.column.enabled')}
+        />
+      ),
+    },
+    {
+      key: 'rollout',
+      header: t('admin.feature_flags.column.rollout'),
+      render: (flag) => <RolloutInput flag={flag} onChange={handleRolloutChange} t={t} />,
+    },
+  ]
+
   return (
-    <section data-testid="feature-flags-page">
-      <h1>{t('admin.feature_flags.title')}</h1>
-      {query.isLoading ? <p role="status">{t('admin.feature_flags.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.feature_flags.error')}</p> : null}
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.feature_flags.column.flag_key')}</th>
-            <th>{t('admin.feature_flags.column.scope')}</th>
-            <th>{t('admin.feature_flags.column.tenant')}</th>
-            <th>{t('admin.feature_flags.column.enabled')}</th>
-            <th>{t('admin.feature_flags.column.rollout')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {(query.data ?? []).map((flag) => (
-            <FeatureFlagTableRow key={flag.id} flag={flag} onToggle={handleToggle} onRolloutChange={handleRolloutChange} t={t} />
-          ))}
-        </tbody>
-      </table>
-      {isAdding ? (
-        <NewFeatureFlagForm onSubmit={handleCreate} onCancel={() => { setIsAdding(false) }} t={t} />
-      ) : (
-        <button type="button" onClick={() => { setIsAdding(true) }}>
-          {t('admin.feature_flags.add_button')}
-        </button>
-      )}
-    </section>
+    <PageShell
+      title={t('admin.feature_flags.title')}
+      testId="feature-flags-page"
+      actions={
+        isAdding ? undefined : (
+          <Button type="button" variant="primary" onClick={() => { setIsAdding(true) }}>
+            {t('admin.feature_flags.add_button')}
+          </Button>
+        )
+      }
+    >
+      {isAdding ? <NewFeatureFlagForm onSubmit={handleCreate} onCancel={() => { setIsAdding(false) }} t={t} /> : null}
+      <DataState
+        isLoading={query.isLoading}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        loadingLabel={t('admin.feature_flags.loading')}
+        errorKey="admin.feature_flags.error"
+      >
+        <DataTable
+          ariaLabel={t('admin.feature_flags.title')}
+          columns={columns}
+          rows={query.data ?? []}
+          getRowKey={(flag) => flag.id}
+          rowTestId="feature-flag-row"
+        />
+      </DataState>
+    </PageShell>
   )
 }
 
-interface FeatureFlagTableRowProps {
+interface RolloutInputProps {
   readonly flag: FeatureFlagDto
-  readonly onToggle: (flag: FeatureFlagDto) => void
-  readonly onRolloutChange: (flag: FeatureFlagDto, rolloutPercentage: number) => void
+  readonly onChange: (flag: FeatureFlagDto, rolloutPercentage: number) => void
   readonly t: TranslateFunction
 }
 
-const FeatureFlagTableRow = ({ flag, onToggle, onRolloutChange, t }: FeatureFlagTableRowProps): ReactElement => {
+const RolloutInput = ({ flag, onChange, t }: RolloutInputProps): ReactElement => {
   const [rolloutDraft, setRolloutDraft] = useState(String(flag.rolloutPercentage))
 
   function commitRollout(): void {
     const parsed = Number(rolloutDraft)
     if (Number.isInteger(parsed) && parsed >= MIN_ROLLOUT_PERCENTAGE && parsed <= MAX_ROLLOUT_PERCENTAGE) {
-      onRolloutChange(flag, parsed)
+      onChange(flag, parsed)
     } else {
       setRolloutDraft(String(flag.rolloutPercentage))
     }
   }
 
   return (
-    <tr data-testid="feature-flag-row" data-flag-key={flag.flagKey}>
-      <td>{flag.flagKey}</td>
-      <td>{t(`admin.feature_flags.scope.${flag.scope}`)}</td>
-      <td>{flag.tenantId ?? '—'}</td>
-      <td>
-        <input
-          type="checkbox"
-          role="switch"
-          checked={flag.isEnabled}
-          onChange={() => { onToggle(flag) }}
-          style={{ accentColor: 'var(--brand-600)' }}
-          aria-label={t('admin.feature_flags.column.enabled')}
-        />
-      </td>
-      <td>
-        <input
-          type="number"
-          min={MIN_ROLLOUT_PERCENTAGE}
-          max={MAX_ROLLOUT_PERCENTAGE}
-          value={rolloutDraft}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => { setRolloutDraft(event.target.value) }}
-          onBlur={commitRollout}
-          aria-label={t('admin.feature_flags.column.rollout')}
-        />
-      </td>
-    </tr>
+    <input
+      type="number"
+      min={MIN_ROLLOUT_PERCENTAGE}
+      max={MAX_ROLLOUT_PERCENTAGE}
+      value={rolloutDraft}
+      onChange={(event: ChangeEvent<HTMLInputElement>) => { setRolloutDraft(event.target.value) }}
+      onBlur={commitRollout}
+      aria-label={t('admin.feature_flags.column.rollout')}
+    />
   )
 }
 
@@ -198,12 +198,12 @@ const NewFeatureFlagForm = ({ onSubmit, onCancel, t }: NewFeatureFlagFormProps):
   }
 
   return (
-    <form onSubmit={handleSubmit} data-testid="new-feature-flag-form">
-      <label>
+    <form onSubmit={handleSubmit} data-testid="new-feature-flag-form" className={FILTER_BAR_CLASS}>
+      <label className={FIELD_CLASS}>
         {t('admin.feature_flags.form.flag_key_label')}
         <input value={flagKey} onChange={(e: ChangeEvent<HTMLInputElement>) => { setFlagKey(e.target.value) }} required />
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.feature_flags.form.scope_label')}
         <select value={scope} onChange={(e: ChangeEvent<HTMLSelectElement>) => { setScope(e.target.value as FeatureFlagScope) }}>
           {FEATURE_FLAG_SCOPE_VALUES.map((value) => (
@@ -214,15 +214,17 @@ const NewFeatureFlagForm = ({ onSubmit, onCancel, t }: NewFeatureFlagFormProps):
         </select>
       </label>
       {scope === 'tenant' ? (
-        <label>
+        <label className={FIELD_CLASS}>
           {t('admin.feature_flags.form.tenant_id_label')}
           <input value={tenantId} onChange={(e: ChangeEvent<HTMLInputElement>) => { setTenantId(e.target.value) }} required />
         </label>
       ) : null}
-      <button type="submit">{t('admin.feature_flags.form.submit')}</button>
-      <button type="button" onClick={onCancel}>
+      <Button type="submit" variant="primary">
+        {t('admin.feature_flags.form.submit')}
+      </Button>
+      <Button type="button" variant="secondary" onClick={onCancel}>
         {t('admin.feature_flags.form.cancel')}
-      </button>
+      </Button>
     </form>
   )
 }
