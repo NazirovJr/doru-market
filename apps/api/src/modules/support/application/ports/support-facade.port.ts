@@ -1,25 +1,15 @@
 /**
- * `SupportFacade` (EP-14, DTJ-281, SRS-ADM-074) — публичный контракт модуля `support` для
- * ВНЕШНИХ модулей (D-27, `docs/architecture/clean-architecture.md` §1.2). Токен `SUPPORT_FACADE`
- * объявлен `modules/support/index.ts` (DTJ-270, заранее) — форма интерфейса живёт здесь, тот
- * же приём, что `payments/application/ports/payments-facade.port.ts` (DTJ-249): `index.ts`
- * лишь ре-экспортирует тип для внешних потребителей.
+ * `SupportFacade` (SRS-ADM-074) — публичный контракт модуля `support` для внешних модулей (D-27,
+ * `docs/architecture/clean-architecture.md` §1.2). Токен `SUPPORT_FACADE` объявлен в `modules/support/index.ts`, форма
+ * интерфейса — здесь (как `payments-facade.port.ts`).
+ *   - `createTicket` — человеческие каналы (`in_app`/`telegram_bot`/`phone`); им пользуется и собственный
+ *     presentation-слой модуля, чтобы точка входа была единой.
+ *   - `createAutoTicket` — системные инициаторы из других модулей (`ReturnsFacade`, переадресация `reason='undelivered'`);
+ *     `DeliveryFacade` как вызывающая сторона ещё не реализован, поэтому здесь только принимающая часть контракта.
+ *   - `escalateTicketPriority` — для `EscalateTicketPriorityController` (HTTP-мост `apps/worker → apps/api`).
  *
- * Три метода:
- * - `createTicket` — человеческие каналы (`in_app`/`telegram_bot`/`phone`). Вызывается
- *   `presentation`-слоем ЭТОГО ЖЕ модуля (DTJ-282) — даже собственный презентационный слой
- *   модуля идёт через фасад, не напрямую к use case (ticket «Что сделать» п.3: единообразие
- *   точки входа).
- * - `createAutoTicket` — системные инициаторы, ДРУГИЕ модули (`DeliveryFacade`/`ReturnsFacade`,
- *   например переадресация `reason='undelivered'` из DTJ-273). `DeliveryFacade` пока не
- *   существует в этом диапазоне тикетов (EP-13, вне периметра) — этот файл реализует ТОЛЬКО
- *   принимающую сторону контракта (см. «Риски» DTJ-281).
- * - `escalateTicketPriority` — используется `EscalateTicketPriorityController` (DTJ-280,
- *   apps/worker → apps/api HTTP-мост), тем же приёмом единообразия точки входа.
- *
- * `SupportTicketSummary` — минимальный DTO для чужих модулей (НЕ полный `SupportTicketDto`
- * presentation-слоя, DTJ-282, `packages/contracts/src/support.ts`) — только то, что реально
- * нужно потребителям: `id`, `status`, `category`.
+ * `SupportTicketSummary` — минимальный DTO для чужих модулей (`id`, `status`, `category`), не полный `SupportTicketDto`
+ * (`packages/contracts/src/support.ts`).
  */
 import type { SupportTicketCategory, SupportTicketChannel, SupportTicketStatus, UserRole } from '@dorutj/contracts'
 
