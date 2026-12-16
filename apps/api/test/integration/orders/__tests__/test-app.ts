@@ -191,6 +191,7 @@ export async function createTestApp(options: CreateTestAppOptions = {}): Promise
         )
         return {
           resolveCommissionRate: real.resolveCommissionRate.bind(real),
+          getBrandName: real.getBrandName.bind(real),
           getCodLimitDiram: real.getCodLimitDiram.bind(real),
           getEnabledPaymentMethods: () => Promise.resolve(options.enabledPaymentMethods),
           getPickupSlaMinutes: real.getPickupSlaMinutes.bind(real),
