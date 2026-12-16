@@ -1,0 +1,22 @@
+/*
+ * Составное поле «префикс +992 + ввод»: рамка и фокус-кольцо принадлежат обёртке, а не вложенному
+ * <input>, иначе при фокусе получается двойная рамка. Правила — в CSS, потому что `:focus-within`
+ * нельзя выразить через inline `style`.
+ */
+.dorutj-phone-input {
+  border: 1px solid var(--brand-border);
+}
+
+.dorutj-phone-input[data-invalid='true'] {
+  border-color: var(--brand-danger);
+}
+
+.dorutj-phone-input:focus-within {
+  border-color: var(--brand-primary);
+  box-shadow: var(--focus-ring);
+}
+
+.dorutj-phone-input > input:focus,
+.dorutj-phone-input > input:focus-visible {
+  outline: none;
+}

@@ -16,9 +16,6 @@ import {
 } from '@/features/inventory-manual/model/manual-entry-form.model'
 import { MedicineAutocomplete } from './MedicineAutocomplete'
 
-/** Тап-зона кабинета аптеки, `32-design-reference.md`. */
-const MIN_TAP_ZONE_PX = 56
-
 function todayIsoDate(): string {
   return new Date().toISOString().slice(0, 'YYYY-MM-DD'.length)
 }
@@ -76,18 +73,28 @@ export const PointEditForm = (): ReactElement => {
         handleSubmit()
       }}
     >
-      <MedicineAutocomplete key={formKey} value={medicine} onChange={handleMedicineChange} disabled={fieldsDisabled} />
+      <MedicineAutocomplete
+        key={formKey}
+        value={medicine}
+        onChange={handleMedicineChange}
+        disabled={fieldsDisabled}
+      />
 
       <Input
         id="point-edit-price"
         type="number"
         step="0.01"
         label={t('pharmacy.inventory.point_edit.price_label')}
-        {...errorProp(form.priceTjs.length > 0 && errors.price, t('pharmacy.inventory.point_edit.price_error'))}
+        {...errorProp(
+          form.priceTjs.length > 0 && errors.price,
+          t('pharmacy.inventory.point_edit.price_error'),
+        )}
         value={form.priceTjs}
         disabled={fieldsDisabled}
         data-testid="point-edit-price"
-        onChange={(event) => { setForm((prev) => ({ ...prev, priceTjs: event.target.value })) }}
+        onChange={(event) => {
+          setForm((prev) => ({ ...prev, priceTjs: event.target.value }))
+        }}
       />
 
       <Input
@@ -95,22 +102,32 @@ export const PointEditForm = (): ReactElement => {
         type="number"
         step="1"
         label={t('pharmacy.inventory.point_edit.quantity_label')}
-        {...errorProp(form.quantity.length > 0 && errors.quantity, t('pharmacy.inventory.point_edit.quantity_error'))}
+        {...errorProp(
+          form.quantity.length > 0 && errors.quantity,
+          t('pharmacy.inventory.point_edit.quantity_error'),
+        )}
         value={form.quantity}
         disabled={fieldsDisabled}
         data-testid="point-edit-quantity"
-        onChange={(event) => { setForm((prev) => ({ ...prev, quantity: event.target.value })) }}
+        onChange={(event) => {
+          setForm((prev) => ({ ...prev, quantity: event.target.value }))
+        }}
       />
 
       <Input
         id="point-edit-expiry"
         type="date"
         label={t('pharmacy.inventory.point_edit.expiry_label')}
-        {...errorProp(form.expiryDate.length > 0 && errors.expiryDate, t('pharmacy.inventory.point_edit.expiry_error'))}
+        {...errorProp(
+          form.expiryDate.length > 0 && errors.expiryDate,
+          t('pharmacy.inventory.point_edit.expiry_error'),
+        )}
         value={form.expiryDate}
         disabled={fieldsDisabled}
         data-testid="point-edit-expiry"
-        onChange={(event) => { setForm((prev) => ({ ...prev, expiryDate: event.target.value })) }}
+        onChange={(event) => {
+          setForm((prev) => ({ ...prev, expiryDate: event.target.value }))
+        }}
       />
 
       <Input
@@ -121,7 +138,9 @@ export const PointEditForm = (): ReactElement => {
         disabled={fieldsDisabled}
         placeholder={t('pharmacy.inventory.point_edit.batch_placeholder')}
         data-testid="point-edit-batch"
-        onChange={(event) => { setForm((prev) => ({ ...prev, batchNumber: event.target.value })) }}
+        onChange={(event) => {
+          setForm((prev) => ({ ...prev, batchNumber: event.target.value }))
+        }}
       />
 
       {/* Заглушка: создание черновика позиции в каталоге — вне DTJ-167. */}
@@ -130,7 +149,9 @@ export const PointEditForm = (): ReactElement => {
           <Button
             type="button"
             variant="ghost"
-            onClick={() => { setShowMissingStub(true) }}
+            onClick={() => {
+              setShowMissingStub(true)
+            }}
             data-testid="missing-medicine-link"
           >
             {t('pharmacy.inventory.point_edit.missing_medicine_link')}
@@ -150,7 +171,8 @@ export const PointEditForm = (): ReactElement => {
           loading={manualEntry.isPending}
           size="lg"
           data-testid="point-edit-submit"
-          style={{ minHeight: MIN_TAP_ZONE_PX }}
+          // Тап-зона кабинета аптеки 56px (`32-design-reference.md`).
+          className="min-h-14"
         >
           {t('pharmacy.inventory.point_edit.submit')}
         </Button>

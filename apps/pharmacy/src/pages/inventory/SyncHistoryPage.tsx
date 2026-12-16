@@ -33,7 +33,10 @@ const ModerationBanner = ({ pharmacyId }: { readonly pharmacyId: string | null }
     return null
   }
   return (
-    <div className="rounded-md border border-line bg-surface p-3 text-sm text-ink" data-testid="moderation-banner">
+    <div
+      className="rounded-md border border-line bg-surface p-3 text-sm text-ink"
+      data-testid="moderation-banner"
+    >
       {t('pharmacy.inventory.sync_history.moderation.banner', { count: query.data.pendingCount })}
     </div>
   )
@@ -44,7 +47,16 @@ const SyncHistoryPage = (): ReactElement => {
   const { t } = useT(locale)
   const [channel, setChannel] = useState<SyncChannelFilter>('all')
   const pharmacyId = useCurrentPharmacyId()
-  const { items, freshestBatch, isInitialLoading, isFetchingNextPage, hasNextPage, error, fetchNextPage } = useSyncHistoryState(channel)
+  const {
+    items,
+    freshestBatch,
+    isInitialLoading,
+    isFetchingNextPage,
+    hasNextPage,
+    error,
+    fetchNextPage,
+    refetch,
+  } = useSyncHistoryState(channel)
 
   const filterTabs: TabItem[] = SYNC_CHANNEL_FILTERS.map((filterValue) => ({
     id: filterValue,
@@ -52,7 +64,10 @@ const SyncHistoryPage = (): ReactElement => {
   }))
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-8" data-testid="sync-history-page">
+    <section
+      className="mx-auto flex w-full max-w-4xl flex-col gap-4 py-2 md:py-4"
+      data-testid="sync-history-page"
+    >
       <h1 className="text-lg font-semibold text-ink">{t('pharmacy.inventory.sync_history.page_title')}</h1>
 
       <StaleDataBadge freshestBatch={freshestBatch} />
@@ -61,7 +76,9 @@ const SyncHistoryPage = (): ReactElement => {
       <Tabs
         tabs={filterTabs}
         activeId={channel}
-        onChange={(id) => { setChannel(id as SyncChannelFilter) }}
+        onChange={(id) => {
+          setChannel(id as SyncChannelFilter)
+        }}
         aria-label={t('pharmacy.inventory.sync_history.page_title')}
       />
 
@@ -72,7 +89,14 @@ const SyncHistoryPage = (): ReactElement => {
           <Skeleton variant="row" />
         </div>
       ) : null}
-      {error !== null ? <ErrorState t={t} titleKey="pharmacy.inventory.sync_history.error" variant="inline" /> : null}
+      {error !== null ? (
+        <ErrorState
+          t={t}
+          titleKey="pharmacy.inventory.sync_history.error"
+          variant="inline"
+          onRetry={refetch}
+        />
+      ) : null}
 
       {!isInitialLoading && error === null ? <SyncBatchesTable items={items} /> : null}
 

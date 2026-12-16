@@ -28,11 +28,16 @@ const InventoryPage = (): ReactElement => {
   ]
 
   return (
-    <section className="mx-auto flex w-full max-w-md flex-col gap-4 py-8" data-testid="inventory-page">
+    <section
+      className={`mx-auto flex w-full flex-col gap-4 py-2 md:py-4 ${tab === 'bulk_edit' ? 'max-w-4xl' : 'max-w-md'}`}
+      data-testid="inventory-page"
+    >
       <Tabs
         tabs={tabs}
         activeId={tab}
-        onChange={(id) => { setTab(id as InventoryTab) }}
+        onChange={(id) => {
+          setTab(id as InventoryTab)
+        }}
         aria-label={t('pharmacy.shell.nav.inventory')}
       />
 

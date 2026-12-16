@@ -117,19 +117,39 @@ export type { PharmacyOfferRowProps } from './pharmacy-offer-row/pharmacy-offer-
 export { PharmacyOfferRow } from './pharmacy-offer-row/pharmacy-offer-row'
 
 export type { CountdownEscalationStatus, CountdownTimerProps } from './countdown-timer/countdown-timer'
-export { CountdownTimer, computeRemainingSeconds, formatCountdown, resolveEscalationStatus } from './countdown-timer/countdown-timer'
+export {
+  CountdownTimer,
+  computeRemainingSeconds,
+  formatCountdown,
+  resolveEscalationStatus,
+} from './countdown-timer/countdown-timer'
 
 export type { OrderTimelineProps, OrderTimelineStep } from './order-timeline/order-timeline'
 export { OrderTimeline } from './order-timeline/order-timeline'
 
 // DTJ-410 — FileDropzone (загрузка фото рецепта/документов онбординга) + AudioAlertPlayer
 // (двойной канал звук+визуал для критичных событий терминала аптеки, SRS-UX-007).
-export type { FileDropzoneProps, FileDropzoneQualityCheck, FileDropzoneState, FileValidationResult } from './file-dropzone/file-dropzone'
+export type {
+  FileDropzoneProps,
+  FileDropzoneQualityCheck,
+  FileDropzoneState,
+  FileValidationResult,
+} from './file-dropzone/file-dropzone'
 export { FileDropzone, validateFile } from './file-dropzone/file-dropzone'
 
-export type { AudioAlertPlayerProps, UseAudioAlertPlayerResult } from './audio-alert-player/audio-alert-player'
+export type {
+  AudioAlertPlayerProps,
+  UseAudioAlertPlayerResult,
+} from './audio-alert-player/audio-alert-player'
 export { AudioAlertPlayer, useAudioAlertPlayer } from './audio-alert-player/audio-alert-player'
 
 // DTJ-409 — MapView (обёртка MapLibre GL JS, домен-агностичная карта точек с кластеризацией).
 export type { BBox, GeoPoint, MapPoint, MapViewMode, MapViewProps } from './map-view/map-view'
 export { MapView } from './map-view/map-view'
+
+// Кабинеты: единая таблица и a11y-основа (skip-link). Фокус-стили — tokens/focus.css.
+export type { DataTableColumn, DataTableProps, DataTableRowProps } from './data-table/data-table'
+export { DataTable } from './data-table/data-table'
+
+export type { SkipLinkProps } from './skip-link/skip-link'
+export { SkipLink } from './skip-link/skip-link'

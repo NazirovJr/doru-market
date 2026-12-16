@@ -20,3 +20,10 @@
     transform: translateX(0);
   }
 }
+
+/* Фокус ячейки — одно кольцо на самой ячейке (inline-стиль задаёт только рамку по умолчанию). */
+.dorutj-otp-cell:focus-visible {
+  outline: none;
+  border-color: var(--brand-primary);
+  box-shadow: var(--focus-ring);
+}

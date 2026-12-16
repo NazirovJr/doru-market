@@ -3,7 +3,10 @@ import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { HttpError } from '@/shared/api/http-client'
 import { useScanOrderItem } from '@/features/order-fulfillment/api/order-items.api'
-import { resolveScanErrorMessageKey, resolveWrongBarcodeMessage } from '@/features/order-fulfillment/model/picking.model'
+import {
+  resolveScanErrorMessageKey,
+  resolveWrongBarcodeMessage,
+} from '@/features/order-fulfillment/model/picking.model'
 
 export interface BarcodeScanFormProps {
   readonly orderId: string
@@ -20,7 +23,9 @@ export const BarcodeScanForm = ({ orderId, itemId, onScanned }: BarcodeScanFormP
   const inputRef = useRef<HTMLInputElement>(null)
   const scanItem = useScanOrderItem(orderId)
 
-  useEffect(() => { inputRef.current?.focus() }, [])
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault()
@@ -49,9 +54,12 @@ export const BarcodeScanForm = ({ orderId, itemId, onScanned }: BarcodeScanFormP
       <input
         ref={inputRef}
         value={rawBarcode}
-        onChange={(event) => { setRawBarcode(event.target.value) }}
+        onChange={(event) => {
+          setRawBarcode(event.target.value)
+        }}
         inputMode="numeric"
         placeholder={t('pharmacy.picking.scan.input_placeholder')}
+        aria-label={t('pharmacy.picking.scan.input_placeholder')}
         data-testid="barcode-scan-input"
         className="min-h-[56px] rounded-md border border-line px-3 text-lg text-ink"
       />

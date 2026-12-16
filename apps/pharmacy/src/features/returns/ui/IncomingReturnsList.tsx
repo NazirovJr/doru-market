@@ -27,7 +27,12 @@ export const IncomingReturnsList = (): ReactElement => {
 
   if (query.isPending) {
     return (
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-8" data-testid="incoming-returns-loading">
+      <div
+        role="status"
+        aria-label={t('pharmacy.returns.page.title')}
+        className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-2 md:py-4"
+        data-testid="incoming-returns-loading"
+      >
         <Skeleton variant="row" />
         <Skeleton variant="row" />
       </div>
@@ -36,13 +41,23 @@ export const IncomingReturnsList = (): ReactElement => {
   if (query.isError) {
     return (
       <div data-testid="incoming-returns-error">
-        <ErrorState t={t} titleKey="pharmacy.returns.list.error" variant="inline" />
+        <ErrorState
+          t={t}
+          titleKey="pharmacy.returns.list.error"
+          variant="inline"
+          onRetry={() => {
+            void query.refetch()
+          }}
+        />
       </div>
     )
   }
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-8" data-testid="incoming-returns-list">
+    <section
+      className="mx-auto flex w-full max-w-2xl flex-col gap-6 py-2 md:py-4"
+      data-testid="incoming-returns-list"
+    >
       <h1 className="text-lg font-semibold text-ink">{t('pharmacy.returns.page.title')}</h1>
       <ReturnSection
         titleKey="pharmacy.returns.list.section.in_transit"
@@ -76,7 +91,15 @@ interface ReturnSectionProps {
   readonly locale: Locale
 }
 
-const ReturnSection = ({ titleKey, emptyKey, items, allowActions, activeAction, onAction, locale }: ReturnSectionProps): ReactElement => {
+const ReturnSection = ({
+  titleKey,
+  emptyKey,
+  items,
+  allowActions,
+  activeAction,
+  onAction,
+  locale,
+}: ReturnSectionProps): ReactElement => {
   const { t } = useT(locale)
   return (
     <div className="flex flex-col gap-3" data-testid="returns-section">
@@ -87,7 +110,12 @@ const ReturnSection = ({ titleKey, emptyKey, items, allowActions, activeAction, 
         <ul className="flex flex-col gap-3">
           {items.map((item) => (
             <li key={item.id}>
-              <ReturnCard item={item} allowActions={allowActions} activeAction={activeAction} onAction={onAction} />
+              <ReturnCard
+                item={item}
+                allowActions={allowActions}
+                activeAction={activeAction}
+                onAction={onAction}
+              />
             </li>
           ))}
         </ul>
@@ -117,15 +145,21 @@ const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardPr
     // `Card` (packages/ui) не принимает `data-testid` (фиксированный набор пропов) — обёртка.
     <div data-testid="return-card">
       <Card className="flex flex-col gap-2">
-        <p className="text-sm font-medium text-ink">{t('pharmacy.returns.card.order_label', { orderId: item.orderId })}</p>
+        <p className="text-sm font-medium text-ink">
+          {t('pharmacy.returns.card.order_label', { orderId: item.orderId })}
+        </p>
         <p className="text-sm text-ink-muted">{t(`pharmacy.returns.reason.${item.reason}`)}</p>
-        <p className="text-xs text-ink-muted">{t('pharmacy.returns.card.requested_at', { date: formatRequestedAt(item.requestedAt, locale) })}</p>
+        <p className="text-xs text-ink-muted">
+          {t('pharmacy.returns.card.requested_at', { date: formatRequestedAt(item.requestedAt, locale) })}
+        </p>
 
         {allowActions && activeAction === null ? (
-          <div className="flex gap-2 pt-1">
+          <div className="flex flex-wrap gap-2 pt-1">
             <Button
               type="button"
-              onClick={() => { onAction({ returnId: item.id, mode: 'confirm' }) }}
+              onClick={() => {
+                onAction({ returnId: item.id, mode: 'confirm' })
+              }}
               data-testid="return-card-confirm-cta"
             >
               {t('pharmacy.returns.card.confirm_cta')}
@@ -133,7 +167,9 @@ const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardPr
             <Button
               type="button"
               variant="secondary"
-              onClick={() => { onAction({ returnId: item.id, mode: 'reject' }) }}
+              onClick={() => {
+                onAction({ returnId: item.id, mode: 'reject' })
+              }}
               data-testid="return-card-reject-cta"
             >
               {t('pharmacy.returns.card.reject_cta')}
@@ -145,16 +181,31 @@ const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardPr
           <ReturnChecklistForm
             returnId={item.id}
             {...(item.controlCategory !== undefined && { controlCategory: item.controlCategory })}
-            onClose={() => { onAction(null) }}
+            onClose={() => {
+              onAction(null)
+            }}
           />
         ) : null}
-        {isRejecting ? <RejectPanel returnId={item.id} onClose={() => { onAction(null) }} /> : null}
+        {isRejecting ? (
+          <RejectPanel
+            returnId={item.id}
+            onClose={() => {
+              onAction(null)
+            }}
+          />
+        ) : null}
       </Card>
     </div>
   )
 }
 
-const RejectPanel = ({ returnId, onClose }: { readonly returnId: string; readonly onClose: () => void }): ReactElement => {
+const RejectPanel = ({
+  returnId,
+  onClose,
+}: {
+  readonly returnId: string
+  readonly onClose: () => void
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const [reason, setReason] = useState('')
@@ -171,11 +222,16 @@ const RejectPanel = ({ returnId, onClose }: { readonly returnId: string; readonl
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-line bg-surface p-3" data-testid="reject-panel">
+    <div
+      className="flex flex-col gap-2 rounded-md border border-line bg-surface p-3"
+      data-testid="reject-panel"
+    >
       <Textarea
         label={t('pharmacy.returns.reject.reason_label')}
         value={reason}
-        onChange={(event) => { setReason(event.target.value) }}
+        onChange={(event) => {
+          setReason(event.target.value)
+        }}
         rows={2}
         disabled={rejectReturn.isPending}
         data-testid="reject-reason"
@@ -200,7 +256,13 @@ const RejectPanel = ({ returnId, onClose }: { readonly returnId: string; readonl
         >
           {t('pharmacy.returns.reject.submit')}
         </Button>
-        <Button type="button" variant="secondary" onClick={onClose} disabled={rejectReturn.isPending} data-testid="reject-cancel">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={onClose}
+          disabled={rejectReturn.isPending}
+          data-testid="reject-cancel"
+        >
           {t('pharmacy.returns.reject.cancel')}
         </Button>
       </div>

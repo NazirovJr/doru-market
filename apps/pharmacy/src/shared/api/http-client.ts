@@ -30,13 +30,29 @@ const AUTH_REFRESH_PATH = '/api/v1/auth/refresh'
 const LOGIN_PATH = '/login'
 const DEFAULT_API_BASE_URL = 'http://localhost:3000'
 
+const TENANT_SLUG_HEADER = 'X-Tenant-Slug'
+
 interface ClientEnv {
   readonly apiBaseUrl: string
+  /** Только dev: на localhost Host не резолвит тенанта, слот задаётся явно (`VITE_TENANT_SLUG`). */
+  readonly tenantSlug: string | null
 }
 
 function getClientEnv(): ClientEnv {
   const raw: unknown = import.meta.env.VITE_API_BASE_URL
-  return { apiBaseUrl: typeof raw === 'string' && raw.length > 0 ? raw : DEFAULT_API_BASE_URL }
+  const slug: unknown = import.meta.env.VITE_TENANT_SLUG
+  return {
+    apiBaseUrl: typeof raw === 'string' && raw.length > 0 ? raw : DEFAULT_API_BASE_URL,
+    tenantSlug: typeof slug === 'string' && slug.length > 0 ? slug : null,
+  }
+}
+
+function withTenantHeader(headers: Headers): Headers {
+  const { tenantSlug } = getClientEnv()
+  if (tenantSlug !== null) {
+    headers.set(TENANT_SLUG_HEADER, tenantSlug)
+  }
+  return headers
 }
 
 type HttpClientOptions = RequestInit
@@ -85,7 +101,7 @@ function buildHeaders(init?: HeadersInit): Headers {
   if (accessToken !== null) {
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
-  return headers
+  return withTenantHeader(headers)
 }
 
 function performRequest(path: string, init: HttpClientOptions): Promise<Response> {
@@ -149,7 +165,7 @@ async function refreshAccessToken(): Promise<boolean> {
     // eslint-disable-next-line no-restricted-globals -- см. performRequest.
     const response = await fetch(`${getClientEnv().apiBaseUrl}${AUTH_REFRESH_PATH}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: withTenantHeader(new Headers({ 'Content-Type': 'application/json' })),
       body: JSON.stringify({ refreshToken: currentRefresh }),
     })
     if (!response.ok) {
@@ -191,6 +207,14 @@ async function requestWithAuthRetry(
   init: HttpClientOptions,
   alreadyRetried: boolean,
 ): Promise<Response> {
+  // accessToken живёт только в памяти: после перезагрузки страницы есть лишь refreshToken — обновляем
+  // сессию до первого запроса, иначе он уйдёт без Authorization и получит 401 без TOKEN_EXPIRED.
+  const state = useAuthStore.getState()
+  if (!alreadyRetried && state.accessToken === null && state.refreshToken !== null) {
+    if (!(await refreshAccessTokenOnce())) {
+      redirectToLogin()
+    }
+  }
   const response = await performRequest(path, init)
   if (!(await isTokenExpired(response))) {
     return response
@@ -282,7 +306,10 @@ export interface JsonEnvelopeResult<T> {
   readonly meta: SuccessEnvelope<T>['meta']
 }
 
-export async function requestJsonEnvelope<T>(path: string, init: HttpClientOptions = {}): Promise<JsonEnvelopeResult<T>> {
+export async function requestJsonEnvelope<T>(
+  path: string,
+  init: HttpClientOptions = {},
+): Promise<JsonEnvelopeResult<T>> {
   const headers = new Headers(init.headers)
   // FormData-тело — boundary расставляет fetch сам, ручной Content-Type сломал бы парсинг.
   const isFormDataBody = init.body instanceof FormData
