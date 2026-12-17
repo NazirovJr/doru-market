@@ -384,6 +384,12 @@ jobs:
       # требует живой стек (E2E_REQUIRE_API=true).
       - run: pnpm --filter @dorutj/e2e test:smoke
 
+      - name: Логи api и worker при падении
+        if: failure()
+        run: >-
+          docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml
+          logs --no-color --tail=300 api worker
+
       - name: docker compose down -v
         if: always()
         run: >-
