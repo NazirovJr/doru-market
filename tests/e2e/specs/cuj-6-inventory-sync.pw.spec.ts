@@ -1,8 +1,8 @@
 // CUJ-6' — 1С/Excel-синхронизация остатков (DTJ-418). Пропуск без стенда — как в
 // smoke/web-opens.pw.spec.ts. Расхождения с текстом тикета (детали — отчёт сдачи): реальный
-// маршрут /inventory, не /admin/inventory; ни один сидовый pharmacy_admin не привязан к одной
-// аптеке (pharmacyId=null → 400 на upload); батчи Excel-импорта обрабатываются воркером,
-// которого нет в apps/worker.
+// маршрут /inventory, не /admin/inventory; сетевой pharmacy_admin (pharmacyId в токене нет) выбирает аптеку
+// в пикере (DTJ-441); батчи Excel-импорта берёт apps/worker (DTJ-441), но на стенде process-эндпоинт API
+// падает 500 — в InventoryModule не подключён провайдер порта CATALOG_FACADE (см. skip-причины ниже).
 import { test, expect, type Page } from '@playwright/test'
 import { SEED_USERS } from '@dorutj/testing-kit'
 import { runAxeCheck } from '../helpers/axe-check.js'
@@ -21,8 +21,18 @@ async function openBulkEditTab(page: Page): Promise<void> {
   await expect(page.locator('[data-testid="excel-import-dropzone"]')).toBeVisible()
 }
 
+// Сетевой pharmacy_admin (pharmacyId в токене нет) обязан выбрать аптеку сети — иначе кнопка загрузки неактивна.
+async function selectChainPharmacy(page: Page): Promise<void> {
+  const dropzone = page.locator('[data-testid="excel-import-dropzone"]')
+  await dropzone.getByRole('combobox').click()
+  await page.getByRole('option').first().click()
+}
+
 test.describe("CUJ-6': 1С/Excel-синхронизация остатков (SRS-INV-012/013/014, pharmacy_admin)", () => {
-  test.skip(pharmacyUrl === undefined, 'запускается только с E2E_PHARMACY_URL=<адрес поднятого apps/pharmacy>')
+  test.skip(
+    pharmacyUrl === undefined,
+    'запускается только с E2E_PHARMACY_URL=<адрес поднятого apps/pharmacy>',
+  )
 
   test('CUJ-6: excel import template download works', async ({ page }) => {
     await openBulkEditTab(page)
@@ -39,27 +49,41 @@ test.describe("CUJ-6': 1С/Excel-синхронизация остатков (SR
   test('CUJ-6: valid import makes item searchable and cache-invalidated', async ({ page }) => {
     await openBulkEditTab(page)
 
-    await page.locator('[data-testid="dorutj-file-dropzone-input"]').setInputFiles('../fixtures/inventory/valid-import-template.xlsx')
+    await page
+      .locator('[data-testid="dorutj-file-dropzone-input"]')
+      .setInputFiles('../fixtures/inventory/valid-import-template.xlsx')
     await page.locator('input[name="excel-import-mode"][value="append_update"]').check()
+    await selectChainPharmacy(page)
     await page.locator('[data-testid="excel-import-upload-button"]').click()
 
     // pharmacyAdminExcel.pharmacyId=null → 400 на POST /inventory-excel-import (см. JSDoc файла).
     await expect(page.locator('[data-testid="excel-import-accepted-summary"]')).toBeVisible()
 
-    test.skip(true, 'pharmacyId=null у сидового pharmacy_admin + нет воркера inventory.sync_batch.queued — см. JSDoc файла')
+    test.skip(
+      true,
+      'батч остаётся queued: POST /internal/inventory/sync-batches/:id/process падает 500 — в InventoryModule не ' +
+        'зарегистрирован провайдер порта CATALOG_FACADE (findMedicineIdsByBarcodes/findFuzzyCandidates), см. JSDoc файла',
+    )
   })
 
   test('CUJ-6: partial success import reports exact failing row', async ({ page }) => {
     await openBulkEditTab(page)
 
-    await page.locator('[data-testid="dorutj-file-dropzone-input"]').setInputFiles('../fixtures/inventory/import-with-ambiguous-date.xlsx')
+    await page
+      .locator('[data-testid="dorutj-file-dropzone-input"]')
+      .setInputFiles('../fixtures/inventory/import-with-ambiguous-date.xlsx')
     await page.locator('input[name="excel-import-mode"][value="append_update"]').check()
+    await selectChainPharmacy(page)
     await page.locator('[data-testid="excel-import-upload-button"]').click()
 
     await expect(page.locator('[data-testid="excel-import-accepted-summary"]')).toBeVisible()
 
     // Ошибки парсера сохраняются синхронно (без воркера), rowIndex=1 — 2-я строка данных, ISO-дата.
-    test.skip(true, 'pharmacyId=null у сидового pharmacy_admin — построчный отчёт недостижим без успешной загрузки')
+    test.skip(
+      true,
+      'построчный отчёт появляется только когда все батчи загрузки терминальны, а валидный батч остаётся queued ' +
+        '(500 в process: не зарегистрирован CATALOG_FACADE инвентаря) — см. JSDoc файла',
+    )
   })
 
   test('CUJ-6: stale inventory item shows staleness badge past SLA', () => {

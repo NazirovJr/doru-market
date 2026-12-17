@@ -1,13 +1,9 @@
 /**
  * Живой smoke-тест открытия `apps/web` (DTJ-417, не CUJ — см. JSDoc `api-health.pw.spec.ts`).
  *
- * `apps/web`/`apps/admin` в `infra/docker/docker-compose.yml` (DTJ-412) НЕ публикуют
- * собственный хост-порт — доступны только через `nginx`, который `docker-compose.test.yml`
- * (DTJ-413) намеренно снимает с автозапуска тестового стека (см. её JSDoc, «`nginx`/`certbot`/
- * `seed`… НЕ должны стартовать»). Поэтому этот тест бьёт по `E2E_WEB_URL` — отдельно
- * поднятому `apps/web` (`pnpm --filter @dorutj/web preview`/`dev`), НЕ по docker-compose стеку.
- * Без `E2E_WEB_URL` — `test.skip` (осознанный пропуск, не флак): проверка публикации `apps/web`
- * через nginx в тестовом e2e-прогоне — вне объёма этого тикета (см. риски DTJ-413/417).
+ * `E2E_WEB_URL` — адрес `apps/web`: в CI это nginx compose-стека (`http://localhost`), локально —
+ * `pnpm --filter @dorutj/web dev` (CORS API разрешает только origin вида `http://localhost:<порт>`).
+ * Без `E2E_WEB_URL` — `test.skip` (осознанный пропуск, не флак).
  */
 import { test, expect } from '@playwright/test'
 
