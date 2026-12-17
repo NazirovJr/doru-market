@@ -18,6 +18,8 @@ import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type Redis from 'ioredis'
+import { REDIS_CLIENT } from '@/infrastructure/redis/redis.token.js'
 import { JWT_SIGNER, type JwtSignerPort } from '@/modules/auth/index.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
@@ -377,6 +379,108 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     expect(body.data.orders[0]?.pharmacyId).toBe(pharmacyA)
     expect(body.data.failedGroups).toHaveLength(1)
     expect(body.data.failedGroups[0]).toMatchObject({ pharmacyId: pharmacyB, reason: 'INSUFFICIENT_STOCK' })
+  })
+
+  it('корзина после оформления: заказанные позиции удалены, GET /cart пуст', async () => {
+    const med = await seedMedicine()
+    await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram: 1_500 })
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
+
+    const res = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemId],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+    })
+    expect(res.status).toBe(200)
+    expect((res.body as SuccessBody<CheckoutDataBody>).data.orders).toHaveLength(1)
+
+    const cartRes = await request(httpServer).get('/api/v1/cart').set('Authorization', `Bearer ${token}`)
+    expect(cartRes.status).toBe(200)
+    expect((cartRes.body as SuccessBody<{ items: readonly unknown[] }>).data.items).toEqual([])
+    const rows = await pool.query('SELECT id FROM cart_items WHERE id = $1', [itemId])
+    expect(rows.rowCount).toBe(0)
+  })
+
+  it('корзина при частичном успехе: остаётся только позиция неудавшейся группы', async () => {
+    const medOk = await seedMedicine()
+    const medOut = await seedMedicine()
+    await seedInventory({ pharmacyId: pharmacyA, medicineId: medOk, quantity: 10, priceDiram: 1_400 })
+    await seedInventory({ pharmacyId: pharmacyB, medicineId: medOut, quantity: 0, priceDiram: 1_400 })
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    const itemOk = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medOk,
+      quantity: 1,
+    })
+    const itemOut = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyB,
+      medicineId: medOut,
+      quantity: 1,
+    })
+
+    const res = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemOk, itemOut],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+    })
+    expect(res.status).toBe(200)
+    expect((res.body as SuccessBody<CheckoutDataBody>).data.failedGroups).toHaveLength(1)
+
+    const rows = await pool.query<{ id: string }>('SELECT id FROM cart_items WHERE id = ANY($1)', [
+      [itemOk, itemOut],
+    ])
+    expect(rows.rows.map((row) => row.id)).toEqual([itemOut])
+  })
+
+  it('Redis-счётчик номеров потерян (рестарт без персистентности) → новый заказ получает следующий свободный номер, не 500', async () => {
+    const redis = app.get<Redis>(REDIS_CLIENT)
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    async function placeOrder(): Promise<string> {
+      const med = await seedMedicine()
+      await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram: 1_500 })
+      const itemId = await seedCartItem({
+        customerId,
+        tenantId: TENANT_A_ID,
+        pharmacyId: pharmacyA,
+        medicineId: med,
+        quantity: 1,
+      })
+      const res = await checkoutRequest(token, randomUUID()).send({
+        cartItemIds: [itemId],
+        inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+        paymentMethod: 'cash_courier',
+      })
+      expect(res.status).toBe(200)
+      return (res.body as SuccessBody<CheckoutDataBody>).data.orders[0]?.orderNumber ?? ''
+    }
+
+    const first = await placeOrder()
+    const [, day, seq] = first.split('-')
+    await redis.del(`order_seq:${day ?? ''}`)
+
+    const dayMax = await pool.query<{ max: string }>(
+      'SELECT MAX(order_number) AS max FROM orders WHERE order_number LIKE $1',
+      [`DTJ-${day ?? ''}-%`],
+    )
+    const next = await placeOrder()
+
+    const expectedSeq = Number.parseInt(dayMax.rows[0]?.max.slice(-5) ?? '0', 10) + 1
+    expect(Number.parseInt(seq ?? '0', 10)).toBeGreaterThan(0)
+    expect(next).toBe(`DTJ-${day ?? ''}-${String(expectedSeq).padStart(5, '0')}`)
   })
 
   it('AC4 — PriceOrStockChangedError для ВСЕХ групп запроса → HTTP-статус ответа ВСЁ РАВНО 200 (не 409), ошибка живёт в failedGroups', async () => {

@@ -37,6 +37,7 @@ import type { DeliveryFacadePort } from '@/modules/orders/application/ports/deli
 import type { UserAddressFacadePort } from '@/modules/orders/application/ports/user-address-facade.port.js'
 import type { PrescriptionsFacadePort } from '@/modules/orders/application/ports/prescriptions-facade.port.js'
 import type { AnalyticsFacadePort } from '@/modules/orders/application/ports/analytics-facade.port.js'
+import { ClearOrderedCartItemsService } from './clear-ordered-cart-items.service.js'
 import { RecordOrdersPlacedService } from './record-orders-placed.service.js'
 import type { OrderNumberGeneratorPort } from '@/shared-kernel/application/ports/order-number-generator.port.js'
 import type { OrdersUnitOfWorkPort } from '@/modules/orders/application/ports/unit-of-work.port.js'
@@ -58,7 +59,11 @@ import { CheckoutUseCase } from './checkout.use-case.js'
 
 const DEFAULT_COD_LIMIT_DIRAM = 1_000_000n
 const DEFAULT_COMMISSION_BPS = 500
-const DEFAULT_ENABLED_PAYMENT_METHODS: readonly OrderPaymentMethod[] = ['cash_courier', 'alif_mobi', 'dc_next']
+const DEFAULT_ENABLED_PAYMENT_METHODS: readonly OrderPaymentMethod[] = [
+  'cash_courier',
+  'alif_mobi',
+  'dc_next',
+]
 
 const NOW = new Date('2026-09-02T12:00:00.000Z')
 const TENANT_ID = 'tenant-1'
@@ -98,7 +103,10 @@ class PassthroughUnitOfWork implements OrdersUnitOfWorkPort {
 }
 
 class InMemoryIdempotencyAttemptAdapter implements IdempotencyAttemptAdapter {
-  private readonly records = new Map<string, { status: 'processing' | 'completed'; result: CheckoutResultDto | null }>()
+  private readonly records = new Map<
+    string,
+    { status: 'processing' | 'completed'; result: CheckoutResultDto | null }
+  >()
 
   findCompleted(userId: string, checkoutAttemptId: string): Promise<CheckoutResultDto | null> {
     const record = this.records.get(this.key(userId, checkoutAttemptId))
@@ -158,7 +166,12 @@ function buildCommand(overrides: Partial<CheckoutCommand> = {}): CheckoutCommand
     customerPhone: '+992900000000',
     cartItemIds: [],
     deliveryAddressId: null,
-    inlineAddress: { addressText: 'Dushanbe, Rudaki 1', landmarkText: null, latitude: 38.5598, longitude: 68.787 },
+    inlineAddress: {
+      addressText: 'Dushanbe, Rudaki 1',
+      landmarkText: null,
+      latitude: 38.5598,
+      longitude: 68.787,
+    },
     deliveryLandmark: null,
     paymentMethod: 'cash_courier',
     prescriptionIds: [],
@@ -224,7 +237,9 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
     reserveStock,
     releaseStock: vi.fn<InventoryFacadePort['releaseStock']>().mockResolvedValue(undefined),
     hasExpiredReservedBatch: vi.fn<InventoryFacadePort['hasExpiredReservedBatch']>().mockResolvedValue(false),
-    findExpiredReservedItemIds: vi.fn<InventoryFacadePort['findExpiredReservedItemIds']>().mockResolvedValue([]),
+    findExpiredReservedItemIds: vi
+      .fn<InventoryFacadePort['findExpiredReservedItemIds']>()
+      .mockResolvedValue([]),
     getStockQuantity: vi.fn<InventoryFacadePort['getStockQuantity']>().mockResolvedValue(100),
     reserveForOrder: vi.fn<InventoryFacadePort['reserveForOrder']>(),
     reconcileZeroStock: vi.fn<InventoryFacadePort['reconcileZeroStock']>(),
@@ -240,11 +255,15 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
 
   // DTJ-228/229/230 — реальные application-сервисы поверх моков портов (не моки самих
   // сервисов): unit-набор проверяет РЕАЛЬНУЮ оркестрацию `CheckoutUseCase`, не подменяет её.
-  const getCodLimitDiram = vi.fn<TenancyFacadePort['getCodLimitDiram']>().mockResolvedValue(overrides.codLimitDiram ?? DEFAULT_COD_LIMIT_DIRAM)
+  const getCodLimitDiram = vi
+    .fn<TenancyFacadePort['getCodLimitDiram']>()
+    .mockResolvedValue(overrides.codLimitDiram ?? DEFAULT_COD_LIMIT_DIRAM)
   const getEnabledPaymentMethods = vi
     .fn<TenancyFacadePort['getEnabledPaymentMethods']>()
     .mockResolvedValue(overrides.enabledPaymentMethods ?? DEFAULT_ENABLED_PAYMENT_METHODS)
-  const resolveCommissionRate = vi.fn<TenancyFacadePort['resolveCommissionRate']>().mockResolvedValue(DEFAULT_COMMISSION_BPS)
+  const resolveCommissionRate = vi
+    .fn<TenancyFacadePort['resolveCommissionRate']>()
+    .mockResolvedValue(DEFAULT_COMMISSION_BPS)
   const tenancyFacade: TenancyFacadePort = {
     resolveCommissionRate,
     getBrandName: vi.fn<TenancyFacadePort['getBrandName']>().mockResolvedValue(BRAND_NAME),
@@ -257,7 +276,9 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
     getHandoverOtpRegenerateMinIntervalSeconds: vi.fn(),
   }
 
-  const deliveryFacade: DeliveryFacadePort = { calculateFee: vi.fn<DeliveryFacadePort['calculateFee']>().mockResolvedValue(0n) }
+  const deliveryFacade: DeliveryFacadePort = {
+    calculateFee: vi.fn<DeliveryFacadePort['calculateFee']>().mockResolvedValue(0n),
+  }
 
   const getUserAddressById = vi.fn<UserAddressFacadePort['getById']>().mockResolvedValue(null)
   const userAddressFacade: UserAddressFacadePort = { getById: getUserAddressById }
@@ -292,6 +313,7 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
     new PaymentMethodEnabledPolicyService(tenancyFacade),
     new DetectPriceDriftService(),
     new RecordOrdersPlacedService(analyticsFacade),
+    new ClearOrderedCartItemsService(cartRepo),
   )
 
   return {
@@ -355,7 +377,9 @@ describe('CheckoutUseCase', () => {
     seedCart(h, [itemA, itemB])
     h.reserveStock.mockImplementation((pharmacyId, items) => {
       if (pharmacyId === PHARMACY_B) {
-        return Promise.resolve(err({ code: ErrorCode.INSUFFICIENT_STOCK, medicineId: items[0]?.medicineId ?? '' }))
+        return Promise.resolve(
+          err({ code: ErrorCode.INSUFFICIENT_STOCK, medicineId: items[0]?.medicineId ?? '' }),
+        )
       }
       return Promise.resolve(
         ok(
@@ -374,11 +398,64 @@ describe('CheckoutUseCase', () => {
     expect(result.orders).toHaveLength(1)
     expect(result.orders[0]?.pharmacyId).toBe(PHARMACY_A)
     expect(result.failedGroups).toHaveLength(1)
-    expect(result.failedGroups[0]).toMatchObject({ pharmacyId: PHARMACY_B, reason: ErrorCode.INSUFFICIENT_STOCK })
+    expect(result.failedGroups[0]).toMatchObject({
+      pharmacyId: PHARMACY_B,
+      reason: ErrorCode.INSUFFICIENT_STOCK,
+    })
     // Заказ А реально сохранён — не только в ответе, но и в репозитории (без отката).
     const savedA = await h.orderRepo.findById(TENANT_ID, result.orders[0]?.orderId ?? '')
     expect(savedA).not.toBeNull()
     expect(savedA?.pharmacyId).toBe(PHARMACY_A)
+  })
+
+  describe('очистка корзины после оформления', () => {
+    it('успешные группы удаляются из корзины, повторный findItemsByIds их не находит', async () => {
+      const h = makeHarness()
+      const itemA = cartItem({ pharmacyId: PHARMACY_A })
+      const itemB = cartItem({ pharmacyId: PHARMACY_B })
+      seedCart(h, [itemA, itemB])
+
+      await h.useCase.execute(buildCommand({ cartItemIds: [itemA.id, itemB.id] }))
+
+      expect(await h.cartRepo.findItemsByIds(TENANT_ID, [itemA.id, itemB.id])).toEqual([])
+    })
+
+    it('частичный успех: позиции неудавшейся группы остаются, оформленной - удаляются', async () => {
+      const h = makeHarness()
+      const itemA = cartItem({ pharmacyId: PHARMACY_A })
+      const itemB = cartItem({ pharmacyId: PHARMACY_B })
+      seedCart(h, [itemA, itemB])
+      h.reserveStock.mockImplementation((pharmacyId, items) =>
+        Promise.resolve(
+          pharmacyId === PHARMACY_B
+            ? err({ code: ErrorCode.INSUFFICIENT_STOCK, medicineId: items[0]?.medicineId ?? '' })
+            : ok(
+                items.map((item, index) => ({
+                  medicineId: item.medicineId,
+                  inventoryBatchId: `batch-${String(index)}`,
+                  quantity: item.quantity,
+                  unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM,
+                })),
+              ),
+        ),
+      )
+
+      await h.useCase.execute(buildCommand({ cartItemIds: [itemA.id, itemB.id] }))
+
+      const remaining = await h.cartRepo.findItemsByIds(TENANT_ID, [itemA.id, itemB.id])
+      expect(remaining.map((item) => item.id)).toEqual([itemB.id])
+    })
+
+    it('сбой очистки корзины не ломает уже созданный заказ', async () => {
+      const h = makeHarness()
+      const itemA = cartItem({ pharmacyId: PHARMACY_A })
+      seedCart(h, [itemA])
+      vi.spyOn(h.cartRepo, 'deleteItemsByIds').mockRejectedValue(new Error('db down'))
+
+      const result = await h.useCase.execute(buildCommand({ cartItemIds: [itemA.id] }))
+
+      expect(result.orders).toHaveLength(1)
+    })
   })
 
   it('AC3 — корзина только из товаров неактивной аптеки → 422 NO_ORDERABLE_ITEMS, ни один заказ не создан', async () => {
@@ -387,7 +464,9 @@ describe('CheckoutUseCase', () => {
     seedCart(h, [item])
     h.isPharmacyActive.mockResolvedValue(false)
 
-    await expect(h.useCase.execute(buildCommand({ cartItemIds: [item.id] }))).rejects.toBeInstanceOf(NoOrderableItemsError)
+    await expect(h.useCase.execute(buildCommand({ cartItemIds: [item.id] }))).rejects.toBeInstanceOf(
+      NoOrderableItemsError,
+    )
   })
 
   it('AC4 — non-cash, ЕДИНСТВЕННАЯ группа, createInvoice таймаутит → заказ создан pending_payment, paymentPending: true, без paymentTransactionId', async () => {
@@ -395,9 +474,16 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     seedCart(h, [item])
     // Никогда не резолвится — симулирует зависший вызов провайдера, `withTimeout` обязан прервать по таймауту.
-    h.createInvoice.mockImplementation(() => new Promise(() => { void 0 }))
+    h.createInvoice.mockImplementation(
+      () =>
+        new Promise(() => {
+          void 0
+        }),
+    )
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }),
+    )
 
     expect(result.orders).toHaveLength(1)
     expect(result.orders[0]?.paymentPending).toBe(true)
@@ -412,9 +498,14 @@ describe('CheckoutUseCase', () => {
     const h = makeHarness()
     const item = cartItem({ pharmacyId: PHARMACY_A })
     seedCart(h, [item])
-    h.createInvoice.mockResolvedValue({ ok: true, value: { providerRef: 'p1', qrPayload: 'q', expiresAt: new Date() } })
+    h.createInvoice.mockResolvedValue({
+      ok: true,
+      value: { providerRef: 'p1', qrPayload: 'q', expiresAt: new Date() },
+    })
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }),
+    )
 
     const description = h.createInvoice.mock.calls[0]?.[0].description
     expect(description).toBe(`${BRAND_NAME} order ${result.orders[0]?.orderNumber ?? ''}`)
@@ -439,7 +530,9 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     seedCart(h, [item])
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'cash_courier' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [item.id], paymentMethod: 'cash_courier' }),
+    )
 
     expect(result.orders[0]?.status).toBe('confirmed')
     expect(result.orders[0]?.paymentPending).toBe(false)
@@ -451,7 +544,9 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     seedCart(h, [item])
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'cash_courier' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [item.id], paymentMethod: 'cash_courier' }),
+    )
 
     expect(h.appendAll).toHaveBeenCalledTimes(1)
     const [tenantId, events] = h.appendAll.mock.calls[0] ?? []
@@ -461,12 +556,24 @@ describe('CheckoutUseCase', () => {
 
   it('Ownership: cartItemIds чужой корзины (другой customerId) → ForbiddenError, заказ не создан', async () => {
     const h = makeHarness()
-    h.cartRepo.seedCart({ id: 'cart-2', tenantId: TENANT_ID, customerId: 'other-customer', sessionToken: null })
+    h.cartRepo.seedCart({
+      id: 'cart-2',
+      tenantId: TENANT_ID,
+      customerId: 'other-customer',
+      sessionToken: null,
+    })
     const item = cartItem({ cartId: 'cart-2', pharmacyId: PHARMACY_A })
     h.cartRepo.seedItem(item)
-    h.catalog.setSnapshot({ medicineId: item.medicineId, unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM, isPrescriptionRequired: false, controlCategory: 'none' })
+    h.catalog.setSnapshot({
+      medicineId: item.medicineId,
+      unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
 
-    await expect(h.useCase.execute(buildCommand({ cartItemIds: [item.id] }))).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(h.useCase.execute(buildCommand({ cartItemIds: [item.id] }))).rejects.toBeInstanceOf(
+      ForbiddenError,
+    )
   })
 
   it('DTJ-228 — commissionBps резолвится через TenancyFacadePort и персистируется НЕНУЛЕВЫМ, billingStrategy=single_invoice', async () => {
@@ -474,7 +581,9 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     seedCart(h, [item])
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }),
+    )
 
     expect(h.resolveCommissionRate).toHaveBeenCalledWith(TENANT_ID, null, 'otc')
     const saved = await h.orderRepo.findById(TENANT_ID, result.orders[0]?.orderId ?? '')
@@ -509,7 +618,12 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     h.cartRepo.seedCart({ id: CART_ID, tenantId: TENANT_ID, customerId: CUSTOMER_ID, sessionToken: null })
     h.cartRepo.seedItem(item)
-    h.catalog.setSnapshot({ medicineId: item.medicineId, unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM, isPrescriptionRequired: true, controlCategory: 'none' })
+    h.catalog.setSnapshot({
+      medicineId: item.medicineId,
+      unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM,
+      isPrescriptionRequired: true,
+      controlCategory: 'none',
+    })
     h.isVerifiedFor.mockResolvedValue(true) // верифицирован — COD запрещён для Rx НЕЗАВИСИМО от верификации (SRS-DOM-156)
 
     await expect(
@@ -523,7 +637,12 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A, quantity: 6 })
     h.cartRepo.seedCart({ id: CART_ID, tenantId: TENANT_ID, customerId: CUSTOMER_ID, sessionToken: null })
     h.cartRepo.seedItem(item)
-    h.catalog.setSnapshot({ medicineId: item.medicineId, unitPriceDiram: 10_000n, isPrescriptionRequired: false, controlCategory: 'none' })
+    h.catalog.setSnapshot({
+      medicineId: item.medicineId,
+      unitPriceDiram: 10_000n,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
 
     await expect(
       h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'cash_courier' })),
@@ -591,14 +710,28 @@ describe('CheckoutUseCase', () => {
     h.cartRepo.seedCart({ id: CART_ID, tenantId: TENANT_ID, customerId: CUSTOMER_ID, sessionToken: null })
     h.cartRepo.seedItem(rxItem)
     h.cartRepo.seedItem(plainItem)
-    h.catalog.setSnapshot({ medicineId: rxItem.medicineId, unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM, isPrescriptionRequired: true, controlCategory: 'none' })
-    h.catalog.setSnapshot({ medicineId: plainItem.medicineId, unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM, isPrescriptionRequired: false, controlCategory: 'none' })
+    h.catalog.setSnapshot({
+      medicineId: rxItem.medicineId,
+      unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM,
+      isPrescriptionRequired: true,
+      controlCategory: 'none',
+    })
+    h.catalog.setSnapshot({
+      medicineId: plainItem.medicineId,
+      unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
     h.isVerifiedFor.mockResolvedValue(false)
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [rxItem.id, plainItem.id], paymentMethod: 'alif_mobi' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [rxItem.id, plainItem.id], paymentMethod: 'alif_mobi' }),
+    )
 
     expect(result.orders).toHaveLength(1)
-    expect(result.meta.excludedItems).toEqual([{ cartItemId: rxItem.id, reason: PRESCRIPTION_NOT_VERIFIED_REASON }])
+    expect(result.meta.excludedItems).toEqual([
+      { cartItemId: rxItem.id, reason: PRESCRIPTION_NOT_VERIFIED_REASON },
+    ])
     const saved = await h.orderRepo.findById(TENANT_ID, result.orders[0]?.orderId ?? '')
     const items = saved?.toSnapshot().items ?? []
     expect(items).toHaveLength(1)
@@ -613,7 +746,12 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     h.cartRepo.seedCart({ id: CART_ID, tenantId: TENANT_ID, customerId: CUSTOMER_ID, sessionToken: null })
     h.cartRepo.seedItem(item)
-    h.catalog.setSnapshot({ medicineId: item.medicineId, unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM, isPrescriptionRequired: true, controlCategory: 'none' })
+    h.catalog.setSnapshot({
+      medicineId: item.medicineId,
+      unitPriceDiram: DEFAULT_UNIT_PRICE_DIRAM,
+      isPrescriptionRequired: true,
+      controlCategory: 'none',
+    })
     h.isVerifiedFor.mockResolvedValue(false)
 
     await expect(
@@ -626,7 +764,9 @@ describe('CheckoutUseCase', () => {
     const item = cartItem({ pharmacyId: PHARMACY_A })
     seedCart(h, [item])
 
-    const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }))
+    const result = await h.useCase.execute(
+      buildCommand({ cartItemIds: [item.id], paymentMethod: 'alif_mobi' }),
+    )
 
     expect(result.orders[0]?.status).toBe('pending_payment')
   })
@@ -640,7 +780,10 @@ describe('CheckoutUseCase', () => {
       // total_amount, deliveryFee сюда не подмешивается). Клиент видел 8_000 (80.00 TJS) для
       // этой аптеки — расхождение > PRICE_DRIFT_TOLERANCE_DIRAM (0).
 
-      const cmd = buildCommand({ cartItemIds: [item.id], expectedTotalDiramByPharmacy: { [PHARMACY_A]: 8_000n } })
+      const cmd = buildCommand({
+        cartItemIds: [item.id],
+        expectedTotalDiramByPharmacy: { [PHARMACY_A]: 8_000n },
+      })
       const result = await h.useCase.execute(cmd)
 
       expect(result.orders).toEqual([])
@@ -675,7 +818,9 @@ describe('CheckoutUseCase', () => {
       const item = cartItem({ pharmacyId: PHARMACY_A, quantity: 2 })
       seedCart(h, [item])
 
-      const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], expectedTotalDiramByPharmacy: {} }))
+      const result = await h.useCase.execute(
+        buildCommand({ cartItemIds: [item.id], expectedTotalDiramByPharmacy: {} }),
+      )
 
       expect(result.orders).toHaveLength(1)
       expect(result.failedGroups).toEqual([])
@@ -730,13 +875,18 @@ describe('CheckoutUseCase', () => {
       const itemA = cartItem({ pharmacyId: PHARMACY_A })
       const itemB = cartItem({ pharmacyId: PHARMACY_B })
       seedCart(h, [itemA, itemB])
-      h.reserveStock.mockResolvedValue(err({ code: ErrorCode.INSUFFICIENT_STOCK, medicineId: itemA.medicineId }))
+      h.reserveStock.mockResolvedValue(
+        err({ code: ErrorCode.INSUFFICIENT_STOCK, medicineId: itemA.medicineId }),
+      )
 
       const result = await h.useCase.execute(buildCommand({ cartItemIds: [itemA.id, itemB.id] }))
 
       expect(result.orders).toEqual([])
       expect(result.failedGroups).toHaveLength(2)
-      expect(result.failedGroups.map((g) => g.reason)).toEqual([ErrorCode.INSUFFICIENT_STOCK, ErrorCode.INSUFFICIENT_STOCK])
+      expect(result.failedGroups.map((g) => g.reason)).toEqual([
+        ErrorCode.INSUFFICIENT_STOCK,
+        ErrorCode.INSUFFICIENT_STOCK,
+      ])
     })
 
     it('ничего не исключалось до сплита ПОТОМУ ЧТО корзина пуста после Rx/pharmacy-suspended исключений (groups.length === 0) — по-прежнему 422 NO_ORDERABLE_ITEMS (регресс существующего AC3/DTJ-230 AC2 не сломан)', async () => {
@@ -757,7 +907,9 @@ describe('CheckoutUseCase', () => {
       const item = cartItem({ pharmacyId: PHARMACY_A })
       seedCart(h, [item])
 
-      const result = await h.useCase.execute(buildCommand({ cartItemIds: [item.id], sessionId: 'session-42' }))
+      const result = await h.useCase.execute(
+        buildCommand({ cartItemIds: [item.id], sessionId: 'session-42' }),
+      )
 
       expect(h.recordOrderPlaced).toHaveBeenCalledWith({
         tenantId: TENANT_ID,
