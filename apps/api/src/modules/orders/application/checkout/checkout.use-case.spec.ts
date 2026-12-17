@@ -37,6 +37,9 @@ import type { DeliveryFacadePort } from '@/modules/orders/application/ports/deli
 import type { UserAddressFacadePort } from '@/modules/orders/application/ports/user-address-facade.port.js'
 import type { PrescriptionsFacadePort } from '@/modules/orders/application/ports/prescriptions-facade.port.js'
 import type { AnalyticsFacadePort } from '@/modules/orders/application/ports/analytics-facade.port.js'
+import { LoadCheckoutItemsService } from './load-checkout-items.service.js'
+import { BuildCheckoutGroupsService } from './build-checkout-groups.service.js'
+import { PrepareCheckoutService } from './prepare-checkout.service.js'
 import { ClearOrderedCartItemsService } from './clear-ordered-cart-items.service.js'
 import { RecordOrdersPlacedService } from './record-orders-placed.service.js'
 import type { OrderNumberGeneratorPort } from '@/shared-kernel/application/ports/order-number-generator.port.js'
@@ -290,8 +293,6 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
   const analyticsFacade: AnalyticsFacadePort = { recordOrderPlaced }
 
   const useCase = new CheckoutUseCase(
-    cartRepo,
-    onboarding,
     catalog,
     inventory,
     payment,
@@ -300,7 +301,6 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
     new PassthroughUnitOfWork(),
     ordersOutbox,
     new FakeOrderNumberGenerator(),
-    new SplitCartByPharmacyUseCase(),
     new InMemoryIdempotencyAttemptAdapter(),
     new FixedClock(),
     new SequentialIdGenerator(),
@@ -308,12 +308,16 @@ function makeHarness(overrides: Partial<HarnessOverrides> = {}): Harness {
     new CalculateOrderCostService(deliveryFacade),
     new ResolveBillingStrategyService(),
     new ResolveDeliveryAddressService(userAddressFacade),
-    new ExcludeUnverifiedRxItemsService(prescriptionsFacade),
-    new CodPolicyService(tenancyFacade),
     new PaymentMethodEnabledPolicyService(tenancyFacade),
     new DetectPriceDriftService(),
     new RecordOrdersPlacedService(analyticsFacade),
     new ClearOrderedCartItemsService(cartRepo),
+    new PrepareCheckoutService(
+      new LoadCheckoutItemsService(cartRepo, onboarding, catalog),
+      new ExcludeUnverifiedRxItemsService(prescriptionsFacade),
+      new CodPolicyService(tenancyFacade),
+    ),
+    new BuildCheckoutGroupsService(onboarding, new SplitCartByPharmacyUseCase()),
   )
 
   return {

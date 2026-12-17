@@ -171,6 +171,9 @@ import { SLA_WATCHDOG_QUEUE_PROVIDER } from './infrastructure/jobs/sla-watchdog.
 import { AnalyticsModule } from '@/modules/analytics/index.js'
 import { ANALYTICS_FACADE_PORT_PROVIDER } from './infrastructure/adapters/analytics-facade.adapter.js'
 import { RecordOrdersPlacedService } from './application/checkout/record-orders-placed.service.js'
+import { LoadCheckoutItemsService } from './application/checkout/load-checkout-items.service.js'
+import { BuildCheckoutGroupsService } from './application/checkout/build-checkout-groups.service.js'
+import { PrepareCheckoutService } from './application/checkout/prepare-checkout.service.js'
 import { ClearOrderedCartItemsService } from './application/checkout/clear-ordered-cart-items.service.js'
 
 /**
@@ -325,6 +328,9 @@ import { ClearOrderedCartItemsService } from './application/checkout/clear-order
     ANALYTICS_FACADE_PORT_PROVIDER,
     RecordOrdersPlacedService,
     ClearOrderedCartItemsService,
+    PrepareCheckoutService,
+    LoadCheckoutItemsService,
+    BuildCheckoutGroupsService,
   ],
   // DTJ-226 (правка приёмки CTO, правило 2 AGENTS.md): без `exports` `OrdersFacade`/
   // `ORDERS_FACADE` были написаны, но физически недостижимы через `imports: [OrdersModule]` —

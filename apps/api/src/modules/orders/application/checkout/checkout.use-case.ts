@@ -61,32 +61,19 @@
  * `execute()`/`runCheckout()` ≤40 строк (C1) — декомпозированы на приватные шаги ниже.
  */
 import { Inject, Injectable } from '@nestjs/common'
-import { DomainError, NoOrderableItemsError, ForbiddenError, type BillingStrategy } from '@dorutj/contracts'
+import { DomainError, NoOrderableItemsError, type BillingStrategy } from '@dorutj/contracts'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { CLOCK, ID_GENERATOR, type Clock, type IdGenerator } from '@/shared-kernel/index.js'
 import {
   ORDER_NUMBER_GENERATOR,
   type OrderNumberGeneratorPort,
 } from '@/shared-kernel/application/ports/order-number-generator.port.js'
-import {
-  CART_REPOSITORY,
-  type CartItemRecord,
-  type CartRepository,
-} from '@/modules/orders/application/cart/ports/cart.repository.port.js'
-import {
-  SplitCartByPharmacyUseCase,
-  type PharmacyGroup,
-  type PricedCartLineItem,
-} from '@/modules/orders/application/cart/split-cart-by-pharmacy.use-case.js'
+import type { PharmacyGroup } from '@/modules/orders/application/cart/split-cart-by-pharmacy.use-case.js'
 import {
   CATALOG_FACADE_PORT,
   type CatalogFacadePort,
   type MedicineOrderSnapshot,
 } from '@/modules/orders/application/ports/catalog-facade.port.js'
-import {
-  ONBOARDING_FACADE_PORT,
-  type OnboardingFacadePort,
-} from '@/modules/orders/application/ports/onboarding-facade.port.js'
 import {
   INVENTORY_FACADE_PORT,
   type InventoryFacadePort,
@@ -119,26 +106,21 @@ import {
   type IdempotencyAttemptAdapter,
 } from '@/modules/orders/application/ports/idempotency-attempt.port.js'
 import { RecordOrdersPlacedService } from './record-orders-placed.service.js'
+import { BuildCheckoutGroupsService } from './build-checkout-groups.service.js'
+import { PrepareCheckoutService } from './prepare-checkout.service.js'
 import { ClearOrderedCartItemsService } from './clear-ordered-cart-items.service.js'
 import type { OrderCreateCommand } from '@/modules/orders/domain/order-create-command.js'
 import { Order } from '@/modules/orders/domain/order.entity.js'
 import { CalculateOrderCostService } from './calculate-order-cost.service.js'
 import { ResolveBillingStrategyService } from './resolve-billing-strategy.service.js'
 import { ResolveDeliveryAddressService } from './resolve-delivery-address.service.js'
-import { ExcludeUnverifiedRxItemsService } from './exclude-unverified-rx-items.service.js'
-import { CodPolicyService } from '@/modules/orders/application/policies/cod-policy.service.js'
 import { PaymentMethodEnabledPolicyService } from '@/modules/orders/application/policies/payment-method-enabled-policy.service.js'
 import { PaymentMethodNotEnabledError } from './errors/payment-method-not-enabled.error.js'
 import { DetectPriceDriftService } from './detect-price-drift.service.js'
 import type { CheckoutCommand } from './dto/checkout-command.dto.js'
-import type {
-  CheckoutExcludedItemDto,
-  CheckoutOrderResultDto,
-  CheckoutResultDto,
-} from './dto/checkout-result.dto.js'
+import type { CheckoutOrderResultDto, CheckoutResultDto } from './dto/checkout-result.dto.js'
 import {
   assertOrderConfirmationInvariant,
-  buildCodPolicyInput,
   buildCostInputItems,
   buildInvoiceDescription,
   buildItemCommands,
@@ -147,14 +129,10 @@ import {
   extractCreatedOrders,
   resolveCommissionRatesByCategory,
   toDushanbeYYMMDD,
-  toRxCheckItems,
   withTimeout,
   type GroupOutcome,
   type ResolvedAddress,
 } from './checkout.util.js'
-
-const PHARMACY_SUSPENDED_REASON = 'PHARMACY_SUSPENDED'
-const ZERO_DIRAM = 0n
 
 /** Объект-параметр `processGroup` (C5, `max-params` ≤3) — весь контекст ОДНОЙ группы. */
 interface ProcessGroupInput {
@@ -183,8 +161,6 @@ export class CheckoutUseCase {
   // место, где ВСЕ они сходятся.
   // eslint-disable-next-line max-params -- см. комментарий выше, C5 недостижим без сокрытия графа зависимостей за фабрикой
   constructor(
-    @Inject(CART_REPOSITORY) private readonly cartRepository: CartRepository,
-    @Inject(ONBOARDING_FACADE_PORT) private readonly onboardingFacade: OnboardingFacadePort,
     @Inject(CATALOG_FACADE_PORT) private readonly catalogFacade: CatalogFacadePort,
     @Inject(INVENTORY_FACADE_PORT) private readonly inventoryFacade: InventoryFacadePort,
     @Inject(PAYMENT_INVOICE_PORT) private readonly paymentInvoice: PaymentInvoicePort,
@@ -193,7 +169,6 @@ export class CheckoutUseCase {
     @Inject(ORDERS_UNIT_OF_WORK) private readonly unitOfWork: OrdersUnitOfWorkPort,
     @Inject(ORDERS_OUTBOX) private readonly ordersOutbox: OrdersOutboxPort,
     @Inject(ORDER_NUMBER_GENERATOR) private readonly orderNumberGenerator: OrderNumberGeneratorPort,
-    @Inject(SplitCartByPharmacyUseCase) private readonly splitCartByPharmacy: SplitCartByPharmacyUseCase,
     @Inject(IDEMPOTENCY_ATTEMPT_ADAPTER) private readonly idempotency: IdempotencyAttemptAdapter,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(ID_GENERATOR) private readonly idGenerator: IdGenerator,
@@ -203,9 +178,6 @@ export class CheckoutUseCase {
     private readonly resolveBillingStrategy: ResolveBillingStrategyService,
     @Inject(ResolveDeliveryAddressService)
     private readonly resolveDeliveryAddress: ResolveDeliveryAddressService,
-    @Inject(ExcludeUnverifiedRxItemsService)
-    private readonly excludeUnverifiedRx: ExcludeUnverifiedRxItemsService,
-    @Inject(CodPolicyService) private readonly codPolicy: CodPolicyService,
     @Inject(PaymentMethodEnabledPolicyService)
     private readonly paymentMethodEnabledPolicy: PaymentMethodEnabledPolicyService,
     // DTJ-231 (SRS-ORD-023), поправка CTO волна 6 — сверка ПО ГРУППЕ (`expectedTotalDiramByPharmacy`)
@@ -216,6 +188,8 @@ export class CheckoutUseCase {
     @Inject(RecordOrdersPlacedService) private readonly recordOrdersPlaced: RecordOrdersPlacedService,
     @Inject(ClearOrderedCartItemsService)
     private readonly clearOrderedCartItems: ClearOrderedCartItemsService,
+    @Inject(PrepareCheckoutService) private readonly prepareCheckout: PrepareCheckoutService,
+    @Inject(BuildCheckoutGroupsService) private readonly buildCheckoutGroups: BuildCheckoutGroupsService,
   ) {}
 
   async execute(cmd: CheckoutCommand): Promise<CheckoutResultDto> {
@@ -241,18 +215,8 @@ export class CheckoutUseCase {
     const codLimitDiram = await this.tenancyFacade.getCodLimitDiram(cmd.tenantId)
     // Бренд для описания счёта — до любой транзакции группы (запрос через общий пул во время чужих tx = self-deadlock).
     const brandName = await this.tenancyFacade.getBrandName(cmd.tenantId)
-    const ownedItems = await this.loadOwnedCartItems(cmd)
-    const { activeItems, excludedItems: suspendedExclusions } =
-      await this.excludeInactivePharmacies(ownedItems)
-    const snapshots = await this.loadSnapshots(activeItems)
-    const { orderableItems, excludedItems: rxExclusions } = await this.excludeUnverifiedRxItems(
-      activeItems,
-      snapshots,
-      cmd,
-    )
-    const excludedItems = [...suspendedExclusions, ...rxExclusions]
-    await this.assertCodPolicyIfCash(cmd, orderableItems, snapshots)
-    const groups = await this.buildPharmacyGroups(orderableItems, snapshots)
+    const { orderableItems, excludedItems, snapshots } = await this.prepareCheckout.prepare(cmd)
+    const groups = await this.buildCheckoutGroups.build(orderableItems, snapshots)
     // SRS-ORD-016 — «ни одной группы для оформления»: проверяется на GROUPS (нечего было даже
     // ПОПРОБОВАТЬ оформить — вся корзина исключена приостановкой/Rx ДО сплита по аптекам), а не
     // на итоговом `orders.length` (DTJ-231, foundIssue). Прежняя проверка `orders.length === 0`
@@ -288,113 +252,6 @@ export class CheckoutUseCase {
     if (!enabled) {
       throw new PaymentMethodNotEnabledError({ paymentMethod: cmd.paymentMethod, tenantId: cmd.tenantId })
     }
-  }
-
-  /** Ownership: `cartItemIds` обязаны существовать И принадлежать `cmd.customerId` (403, «Что сделать» п.2.1). */
-  private async loadOwnedCartItems(cmd: CheckoutCommand): Promise<readonly CartItemRecord[]> {
-    const items = await this.cartRepository.findItemsByIds(cmd.tenantId, cmd.cartItemIds)
-    if (items.length !== cmd.cartItemIds.length) {
-      throw new ForbiddenError('One or more cart items do not exist for this tenant', {
-        checkoutAttemptId: cmd.checkoutAttemptId,
-      })
-    }
-    const cartIds = [...new Set(items.map((item) => item.cartId))]
-    const carts = await Promise.all(
-      cartIds.map((cartId) => this.cartRepository.findById(cmd.tenantId, cartId)),
-    )
-    const ownedCartIds = new Set(
-      carts.filter((cart) => cart?.customerId === cmd.customerId).map((cart) => cart?.id),
-    )
-    if (ownedCartIds.size !== cartIds.length) {
-      throw new ForbiddenError('Cart items do not belong to the requesting customer', {
-        checkoutAttemptId: cmd.checkoutAttemptId,
-      })
-    }
-    return items
-  }
-
-  /** SRS-ORD-018 шаг 2 / SRS-ORD-041 — единая точка проверки приостановки, батч по уникальной аптеке. */
-  private async excludeInactivePharmacies(
-    items: readonly CartItemRecord[],
-  ): Promise<{ activeItems: readonly CartItemRecord[]; excludedItems: readonly CheckoutExcludedItemDto[] }> {
-    const pharmacyIds = [...new Set(items.map((item) => item.pharmacyId))]
-    const activeFlags = new Map(
-      await Promise.all(
-        pharmacyIds.map(async (id) => [id, await this.onboardingFacade.isPharmacyActive(id)] as const),
-      ),
-    )
-    const activeItems = items.filter((item) => activeFlags.get(item.pharmacyId) === true)
-    const excludedItems = items
-      .filter((item) => activeFlags.get(item.pharmacyId) !== true)
-      .map((item) => ({ cartItemId: item.id, reason: PHARMACY_SUSPENDED_REASON }))
-    return { activeItems, excludedItems }
-  }
-
-  /** Один batch-запрос каталога, переиспользуется Rx-исключением (DTJ-230) И группировкой ниже — без N+1/дублей. */
-  private async loadSnapshots(
-    items: readonly CartItemRecord[],
-  ): Promise<ReadonlyMap<string, MedicineOrderSnapshot>> {
-    if (items.length === 0) return new Map()
-    const medicineIds = [...new Set(items.map((item) => item.medicineId))]
-    return this.catalogFacade.getMedicineSnapshot(medicineIds)
-  }
-
-  /** SRS-ORD-018 шаг 4a (DTJ-230) — Rx-исключение ДО расчёта стоимости; ОДИН вызов порта на весь набор. */
-  private async excludeUnverifiedRxItems(
-    items: readonly CartItemRecord[],
-    snapshots: ReadonlyMap<string, MedicineOrderSnapshot>,
-    cmd: CheckoutCommand,
-  ): Promise<{
-    orderableItems: readonly CartItemRecord[]
-    excludedItems: readonly CheckoutExcludedItemDto[]
-  }> {
-    const { orderable, excluded } = await this.excludeUnverifiedRx.exclude(
-      toRxCheckItems(items, snapshots),
-      cmd.prescriptionIds,
-      cmd.customerId,
-    )
-    const orderableIds = new Set(orderable.map((item) => item.cartItemId))
-    return {
-      orderableItems: items.filter((item) => orderableIds.has(item.id)),
-      excludedItems: excluded.map((item) => ({ cartItemId: item.cartItemId, reason: item.reason })),
-    }
-  }
-
-  /**
-   * DTJ-229 — РАННЯЯ проверка ДО транзакции группы (whole-checkout-level 422, `CodPolicyService`
-   * JSDoc): агрегат ПО ВСЕМ заказываемым позициям (после Rx-исключения), приблизительная сумма
-   * без доставки (доставка сейчас всегда `0`, известный пробел `CalculateOrderCostService`
-   * JSDoc — `pharmacyGeoPoint` структурно недоступен, см. `OnboardingFacadePort`) — домен
-   * (`validateCodEligibility`) остаётся точным последним рубежом НА КАЖДУЮ группу отдельно.
-   */
-  private async assertCodPolicyIfCash(
-    cmd: CheckoutCommand,
-    items: readonly CartItemRecord[],
-    snapshots: ReadonlyMap<string, MedicineOrderSnapshot>,
-  ): Promise<void> {
-    if (cmd.paymentMethod !== 'cash_courier' || items.length === 0) {
-      return
-    }
-    const { codItems, totalAmountDiram } = buildCodPolicyInput(items, snapshots)
-    await this.codPolicy.isCodAllowed(codItems, totalAmountDiram, cmd.tenantId)
-  }
-
-  /** SRS-ORD-018 шаг 3 — `SplitCartByPharmacyUseCase` (DTJ-223), переиспользован, не продублирован (DoD DTJ-223 №4). */
-  private async buildPharmacyGroups(
-    items: readonly CartItemRecord[],
-    snapshots: ReadonlyMap<string, MedicineOrderSnapshot>,
-  ): Promise<readonly PharmacyGroup[]> {
-    if (items.length === 0) return []
-    const pharmacyIds = [...new Set(items.map((item) => item.pharmacyId))]
-    const names = await this.onboardingFacade.getPharmacyNames(pharmacyIds)
-    const pricedLines: PricedCartLineItem[] = items.map((item) => ({
-      medicineId: item.medicineId,
-      pharmacyId: item.pharmacyId,
-      pharmacyName: names.get(item.pharmacyId) ?? null,
-      quantity: item.quantity,
-      unitPriceDiram: snapshots.get(item.medicineId)?.unitPriceDiram ?? ZERO_DIRAM,
-    }))
-    return this.splitCartByPharmacy.execute(pricedLines)
   }
 
   /**
@@ -464,12 +321,12 @@ export class CheckoutUseCase {
     }
   }
 
-  private async createAndSaveOrder(
+  /** Расчёт стоимости группы + проверка дрейфа цены + команды позиций; ДО `Order.create()`. */
+  private async priceGroup(
     input: CreateOrderInput,
     commissionRatesByCategory: ReadonlyMap<CommissionCategory, number>,
-  ): Promise<Order> {
-    const { group, cmd, address, billingStrategy, codLimitDiram, snapshots, reservedLines, tx } = input
-    const now = this.clock.now()
+  ) {
+    const { group, cmd, address, snapshots, reservedLines } = input
     const cost = await this.calculateOrderCost.calculate({
       tenantId: cmd.tenantId,
       // TODO: `OnboardingFacadePort` не резолвит принадлежность аптеки к сети/её координаты
@@ -497,6 +354,16 @@ export class CheckoutUseCase {
       idGenerator: this.idGenerator,
       commissionByMedicine,
     })
+    return { cost, items }
+  }
+
+  private async createAndSaveOrder(
+    input: CreateOrderInput,
+    commissionRatesByCategory: ReadonlyMap<CommissionCategory, number>,
+  ): Promise<Order> {
+    const { group, cmd, address, billingStrategy, codLimitDiram, tx } = input
+    const now = this.clock.now()
+    const { cost, items } = await this.priceGroup(input, commissionRatesByCategory)
     const orderNumber = await this.orderNumberGenerator.generate(toDushanbeYYMMDD(now))
     const createCmd: OrderCreateCommand = buildOrderCreateCommand({
       cmd,
