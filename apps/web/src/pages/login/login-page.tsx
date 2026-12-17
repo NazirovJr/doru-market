@@ -6,11 +6,7 @@ import { useLocale } from '@/shared/config/locale-provider'
 import { PhoneStep } from '@/features/auth/ui/phone-step'
 import { CodeStep } from '@/features/auth/ui/code-step'
 import { TelegramStep } from '@/features/auth/ui/telegram-step'
-import {
-  initialState,
-  loginFlowReducer,
-  type LoginFlowState,
-} from '@/features/auth/model/login-flow.model'
+import { initialState, loginFlowReducer, type LoginFlowState } from '@/features/auth/model/login-flow.model'
 
 /**
  * `login-page.tsx` (EP-01, DTJ-028 + DTJ-028.5, SRS-UX-002/014/017/018/019/023/027/043).
@@ -43,12 +39,9 @@ const LoginPage = (): ReactElement => {
   const navigate = useNavigate()
   const [state, dispatch] = useReducer(loginFlowReducer, initialState)
 
-  const handlePhoneSuccess = useCallback(
-    (phone: string, otpRequestId: string): void => {
-      dispatch({ type: 'phoneSubmit', phone, otpRequestId })
-    },
-    [],
-  )
+  const handlePhoneSuccess = useCallback((phone: string, otpRequestId: string): void => {
+    dispatch({ type: 'phoneSubmit', phone, otpRequestId })
+  }, [])
 
   const handleTelegramSuccess = useCallback((): void => {
     // use-telegram-auth уже положил session в стор; нам остаётся редирект.
@@ -71,7 +64,7 @@ const LoginPage = (): ReactElement => {
 
   return (
     <section
-      className="mx-auto flex w-full max-w-md flex-col gap-6 py-8"
+      className="mx-auto mt-4 flex w-full max-w-md flex-col gap-6 rounded-card border border-line bg-surface px-5 py-8 shadow-sm"
       data-testid="login-page"
     >
       <h1 className="sr-only">{t('auth.login.phone_title')}</h1>
@@ -131,10 +124,7 @@ const LockedScreen = ({
 }): ReactElement => {
   return (
     <div className="flex flex-col gap-4" data-testid="locked-screen">
-      <p
-        role="alert"
-        className="text-base text-ink"
-      >
+      <p role="alert" className="text-base text-ink">
         {errorText}
       </p>
       {/* ВАЖНО: НЕТ таймера обратного отсчёта 5 минут (расхождение №2). */}

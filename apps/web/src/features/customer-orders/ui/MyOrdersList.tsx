@@ -19,14 +19,18 @@ const OrderRow = ({ order, locale, t }: OrderRowProps): ReactElement => (
       <Card>
         <div className="flex flex-col gap-2">
           <div className="flex items-start justify-between gap-2">
-            <span className="font-semibold">{t('customer.orders.list.order_title', { orderNumber: order.orderNumber })}</span>
+            <span className="min-w-0 font-bold break-words">
+              {t('customer.orders.list.order_title', { orderNumber: order.orderNumber })}
+            </span>
             <OrderStatusBadge status={order.status} />
           </div>
           <span className="text-sm text-ink-muted">
             {formatDate(new Date(order.createdAt))} · {order.pharmacyName ?? t('cart.pharmacy_unknown_name')}
           </span>
           <div className="flex items-center justify-between gap-2 text-sm">
-            <span className="text-ink-muted">{t('customer.orders.list.items_count', { count: order.itemsCount })}</span>
+            <span className="text-ink-muted">
+              {t('customer.orders.list.items_count', { count: order.itemsCount })}
+            </span>
             <span className="font-semibold">{formatMoney(order.totalAmountDiram, locale)}</span>
           </div>
         </div>
@@ -52,7 +56,13 @@ export const MyOrdersList = (): ReactElement => {
   if (query.isError) {
     return (
       <div data-testid="my-orders-error">
-        <ErrorState t={t} titleKey="ux.error.generic_500" onRetry={() => { void query.refetch() }} />
+        <ErrorState
+          t={t}
+          titleKey="ux.error.generic_500"
+          onRetry={() => {
+            void query.refetch()
+          }}
+        />
       </div>
     )
   }
@@ -60,7 +70,14 @@ export const MyOrdersList = (): ReactElement => {
   if (orders.length === 0) {
     return (
       <div data-testid="my-orders-empty">
-        <EmptyState t={t} titleKey="ux.empty.orders" ctaLabelKey="customer.orders.list.empty_cta" onCtaClick={() => { void navigate('/') }} />
+        <EmptyState
+          t={t}
+          titleKey="ux.empty.orders"
+          ctaLabelKey="customer.orders.list.empty_cta"
+          onCtaClick={() => {
+            void navigate('/')
+          }}
+        />
       </div>
     )
   }
@@ -72,7 +89,14 @@ export const MyOrdersList = (): ReactElement => {
         ))}
       </ul>
       {query.hasNextPage ? (
-        <Button variant="secondary" loading={query.isFetchingNextPage} onClick={() => { void query.fetchNextPage() }} data-testid="my-orders-load-more">
+        <Button
+          variant="secondary"
+          loading={query.isFetchingNextPage}
+          onClick={() => {
+            void query.fetchNextPage()
+          }}
+          data-testid="my-orders-load-more"
+        >
           {t('customer.orders.list.load_more')}
         </Button>
       ) : null}
