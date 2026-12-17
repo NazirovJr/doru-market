@@ -24,7 +24,19 @@
  * (`JwtClaims.sub`) — курьерская личность резолвится через `ReturnsOrdersPort.getCourierIdForUser`
  * ПЕРЕД проверкой владения (см. JSDoc порта, DTJ-275 foundIssue).
  */
-import { Body, Controller, Get, HttpCode, Inject, InternalServerErrorException, Param, ParseUUIDPipe, Post, Query, UseGuards } from '@nestjs/common'
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Inject,
+  InternalServerErrorException,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common'
 import {
   cursorQuerySchema,
   decodeCursor,
@@ -46,8 +58,16 @@ import { Idempotent } from '@/common/http/decorators/idempotent.decorator.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
 import { AuthGuard, CurrentUser, Roles, RolesGuard, type JwtClaims } from '@/modules/auth/index.js'
 import { TenantContext } from '@/common/context/tenant-context.js'
-import { RETURNS_REPOSITORY, type ReturnsRepositoryPort, type OrderReturn } from '../application/ports/returns-repository.port.js'
-import { RETURNS_ORDERS_PORT, type ReturnsOrdersPort, type OrderReturnContext } from '../application/ports/orders-facade.port.js'
+import {
+  RETURNS_REPOSITORY,
+  type ReturnsRepositoryPort,
+  type OrderReturn,
+} from '../application/ports/returns-repository.port.js'
+import {
+  RETURNS_ORDERS_PORT,
+  type ReturnsOrdersPort,
+  type OrderReturnContext,
+} from '../application/ports/orders-facade.port.js'
 import { OrderReturnsReportQueryService } from '../application/services/order-returns-report-query.service.js'
 import { RequestReturnUseCase } from '../application/use-cases/request-return.use-case.js'
 import { MarkReturnInTransitUseCase } from '../application/use-cases/mark-return-in-transit.use-case.js'
@@ -60,7 +80,10 @@ import { RequestReturnRequestSchema, type RequestReturnRequest } from './dto/req
 import { MarkInTransitRequestSchema, type MarkInTransitRequest } from './dto/mark-in-transit.dto.js'
 import { ConfirmReturnRequestSchema, type ConfirmReturnRequest } from './dto/confirm-return.dto.js'
 import { RejectReturnRequestSchema, type RejectReturnRequest } from './dto/reject-return.dto.js'
-import { AdminOverrideReturnRequestSchema, type AdminOverrideReturnRequest } from './dto/admin-override-return.dto.js'
+import {
+  AdminOverrideReturnRequestSchema,
+  type AdminOverrideReturnRequest,
+} from './dto/admin-override-return.dto.js'
 import { toOrderReturnDto } from './mappers/order-return.mapper.js'
 
 const ID_PARSE_UUID = new ParseUUIDPipe({ version: '4' })
@@ -91,7 +114,8 @@ export class OrderReturnsController {
     @Inject(RETURNS_ORDERS_PORT) private readonly ordersPort: ReturnsOrdersPort,
     @Inject(RequestReturnUseCase) private readonly requestReturn: RequestReturnUseCase,
     @Inject(MarkReturnInTransitUseCase) private readonly markInTransit: MarkReturnInTransitUseCase,
-    @Inject(ConfirmReturnReceivedUseCase) private readonly confirmReturnReceived: ConfirmReturnReceivedUseCase,
+    @Inject(ConfirmReturnReceivedUseCase)
+    private readonly confirmReturnReceived: ConfirmReturnReceivedUseCase,
     @Inject(RejectReturnUseCase) private readonly rejectReturn: RejectReturnUseCase,
     @Inject(AdminOverrideReturnUseCase) private readonly adminOverrideReturn: AdminOverrideReturnUseCase,
     @Inject(RetryReturnTransitUseCase) private readonly retryTransit: RetryReturnTransitUseCase,
@@ -115,7 +139,9 @@ export class OrderReturnsController {
     }
     const actor = await this.resolveActor(tenantId, claims)
     if (!this.policy.canRequest(actor, order)) {
-      throw new ForbiddenError('Actor is not allowed to request a return for this order', { orderId: body.orderId })
+      throw new ForbiddenError('Actor is not allowed to request a return for this order', {
+        orderId: body.orderId,
+      })
     }
     const result = await this.requestReturn.execute({
       tenantId,
@@ -146,7 +172,12 @@ export class OrderReturnsController {
       claims,
       check: (actor, order) => this.policy.canDispatch(actor, order),
     })
-    await this.markInTransit.execute({ tenantId, returnId: id, orderId: orderReturn.orderId, courierId: body.courierId })
+    await this.markInTransit.execute({
+      tenantId,
+      returnId: id,
+      orderId: orderReturn.orderId,
+      courierId: body.courierId,
+    })
     return ok(toOrderReturnDto(await this.mustFindReturn(id)))
   }
 
@@ -159,7 +190,12 @@ export class OrderReturnsController {
     @Body(new ZodValidationPipe(ConfirmReturnRequestSchema)) body: ConfirmReturnRequest,
   ): Promise<SuccessEnvelope<OrderReturnDto>> {
     const tenantId = resolveTenantId()
-    await this.loadReturnAndAuthorize({ tenantId, returnId: id, claims, check: (actor, order) => this.policy.canConfirmOrReject(actor, order) })
+    await this.loadReturnAndAuthorize({
+      tenantId,
+      returnId: id,
+      claims,
+      check: (actor, order) => this.policy.canConfirmOrReject(actor, order),
+    })
     await this.confirmReturnReceived.execute({
       tenantId,
       returnId: id,
@@ -180,7 +216,12 @@ export class OrderReturnsController {
     @Body(new ZodValidationPipe(RejectReturnRequestSchema)) body: RejectReturnRequest,
   ): Promise<SuccessEnvelope<OrderReturnDto>> {
     const tenantId = resolveTenantId()
-    await this.loadReturnAndAuthorize({ tenantId, returnId: id, claims, check: (actor, order) => this.policy.canConfirmOrReject(actor, order) })
+    await this.loadReturnAndAuthorize({
+      tenantId,
+      returnId: id,
+      claims,
+      check: (actor, order) => this.policy.canConfirmOrReject(actor, order),
+    })
     await this.rejectReturn.execute({ tenantId, returnId: id, reason: body.reason })
     return ok(toOrderReturnDto(await this.mustFindReturn(id)))
   }
@@ -222,7 +263,12 @@ export class OrderReturnsController {
       claims,
       check: (actor, order) => this.policy.canDispatch(actor, order),
     })
-    await this.retryTransit.execute({ tenantId, returnId: id, orderId: orderReturn.orderId, courierId: body.courierId })
+    await this.retryTransit.execute({
+      tenantId,
+      returnId: id,
+      orderId: orderReturn.orderId,
+      courierId: body.courierId,
+    })
     return ok(toOrderReturnDto(await this.mustFindReturn(id)))
   }
 
@@ -248,19 +294,32 @@ export class OrderReturnsController {
       hasMore: result.hasMore,
       limit,
     }
-    return ok({ items: result.items.map(toOrderReturnDto) }, { pagination })
+    return ok(
+      { items: result.items.map((item) => toOrderReturnDto(item, result.orderNumbers.get(item.orderId))) },
+      { pagination },
+    )
   }
 
   @Get(':id')
   @Roles('customer', 'pharmacist', 'super_admin')
-  public async findOne(@Param('id', ID_PARSE_UUID) id: string, @CurrentUser() claims: JwtClaims): Promise<SuccessEnvelope<OrderReturnDto>> {
+  public async findOne(
+    @Param('id', ID_PARSE_UUID) id: string,
+    @CurrentUser() claims: JwtClaims,
+  ): Promise<SuccessEnvelope<OrderReturnDto>> {
     const tenantId = resolveTenantId()
-    await this.loadReturnAndAuthorize({ tenantId, returnId: id, claims, check: (actor, order) => this.policy.canRead(actor, order) })
+    await this.loadReturnAndAuthorize({
+      tenantId,
+      returnId: id,
+      claims,
+      check: (actor, order) => this.policy.canRead(actor, order),
+    })
     return ok(toOrderReturnDto(await this.mustFindReturn(id)))
   }
 
   /** DTO↔command маппинг — единая проверка владения для эндпоинтов, действующих на УЖЕ существующий возврат (не `POST /`, у него своя ветка — заказ известен из тела, не из `:id`). */
-  private async loadReturnAndAuthorize(input: LoadReturnAndAuthorizeInput): Promise<LoadReturnAndAuthorizeResult> {
+  private async loadReturnAndAuthorize(
+    input: LoadReturnAndAuthorizeInput,
+  ): Promise<LoadReturnAndAuthorizeResult> {
     const { tenantId, returnId, claims, check } = input
     const orderReturn = await this.mustFindReturn(returnId)
     const order = await this.ordersPort.getOrderForReturn(tenantId, orderReturn.orderId)
@@ -284,8 +343,15 @@ export class OrderReturnsController {
 
   /** См. JSDoc файла «courier-ветка `POST /`» — `courierId` резолвится ТОЛЬКО для роли `courier` (лишний запрос иначе). */
   private async resolveActor(tenantId: string, claims: JwtClaims): Promise<ReturnsPolicyActor> {
-    const courierId = claims.role === 'courier' ? await this.ordersPort.getCourierIdForUser(tenantId, claims.sub) : null
-    return { role: claims.role, pharmacyId: claims.pharmacyId, chainId: claims.chainId, userId: claims.sub, courierId }
+    const courierId =
+      claims.role === 'courier' ? await this.ordersPort.getCourierIdForUser(tenantId, claims.sub) : null
+    return {
+      role: claims.role,
+      pharmacyId: claims.pharmacyId,
+      chainId: claims.chainId,
+      userId: claims.sub,
+      courierId,
+    }
   }
 }
 

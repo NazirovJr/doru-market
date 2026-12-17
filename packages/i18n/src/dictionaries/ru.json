@@ -185,7 +185,7 @@
   "pharmacy.returns.list.section.rejected": "Отклонённые — ожидают повторной попытки",
   "pharmacy.returns.list.empty.in_transit": "Нет возвратов в пути",
   "pharmacy.returns.list.empty.rejected": "Нет отклонённых возвратов",
-  "pharmacy.returns.card.order_label": "Заказ {orderId}",
+  "pharmacy.returns.card.order_label": "Заказ {orderNumber}",
   "pharmacy.returns.card.requested_at": "Запрошен: {date}",
   "pharmacy.returns.card.confirm_cta": "Принять возврат",
   "pharmacy.returns.card.reject_cta": "Отклонить",

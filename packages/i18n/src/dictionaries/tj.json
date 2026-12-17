@@ -185,7 +185,7 @@
   "pharmacy.returns.list.section.rejected": "Рад шуда — дар интизори кӯшиши дубора",
   "pharmacy.returns.list.empty.in_transit": "Бозгашти дар роҳ нест",
   "pharmacy.returns.list.empty.rejected": "Бозгашти радшуда нест",
-  "pharmacy.returns.card.order_label": "Фармоиши {orderId}",
+  "pharmacy.returns.card.order_label": "Фармоиши {orderNumber}",
   "pharmacy.returns.card.requested_at": "Дархост шуд: {date}",
   "pharmacy.returns.card.confirm_cta": "Бозгаштро қабул кардан",
   "pharmacy.returns.card.reject_cta": "Рад кардан",

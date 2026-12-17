@@ -31,6 +31,8 @@ export interface FindIncomingScope {
 export interface FindIncomingResult {
   readonly items: readonly OrderReturn[]
   readonly hasMore: boolean
+  /** orderId → человекочитаемый номер заказа (`orders.order_number`) для строк страницы. */
+  readonly orderNumbers: ReadonlyMap<string, string>
 }
 
 export interface ReturnsRepositoryPort {

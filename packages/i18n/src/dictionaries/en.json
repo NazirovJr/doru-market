@@ -185,7 +185,7 @@
   "pharmacy.returns.list.section.rejected": "Rejected — awaiting retry",
   "pharmacy.returns.list.empty.in_transit": "No returns in transit",
   "pharmacy.returns.list.empty.rejected": "No rejected returns",
-  "pharmacy.returns.card.order_label": "Order {orderId}",
+  "pharmacy.returns.card.order_label": "Order {orderNumber}",
   "pharmacy.returns.card.requested_at": "Requested: {date}",
   "pharmacy.returns.card.confirm_cta": "Accept return",
   "pharmacy.returns.card.reject_cta": "Reject",

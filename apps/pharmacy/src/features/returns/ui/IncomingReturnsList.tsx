@@ -133,9 +133,9 @@ interface ReturnCardProps {
 
 const SHORT_ORDER_ID_LENGTH = 8
 
-/** `OrderReturnDto` не несёт номера заказа — показываем укороченный id (первый сегмент UUID). */
-function shortOrderId(orderId: string): string {
-  return orderId.slice(0, SHORT_ORDER_ID_LENGTH).toUpperCase()
+/** Номер заказа для показа; без него (старый ответ API) — укороченный id (первый сегмент UUID). */
+function orderLabel(item: OrderReturnDto): string {
+  return item.orderNumber ?? item.orderId.slice(0, SHORT_ORDER_ID_LENGTH).toUpperCase()
 }
 
 const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardProps): ReactElement => {
@@ -149,7 +149,7 @@ const ReturnCard = ({ item, allowActions, activeAction, onAction }: ReturnCardPr
     <div data-testid="return-card">
       <Card className="flex flex-col gap-2">
         <p className="text-sm font-medium text-ink">
-          {t('pharmacy.returns.card.order_label', { orderId: shortOrderId(item.orderId) })}
+          {t('pharmacy.returns.card.order_label', { orderNumber: orderLabel(item) })}
         </p>
         <p className="text-sm text-ink-muted">{t(`pharmacy.returns.reason.${item.reason}`)}</p>
         <p className="text-xs text-ink-muted">
