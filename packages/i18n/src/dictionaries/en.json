@@ -31,6 +31,7 @@
   "auth.login.admin_role_denied": "You don't have access to the admin dashboard. Contact your system administrator.",
   "ux.error.otp_expired": "Code expired. Request a new one.",
   "ux.error.otp_locked": "Too many wrong attempts. Request a new code.",
+  "ux.error.otp_request_rate_limited": "Too many code requests. Please wait a few minutes and try again.",
   "ux.error.otp_mismatch": "Wrong code. Attempts left: {attemptsLeft}",
   "ux.error.network_offline": "No internet connection. Showing last saved data.",
   "ux.error.generic_500": "Something went wrong. Please try again in a minute.",

@@ -3,6 +3,7 @@ import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useRequestOtp } from '@/features/auth/api/use-request-otp'
 import { HttpError } from '@/shared/api/http-client'
+import { isOtpRequestRateLimited } from '@/features/auth/model/login-flow.model'
 
 /**
  * `phone-step.tsx` (EP-01, DTJ-028, SRS-UX-002/018/019/023).
@@ -91,8 +92,8 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
           if (err instanceof HttpError) {
             if (err.code === 'INVALID_PHONE_FORMAT') {
               setErrorMessage(t('auth.login.phone_hint'))
-            } else if (err.code === 'OTP_REQUEST_RATE_LIMITED') {
-              setErrorMessage(t('ux.error.otp_locked'))
+            } else if (isOtpRequestRateLimited(err)) {
+              setErrorMessage(t('ux.error.otp_request_rate_limited'))
             } else {
               setErrorMessage(t('ux.error.generic_500'))
             }
@@ -115,9 +116,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       <label htmlFor={inputId} className="text-sm font-medium text-ink">
         {t('auth.login.phone_title')}
       </label>
-      <div
-        className="flex min-h-12 items-center gap-2 rounded-md border border-line bg-surface px-3"
-      >
+      <div className="flex min-h-12 items-center gap-2 rounded-md border border-line bg-surface px-3">
         <span className="font-mono text-ink-muted">{PHONE_PREFIX}</span>
         <input
           id={inputId}
