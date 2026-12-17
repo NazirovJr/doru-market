@@ -29,33 +29,31 @@ const SEED_DISPUTE_WINDOW_HOURS = 24
 const SEED_INVENTORY_DELTA_SLA_MINUTES = 5
 const SEED_RETURN_RESTOCK_MIN_REMAINING_DAYS = 30
 
+// Палитра нового дизайна (миграция 0067); жёсткий фолбэк SRS-TEN-015 остаётся серым в `@dorutj/contracts`.
 const NEUTRAL_PALETTE_JSON = JSON.stringify({
-  '--brand-primary': '#64748b',
-  '--brand-primary-hover': '#475569',
-  '--brand-secondary': '#94a3b8',
-  '--brand-accent': '#0ea5e9',
-  '--brand-bg': '#f8fafc',
+  '--brand-primary': '#0b7a5e',
+  '--brand-primary-hover': '#075e48',
+  '--brand-secondary': '#9fd5c2',
+  '--brand-accent': '#b45309',
+  '--brand-bg': '#f4f6f3',
   '--brand-surface': '#ffffff',
-  '--brand-text': '#0f172a',
-  '--brand-text-muted': '#64748b',
-  '--brand-border': '#e2e8f0',
-  '--brand-radius': '8px',
+  '--brand-text': '#13201b',
+  '--brand-text-muted': '#56655f',
+  '--brand-border': '#e3e8e4',
+  '--brand-radius': '12px',
   '--brand-font-family': 'system-ui, sans-serif',
 })
 
 export async function seedNeutralTenant(db: NodePgDatabase): Promise<void> {
   // Idempotent upsert (SRS-DB-037): `ON CONFLICT (id) DO NOTHING` гарантирует,
   // что повторный `pnpm db:seed` не дублирует строку.
-  await db.execute(
-    /* sql */ `
+  await db.execute(/* sql */ `
       INSERT INTO tenants (id, slug, is_neutral, courier_sourcing_mode, custom_domain_status)
       VALUES ('${NEUTRAL_TENANT_ID}', 'neutral', true, 'platform_pool', 'none')
       ON CONFLICT (id) DO NOTHING;
-    `,
-  )
+    `)
 
-  await db.execute(
-    /* sql */ `
+  await db.execute(/* sql */ `
       INSERT INTO tenant_settings (
         tenant_id, brand_name, brand_palette, default_locale,
         cod_limit_diram, hold_period_days, pickup_sla_minutes, pickup_sla_buffer_minutes,
@@ -69,6 +67,5 @@ export async function seedNeutralTenant(db: NodePgDatabase): Promise<void> {
         ${String(SEED_INVENTORY_DELTA_SLA_MINUTES)}, ${String(SEED_RETURN_RESTOCK_MIN_REMAINING_DAYS)}
       )
       ON CONFLICT (tenant_id) DO NOTHING;
-    `,
-  )
+    `)
 }

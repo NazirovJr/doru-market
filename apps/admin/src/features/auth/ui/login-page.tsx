@@ -39,8 +39,13 @@ const LoginPage = (): ReactElement => {
   }, [])
 
   return (
-    <section className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-8" data-testid="login-page">
-      <h1 className="text-center text-xl font-semibold text-ink">{t('auth.login.admin_heading')}</h1>
+    <section
+      className="mx-auto mt-8 flex w-full max-w-md flex-col gap-6 rounded-2xl border border-line bg-surface px-6 py-8 shadow-sm md:mt-16"
+      data-testid="login-page"
+    >
+      <h1 className="text-center text-2xl font-extrabold tracking-tight text-ink">
+        {t('auth.login.admin_heading')}
+      </h1>
       {accessDeniedMessage !== null ? (
         <p role="alert" className="text-sm text-danger-text" data-testid="role-denied-error">
           {accessDeniedMessage}
