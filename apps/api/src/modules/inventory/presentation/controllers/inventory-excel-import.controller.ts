@@ -24,7 +24,17 @@
  * (`GET .../error-report`) читал единый источник. Он идёт мимо `PersistInventorySyncBatchService`: контейнер
  * терминален, `queued`-событие для него было бы ложным.
  */
-import { Controller, HttpCode, HttpException, HttpStatus, Inject, Post, Query, Req, UseGuards } from '@nestjs/common'
+import {
+  Controller,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 // Side-effect type import: регистрирует module augmentation FastifyRequest.parts() из @fastify/multipart
@@ -50,6 +60,7 @@ import {
   type InventorySyncBatchRepository,
 } from '@/modules/inventory/application/ports/inventory-sync-batch.repository.port.js'
 import { PersistInventorySyncBatchService } from '@/modules/inventory/application/services/persist-inventory-sync-batch.service.js'
+import { resolveActingPharmacyId } from '../http/resolve-acting-pharmacy-id.js'
 import { buildExcelImportBatchPlans } from '../mappers/excel-inventory-request-to-command.mapper.js'
 
 const DEFAULT_MIMETYPE = 'application/octet-stream'
@@ -188,22 +199,12 @@ export class InventoryExcelImportController {
     )
   }
 
-  /** См. JSDoc файла «pharmacyId». */
-  private async resolvePharmacyId(claims: JwtClaims, pharmacyIdRaw: string | undefined): Promise<string> {
-    if (claims.pharmacyId !== null) {
-      return claims.pharmacyId
-    }
-    if (claims.chainId === null) {
-      throw validationError('pharmacyId', 'acting user has no associated pharmacy to import into')
-    }
-    if (pharmacyIdRaw === undefined || pharmacyIdRaw.length === 0) {
-      throw validationError('pharmacyId', 'pharmacyId query parameter is required for chain-level pharmacy_admin')
-    }
-    const targetChainId = await this.syncBatchRepository.findPharmacyChainId(pharmacyIdRaw)
-    if (targetChainId !== claims.chainId) {
-      throw forbiddenError('pharmacy does not belong to the caller chain')
-    }
-    return pharmacyIdRaw
+  /** См. `resolveActingPharmacyId`: аптека из токена либо `?pharmacyId=` сетевого pharmacy_admin. */
+  private resolvePharmacyId(claims: JwtClaims, pharmacyIdRaw: string | undefined): Promise<string> {
+    return resolveActingPharmacyId(claims, pharmacyIdRaw, {
+      purpose: 'import into',
+      lookup: this.syncBatchRepository,
+    })
   }
 }
 
@@ -217,10 +218,6 @@ function parseMode(raw: string | null): InventoryExcelImportMode {
 
 function validationError(field: string, message: string): HttpException {
   return new HttpException(fail(ErrorCode.VALIDATION_ERROR, message, { field }), HttpStatus.BAD_REQUEST)
-}
-
-function forbiddenError(message: string): HttpException {
-  return new HttpException(fail(ErrorCode.FORBIDDEN, message), HttpStatus.FORBIDDEN)
 }
 
 /**

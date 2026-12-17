@@ -11,14 +11,15 @@
  * RBAC: только `pharmacy_admin`/`super_admin`, не `pharmacist` — по `12-api-conventions-auth-tenancy.md` §4
  * (`inventory:ingest`), хотя SRS-INV-015 упоминает фармацевта. Меняется в одном месте — `@Roles(...)`.
  *
+ * `pharmacyId` — из `claims.pharmacyId`; сетевой `pharmacy_admin` выбирает аптеку query-параметром `?pharmacyId=`
+ * (аптека обязана быть из его сети, иначе `403`), см. `resolveActingPharmacyId`.
+ *
  * «Товара нет в списке» (SRS-INV-016) здесь не обрабатывается: черновик `catalog_match_queue` создаёт отдельный
  * эндпоинт `catalog`/`moderation`.
  */
-import { Body, Controller, HttpCode, HttpException, HttpStatus, Inject, Post, UseGuards } from '@nestjs/common'
+import { Body, Controller, HttpCode, HttpStatus, Inject, Post, Query, UseGuards } from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import {
-  ErrorCode,
-  fail,
   manualEntryRequestSchema,
   ok,
   type ManualEntryRequest,
@@ -32,6 +33,7 @@ import {
   INVENTORY_SYNC_BATCH_REPOSITORY,
   type InventorySyncBatchRepository,
 } from '@/modules/inventory/application/ports/inventory-sync-batch.repository.port.js'
+import { resolveActingPharmacyId } from '../http/resolve-acting-pharmacy-id.js'
 import { ManualEntryRequestToCommandMapper } from '../mappers/manual-entry-request-to-command.mapper.js'
 
 const ISO_DATE_LENGTH = 10
@@ -53,8 +55,9 @@ export class InventoryManualEntryController {
   async submit(
     @Body(new ZodValidationPipe(manualEntryRequestSchema)) dto: ManualEntryRequest,
     @CurrentUser() claims: JwtClaims,
+    @Query('pharmacyId') pharmacyIdRaw?: string,
   ): Promise<unknown> {
-    const pharmacyId = requirePharmacyId(claims)
+    const pharmacyId = await this.resolvePharmacyId(claims, pharmacyIdRaw)
     const now = this.clock.now()
     const todayIso = now.toISOString().slice(0, ISO_DATE_LENGTH)
     const batchId = randomUUID()
@@ -91,16 +94,12 @@ export class InventoryManualEntryController {
     }
     return ok(response)
   }
-}
 
-function requirePharmacyId(claims: JwtClaims): string {
-  if (claims.pharmacyId === null) {
-    throw new HttpException(
-      fail(ErrorCode.VALIDATION_ERROR, 'acting user has no associated pharmacy to edit inventory for', {
-        field: 'pharmacyId',
-      }),
-      HttpStatus.BAD_REQUEST,
-    )
+  /** См. `resolveActingPharmacyId`: аптека из токена либо `?pharmacyId=` сетевого pharmacy_admin. */
+  private resolvePharmacyId(claims: JwtClaims, pharmacyIdRaw: string | undefined): Promise<string> {
+    return resolveActingPharmacyId(claims, pharmacyIdRaw, {
+      purpose: 'edit inventory for',
+      lookup: this.syncBatchRepository,
+    })
   }
-  return claims.pharmacyId
 }

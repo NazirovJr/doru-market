@@ -10,6 +10,8 @@ export const pharmacyInventoryListQuerySchema = z.object({
   limit: z.coerce.number().int().min(MIN_LIMIT).max(MAX_LIMIT).default(DEFAULT_LIMIT),
   cursor: z.string().optional(),
   'filter[q]': z.string().trim().min(1).optional(),
+  // Только для сетевого pharmacy_admin (pharmacyId в токене = null): аптека своей сети; иначе игнорируется.
+  pharmacyId: z.string().min(1).optional(),
 })
 export type PharmacyInventoryListQuery = z.infer<typeof pharmacyInventoryListQuerySchema>
 
