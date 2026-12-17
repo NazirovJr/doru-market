@@ -25,7 +25,12 @@ function errorProp(hasError: boolean, message: string): { readonly error?: strin
   return hasError ? { error: message } : {}
 }
 
-export const PointEditForm = (): ReactElement => {
+export interface PointEditFormProps {
+  /** Аптека, выбранная сетевым `pharmacy_admin`; `null` — аптека из токена. */
+  readonly pharmacyId?: string | null
+}
+
+export const PointEditForm = ({ pharmacyId }: PointEditFormProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const toast = useToast()
@@ -34,7 +39,7 @@ export const PointEditForm = (): ReactElement => {
   const [medicine, setMedicine] = useState<MedicineSuggestionItem | null>(null)
   const [form, setForm] = useState<PointEditFormState>(INITIAL_POINT_EDIT_STATE)
   const [showMissingStub, setShowMissingStub] = useState(false)
-  const manualEntry = useManualEntry()
+  const manualEntry = useManualEntry(pharmacyId)
   const canSave = canSaveInventory(useAuthStore((state) => state.user?.role))
 
   const today = todayIsoDate()

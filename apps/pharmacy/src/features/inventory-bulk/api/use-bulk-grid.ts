@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query'
 import type { ManualEntryRow, ManualEntryResponse, PharmacyInventoryItemDto } from '@dorutj/contracts'
 import { httpPostJson, httpRequest, HttpError } from '@/shared/api/http-client'
-import { INVENTORY_LIST_QUERY_KEY } from '@/shared/api/inventory-query-keys'
+import { INVENTORY_LIST_QUERY_KEY, withPharmacyQuery } from '@/shared/api/inventory-query-keys'
 
 const BULK_ENTRY_PATH = '/api/v1/inventory-manual-entry'
 const INVENTORY_LIST_PATH = '/api/v1/inventory'
@@ -46,7 +46,11 @@ export function isRowExpiryValid(expiryDate: string, todayIso: string): boolean 
 }
 
 export function isRowValid(row: BulkGridRow, todayIso: string): boolean {
-  return isRowPriceValid(row.priceTjs) && isRowQuantityValid(row.quantity) && isRowExpiryValid(row.expiryDate, todayIso)
+  return (
+    isRowPriceValid(row.priceTjs) &&
+    isRowQuantityValid(row.quantity) &&
+    isRowExpiryValid(row.expiryDate, todayIso)
+  )
 }
 
 export function selectDirtyRows(rows: readonly BulkGridRow[]): readonly BulkGridRow[] {
@@ -57,12 +61,20 @@ export function totalPageCount(rowCount: number, pageSize: number): number {
   return Math.max(1, Math.ceil(rowCount / pageSize))
 }
 
-export function paginateRows(rows: readonly BulkGridRow[], page: number, pageSize: number): readonly BulkGridRow[] {
+export function paginateRows(
+  rows: readonly BulkGridRow[],
+  page: number,
+  pageSize: number,
+): readonly BulkGridRow[] {
   const start = page * pageSize
   return rows.slice(start, start + pageSize)
 }
 
-export function formatMedicineLabel(item: { tradeName: string; dosageForm: string; dosageStrength: string }): string {
+export function formatMedicineLabel(item: {
+  tradeName: string
+  dosageForm: string
+  dosageStrength: string
+}): string {
   return `${item.tradeName} (${item.dosageForm}, ${item.dosageStrength})`
 }
 
@@ -120,8 +132,14 @@ function toInventoryListError(status: number, text: string): HttpError {
 }
 
 // httpRequestJson отбрасывает meta — курсору нужен meta.pagination.nextCursor, поэтому сырой httpRequest.
-async function fetchInventoryPage(cursor: string | null): Promise<InventoryListPageResult> {
+async function fetchInventoryPage(
+  cursor: string | null,
+  pharmacyId: string | null,
+): Promise<InventoryListPageResult> {
   const params = new URLSearchParams({ limit: String(BULK_GRID_PAGE_SIZE) })
+  if (pharmacyId !== null) {
+    params.set('pharmacyId', pharmacyId)
+  }
   if (cursor !== null) {
     params.set('cursor', cursor)
   }
@@ -133,16 +151,27 @@ async function fetchInventoryPage(cursor: string | null): Promise<InventoryListP
   return parseInventoryListSuccess(text)
 }
 
-export function useInventoryList(): UseInfiniteQueryResult<InfiniteData<InventoryListPageResult>, HttpError> {
-  return useInfiniteQuery<InventoryListPageResult, HttpError, InfiniteData<InventoryListPageResult>, typeof INVENTORY_LIST_QUERY_KEY, string | null>({
-    queryKey: INVENTORY_LIST_QUERY_KEY,
-    queryFn: ({ pageParam }) => fetchInventoryPage(pageParam),
+/** `pharmacyId` — аптека, выбранная сетевым `pharmacy_admin`; `null` — аптека берётся сервером из токена. */
+export function useInventoryList(
+  pharmacyId: string | null = null,
+): UseInfiniteQueryResult<InfiniteData<InventoryListPageResult>, HttpError> {
+  return useInfiniteQuery<
+    InventoryListPageResult,
+    HttpError,
+    InfiniteData<InventoryListPageResult>,
+    readonly unknown[],
+    string | null
+  >({
+    queryKey: [...INVENTORY_LIST_QUERY_KEY, pharmacyId],
+    queryFn: ({ pageParam }) => fetchInventoryPage(pageParam, pharmacyId),
     initialPageParam: null,
     getNextPageParam: (lastPage) => lastPage.nextCursor,
   })
 }
 
-export function flattenInventoryPages(data: InfiniteData<InventoryListPageResult> | undefined): readonly BulkGridRow[] {
+export function flattenInventoryPages(
+  data: InfiniteData<InventoryListPageResult> | undefined,
+): readonly BulkGridRow[] {
   if (data === undefined) return []
   return data.pages.flatMap((page) => page.items.map(toBulkGridRowFromServer))
 }
@@ -160,14 +189,16 @@ function toManualEntryRow(row: BulkGridRow): ManualEntryRow {
 }
 
 // Тот же эндпоинт, что точечное редактирование — массовая сетка не отдельный канал, а батч того же manual_entry.
-export function useBulkSave(): UseMutationResult<ManualEntryResponse, HttpError, readonly BulkGridRow[]> {
+export function useBulkSave(
+  pharmacyId: string | null = null,
+): UseMutationResult<ManualEntryResponse, HttpError, readonly BulkGridRow[]> {
   const queryClient = useQueryClient()
   return useMutation<ManualEntryResponse, HttpError, readonly BulkGridRow[]>({
     mutationKey: ['inventory', 'bulk-save'],
     retry: 0,
     mutationFn: (dirtyRows: readonly BulkGridRow[]): Promise<ManualEntryResponse> => {
       const body: BulkSaveRequestBody = { rows: dirtyRows.map(toManualEntryRow) }
-      return httpPostJson<ManualEntryResponse>(BULK_ENTRY_PATH, body)
+      return httpPostJson<ManualEntryResponse>(withPharmacyQuery(BULK_ENTRY_PATH, pharmacyId), body)
     },
     onSuccess: (): void => {
       void queryClient.invalidateQueries({ queryKey: INVENTORY_LIST_QUERY_KEY })

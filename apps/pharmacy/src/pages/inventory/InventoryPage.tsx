@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { useT } from '@dorutj/i18n'
+import { useT, type TranslateFunction } from '@dorutj/i18n'
 import { Tabs, type TabItem } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { PointEditForm } from '@/features/inventory-manual/ui/PointEditForm'
@@ -7,17 +7,40 @@ import { ExcelImportDropzone } from '@/features/inventory-bulk/ui/ExcelImportDro
 import { useAuthStore } from '@/shared/api/auth-store'
 import { canSaveInventory } from '@/shared/auth/inventory-permissions'
 import { BulkEditGrid } from '@/features/inventory-bulk/ui/BulkEditGrid'
+import { ChainPharmacyPicker } from '@/features/inventory-bulk/ui/ChainPharmacyPicker'
+import { useInventoryPharmacyScope } from './use-inventory-pharmacy-scope'
 
 type InventoryTab = 'point_edit' | 'bulk_edit'
 
-const BulkEditPanel = (): ReactElement => {
+const BulkEditPanel = ({ pharmacyId }: { readonly pharmacyId: string | null }): ReactElement => {
   return (
     <div className="flex flex-col gap-6" data-testid="inventory-bulk-edit-panel">
-      <ExcelImportDropzone />
-      <BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" />
+      <ExcelImportDropzone pharmacyId={pharmacyId} />
+      <BulkEditGrid
+        key={pharmacyId ?? 'token'}
+        titleKey="pharmacy.inventory.bulk_edit.grid_title"
+        pharmacyId={pharmacyId}
+      />
     </div>
   )
 }
+
+/** Сетевой `pharmacy_admin` без выбранной аптеки видит подсказку, а не 400 от API. */
+const ScopeHint = ({
+  status,
+  t,
+}: {
+  readonly status: 'loading' | 'needs_selection'
+  readonly t: TranslateFunction
+}): ReactElement => (
+  <p role="status" data-testid="inventory-pharmacy-scope-hint" className="m-0 text-sm text-ink-muted">
+    {t(
+      status === 'loading'
+        ? 'pharmacy.inventory.bulk_edit.pharmacy_loading'
+        : 'pharmacy.inventory.bulk_edit.pharmacy_required_error',
+    )}
+  </p>
+)
 
 /** Фармацевт (`GET /inventory` ему разрешён, запись — нет): только список остатков, без форм ввода. */
 const ReadOnlyInventory = (): ReactElement => {
@@ -41,6 +64,7 @@ const InventoryPage = (): ReactElement => {
   const { t } = useT(locale)
   const canSave = canSaveInventory(useAuthStore((state) => state.user?.role))
   const [tab, setTab] = useState<InventoryTab>('point_edit')
+  const scope = useInventoryPharmacyScope()
 
   const tabs: TabItem[] = [
     { id: 'point_edit', label: t('pharmacy.inventory.tabs.point_edit') },
@@ -63,7 +87,24 @@ const InventoryPage = (): ReactElement => {
         aria-label={t('pharmacy.shell.nav.inventory')}
       />
 
-      {tab === 'point_edit' ? <PointEditForm /> : <BulkEditPanel />}
+      {scope.pharmacies.length > 0 ? (
+        <ChainPharmacyPicker
+          t={t}
+          pharmacies={scope.pharmacies}
+          value={scope.pharmacyId}
+          onChange={scope.selectPharmacy}
+        />
+      ) : null}
+
+      {scope.status === 'ready' ? (
+        tab === 'point_edit' ? (
+          <PointEditForm key={scope.pharmacyId ?? 'token'} pharmacyId={scope.pharmacyId} />
+        ) : (
+          <BulkEditPanel pharmacyId={scope.pharmacyId} />
+        )
+      ) : (
+        <ScopeHint status={scope.status} t={t} />
+      )}
     </section>
   )
 }
