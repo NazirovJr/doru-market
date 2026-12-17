@@ -323,7 +323,7 @@ describe('<BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" /> â€
     expect(screen.queryByTestId('bulk-grid-add-row-button')).not.toBeInTheDocument()
     expect(screen.queryByTestId('bulk-grid-save-button')).not.toBeInTheDocument()
     expect(screen.queryByTestId('bulk-grid-remove-row')).not.toBeInTheDocument()
-    expect(screen.getByTestId('bulk-grid-readonly-hint')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-grid-readonly-hint')).not.toBeInTheDocument()
     expect(screen.getByTestId('bulk-grid-price-input')).toBeDisabled()
   })
 })

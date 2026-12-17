@@ -56,6 +56,7 @@ describe('<InventoryPage /> (DTJ-167/DTJ-168)', () => {
     expect(screen.getByTestId('inventory-bulk-edit-panel')).toBeInTheDocument()
     expect(screen.getByTestId('excel-import-dropzone')).toBeInTheDocument()
     expect(screen.getByTestId('bulk-edit-grid')).toBeInTheDocument()
+    expect(screen.queryByTestId('bulk-grid-readonly-hint')).not.toBeInTheDocument()
     expect(screen.queryByTestId('point-edit-form')).not.toBeInTheDocument()
   })
 

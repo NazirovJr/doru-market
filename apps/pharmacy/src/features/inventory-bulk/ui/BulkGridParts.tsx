@@ -202,16 +202,11 @@ export const AddRowControl = ({
 }: {
   readonly canEdit: boolean
   readonly onClick: () => void
-}): ReactElement => {
+}): ReactElement | null => {
   const { locale } = useLocale()
   const { t } = useT(locale)
-  if (!canEdit) {
-    return (
-      <p role="status" data-testid="bulk-grid-readonly-hint" className="text-sm text-ink-muted">
-        {t('pharmacy.inventory.point_edit.error_insufficient_role')}
-      </p>
-    )
-  }
+  // Без прав кнопки нет, а пояснение «только просмотр» показывает страница — один блок вместо двух.
+  if (!canEdit) return null
   return (
     <Button type="button" variant="secondary" onClick={onClick} data-testid="bulk-grid-add-row-button">
       {t('pharmacy.inventory.bulk_edit.grid_add_row')}
