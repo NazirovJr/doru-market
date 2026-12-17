@@ -68,6 +68,7 @@ import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter.js'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { AppConfigModule } from '@/config/config.module.js'
 import { CatalogModule } from '@/modules/catalog/catalog.module.js'
+import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import { SharedKernelModule } from '@/shared-kernel/shared-kernel.module.js'
 import { LoggerModule } from '@/common/logging/logger.module.js'
 import { DatabaseModule } from '@/infrastructure/database/database.module.js'
@@ -288,6 +289,7 @@ async function createRealCatalogApp(fakeOfferLookup: FakeAnalogOfferLookupAdapte
       DatabaseModule,
       RedisModule,
       FixedTenantContextModule,
+      InventoryModule,
       CatalogModule,
     ],
   })

@@ -47,6 +47,7 @@ import { RedisModule } from '@/infrastructure/redis/redis.module.js'
 import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter.js'
 import { TenantContext, type TenantContextStore } from '@/common/context/tenant-context.js'
 import { CatalogModule } from '@/modules/catalog/catalog.module.js'
+import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import {
   PHARMACY_MAP_REPOSITORY,
   type BboxQuery,
@@ -214,6 +215,7 @@ async function createTestApp(pins: readonly PharmacyMapPin[] = [makePin()]): Pro
       DatabaseModule,
       RedisModule,
       FixedTenantContextModule,
+      InventoryModule,
       CatalogModule,
     ],
   })
@@ -245,7 +247,11 @@ async function createTestApp(pins: readonly PharmacyMapPin[] = [makePin()]): Pro
 }
 
 interface ErrorResponseBody {
-  readonly error: { readonly code: string; readonly message: string; readonly details?: Record<string, unknown> }
+  readonly error: {
+    readonly code: string
+    readonly message: string
+    readonly details?: Record<string, unknown>
+  }
 }
 
 describe('GET /api/v1/pharmacies/map (DTJ-197, SRS-CAT-052/054)', () => {
@@ -304,7 +310,9 @@ describe('GET /api/v1/pharmacies/map (DTJ-197, SRS-CAT-052/054)', () => {
   it('4. medicineId не-uuid → 400 VALIDATION_ERROR', async () => {
     ctx = await createTestApp()
 
-    const res = await request(ctx.httpServer).get(`/api/v1/pharmacies/map?${SMALL_BBOX_QUERY}&medicineId=not-a-uuid`)
+    const res = await request(ctx.httpServer).get(
+      `/api/v1/pharmacies/map?${SMALL_BBOX_QUERY}&medicineId=not-a-uuid`,
+    )
 
     expect(res.status).toBe(400)
     const body = res.body as ErrorResponseBody
@@ -314,9 +322,20 @@ describe('GET /api/v1/pharmacies/map (DTJ-197, SRS-CAT-052/054)', () => {
 
   it('5. валидный medicineId пробрасывается в use case → репозиторий получает его в query', async () => {
     const medicineId = '650e8400-e29b-41d4-a716-446655440111'
-    ctx = await createTestApp([makePin({ offer: { priceDiram: 1500, stockQuantity: 3, lastSyncedAt: '2026-01-01T00:00:00.000Z', isStale: false } })])
+    ctx = await createTestApp([
+      makePin({
+        offer: {
+          priceDiram: 1500,
+          stockQuantity: 3,
+          lastSyncedAt: '2026-01-01T00:00:00.000Z',
+          isStale: false,
+        },
+      }),
+    ])
 
-    const res = await request(ctx.httpServer).get(`/api/v1/pharmacies/map?${SMALL_BBOX_QUERY}&medicineId=${medicineId}`)
+    const res = await request(ctx.httpServer).get(
+      `/api/v1/pharmacies/map?${SMALL_BBOX_QUERY}&medicineId=${medicineId}`,
+    )
 
     expect(res.status).toBe(200)
     expect(ctx.repository.lastQuery?.medicineId).toBe(medicineId)

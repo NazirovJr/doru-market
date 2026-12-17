@@ -6,7 +6,9 @@
  *   - Репозитории, outbox, full-sync и верификация API-ключей привязаны к Drizzle/Redis-реализациям.
  *     `InMemory*`-классы остаются провайдерами для unit-тестов, которые создают их через `new`.
  */
-import { Module } from '@nestjs/common'
+import { Global, Module } from '@nestjs/common'
+import { CatalogModule } from '@/modules/catalog/catalog.module.js'
+import { INVENTORY_CATALOG_FACADE_PROVIDER } from './infrastructure/adapters/catalog-facade.adapter.js'
 import { AuthModule } from '@/modules/auth/auth.module.js'
 import { RedisModule } from '@/infrastructure/redis/redis.module.js'
 import { DomainEventsModule } from '@/common/events/domain-events.module.js'
@@ -71,9 +73,11 @@ import { InMemoryCatalogMatchQueueReadAdapter } from './infrastructure/adapters/
 import { commerceMlParserProvider } from './infrastructure/adapters/commerce-ml-parser.factory.js'
 import { InventoryBatchQueuedEventHandler } from './infrastructure/event-handlers/inventory-batch-queued.handler.js'
 
+// @Global: CatalogModule (AnalogOfferLookupAdapter) берёт InventoryFacade отсюда без импорта — иначе цикл модулей.
+@Global()
 @Module({
   // Явно, хотя модуль глобальный: InventoryBatchQueuedEventHandler нужен реестр и в стендах, собирающих модуль без AppModule.
-  imports: [AuthModule, RedisModule, DomainEventsModule],
+  imports: [AuthModule, RedisModule, DomainEventsModule, CatalogModule],
   providers: [
     // Волна 5, блок C: все шесть портов ниже — Drizzle/Redis, не InMemory
     // (см. addendum в JSDoc модуля выше). `InMemory*`-классы остаются
@@ -82,6 +86,8 @@ import { InventoryBatchQueuedEventHandler } from './infrastructure/event-handler
     { provide: INVENTORY_SYNC_BATCH_REPOSITORY, useClass: DrizzleInventorySyncBatchRepository },
     { provide: PHARMACY_SKU_MAPPING_REPOSITORY, useClass: DrizzlePharmacySkuMappingRepository },
     { provide: INVENTORY_OUTBOX, useClass: DrizzleInventoryOutboxAdapter },
+    // Матчинг строк импорта (штрихкоды + fuzzy) — через публичный фасад catalog; без него batch зависает в queued.
+    INVENTORY_CATALOG_FACADE_PROVIDER,
     { provide: FULL_SYNC_COMPLETION, useClass: DrizzleFullSyncCompletionAdapter },
     { provide: INVENTORY_SYNC_QUEUE, useClass: BullmqInventorySyncQueueAdapter },
     { provide: PHARMACY_API_KEY_VERIFICATION, useClass: DrizzlePharmacyApiKeyVerificationAdapter },
