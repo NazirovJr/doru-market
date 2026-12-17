@@ -284,29 +284,17 @@ export class IngestInventoryBatchWithMatchingUseCase {
   }): boolean {
     const { batchId, row, aggregatesByMedicineId, now, errors } = input
     if (row.resolvedMedicineId === null) return false
+    const fail = (errorCode: InventorySyncRowError['errorCode'], reason: string): false => {
+      errors.push(buildRowError({ batchId, rowIndex: row.rowIndex, errorCode, reason }))
+      return false
+    }
     const aggregate = aggregatesByMedicineId.get(row.resolvedMedicineId)
     if (aggregate === undefined) {
-      errors.push(
-        buildRowError({
-          batchId,
-          rowIndex: row.rowIndex,
-          errorCode: 'medicine_not_found',
-          reason: 'aggregate not found',
-        }),
-      )
-      return false
+      return fail('medicine_not_found', 'aggregate not found')
     }
     const validation = validateRowForDelta(row)
     if (validation !== null) {
-      errors.push(
-        buildRowError({
-          batchId,
-          rowIndex: row.rowIndex,
-          errorCode: validation.code,
-          reason: validation.reason,
-        }),
-      )
-      return false
+      return fail(validation.code, validation.reason)
     }
     const applyResult = aggregate.applyDelta({
       batchNumber: row.batchNumber,
@@ -315,18 +303,7 @@ export class IngestInventoryBatchWithMatchingUseCase {
       expiryDateIso: row.expiresAtIso,
       lastSyncedAt: now,
     })
-    if (applyResult.applied) {
-      return true
-    }
-    errors.push(
-      buildRowError({
-        batchId,
-        rowIndex: row.rowIndex,
-        errorCode: 'duplicate_in_batch',
-        reason: 'stale delta (race with newer batch)',
-      }),
-    )
-    return false
+    return applyResult.applied || fail('duplicate_in_batch', 'stale delta (race with newer batch)')
   }
 
   private async recordRowErrors(errors: readonly InventorySyncRowError[], tx: UnitOfWorkTx): Promise<void> {
