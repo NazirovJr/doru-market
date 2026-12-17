@@ -58,7 +58,9 @@ RUN pnpm --filter @dorutj/api deploy --prod --legacy /out/api \
 # поэтому отдельный dev/e2e-таргет на базе build, а не рантайм.
 FROM build AS seeder
 WORKDIR /repo/apps/api
-CMD ["pnpm", "run", "db:seed"]
+# Пакеты уже собраны в стадии build, а turbo.json в образ не копируется: запускаем сид напрямую,
+# без `pnpm db:seed` (тот перед сидом собирает зависимости через turbo для локального запуска).
+CMD ["pnpm", "exec", "tsx", "src/db/seed/seed-catalog.run.ts"]
 
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production

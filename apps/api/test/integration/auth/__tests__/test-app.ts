@@ -206,7 +206,7 @@ export async function createTestApp(options?: CreateTestAppOptions): Promise<Tes
   app.getHttpAdapter().getInstance().server.setTimeout(config.requestTimeoutMs)
   installDefaultTenantContextHook(app)
   await app.init()
-  await (app).getHttpAdapter().getInstance().ready()
+  await app.getHttpAdapter().getInstance().ready()
   await resetAuthState(app, config)
   const httpServer = app.getHttpServer()
   return {
@@ -294,9 +294,14 @@ async function deleteUsersWithoutRestrictiveReferences(db: DrizzleDb): Promise<v
     from pg_constraint c
     join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
     where c.contype = 'f' and c.confrelid = 'users'::regclass
-      and c.confdeltype in ('r', 'a') and array_length(c.conkey, 1) = 1`)
+      and array_length(c.conkey, 1) = 1
+      and (c.confdeltype in ('r', 'a')
+        -- SET NULL тоже может упасть: на строке сработает CHECK (order_disputes) или запрет UPDATE
+        -- (append-only журналы). Исключение — журналы событий, где auth-сьюты сами оставляют следы.
+        or (c.confdeltype = 'n' and c.conrelid::regclass::text not in ('product_events', 'search_query_log', 'audit_log')))`)
   const guards = refs.rows.map(
-    (r) => sql`not exists (select 1 from ${sql.raw(r.table_name)} t where t.${sql.identifier(r.column_name)} = ${users.id})`,
+    (r) =>
+      sql`not exists (select 1 from ${sql.raw(r.table_name)} t where t.${sql.identifier(r.column_name)} = ${users.id})`,
   )
   await db.delete(users).where(guards.length > 0 ? and(...guards) : undefined)
 }

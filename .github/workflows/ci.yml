@@ -45,7 +45,10 @@ jobs:
       - run: pnpm exec turbo run build --filter='./packages/*' --cache-dir=.turbo
 
       - run: pnpm typecheck
+      # Типизированный eslint по всему монорепо не укладывается в стандартные ~4 ГБ кучи Node (OOM, exit 134).
       - run: pnpm lint
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - run: pnpm arch:check
       - run: pnpm test:arch
 
