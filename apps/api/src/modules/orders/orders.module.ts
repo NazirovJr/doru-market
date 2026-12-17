@@ -38,7 +38,12 @@ import { PAYMENT_INVOICE_PORT } from './application/ports/payment-invoice.port.j
 // Односторонний импорт (orders → payments, НЕ forwardRef — см. JSDoc блока providers).
 import { PaymentsModule } from '@/modules/payments/payments.module.js'
 // DTJ-245 — снимает UnimplementedRefundFacadeAdapter (D-27, см. JSDoc блока providers ниже).
-import { COMMISSION_RATE_RESOLVER, OrderPaymentStatusAdapter, PaymentInvoiceAdapter, RefundFacadeAdapter } from '@/modules/payments/index.js'
+import {
+  COMMISSION_RATE_RESOLVER,
+  OrderPaymentStatusAdapter,
+  PaymentInvoiceAdapter,
+  RefundFacadeAdapter,
+} from '@/modules/payments/index.js'
 import { ORDERS_PAYMENTS_FACADE_PORT } from './application/ports/payments-facade.port.js'
 // DTJ-241 (SRS-PAY-041) — retry-payment живёт здесь (orders), не в payments, см. JSDoc блока providers.
 import { RetryPaymentUseCase } from './application/order-lifecycle/retry-payment.use-case.js'
@@ -166,6 +171,7 @@ import { SLA_WATCHDOG_QUEUE_PROVIDER } from './infrastructure/jobs/sla-watchdog.
 import { AnalyticsModule } from '@/modules/analytics/index.js'
 import { ANALYTICS_FACADE_PORT_PROVIDER } from './infrastructure/adapters/analytics-facade.adapter.js'
 import { RecordOrdersPlacedService } from './application/checkout/record-orders-placed.service.js'
+import { ClearOrderedCartItemsService } from './application/checkout/clear-ordered-cart-items.service.js'
 
 /**
  * **РЕШЕНО (DTJ-242).** `@Global()` — добавлено ЗДЕСЬ, не правкой `payments.module.ts` под
@@ -204,7 +210,15 @@ import { RecordOrdersPlacedService } from './application/checkout/record-orders-
   // чтобы верифицировать ОПЦИОНАЛЬНЫЙ Bearer на /api/v1/cart (аутентифицированный customer ИЛИ гость).
   // TenancyModule — DTJ-228/229: `TenancyFacadeAdapter` инжектит TENANT_SETTINGS_REPOSITORY
   // (экспортирован tenancy.module.ts) для `getCodLimitDiram`.
-  imports: [CatalogModule, OnboardingModule, AuthModule, TenancyModule, PaymentsModule, DeliveryModule, AnalyticsModule],
+  imports: [
+    CatalogModule,
+    OnboardingModule,
+    AuthModule,
+    TenancyModule,
+    PaymentsModule,
+    DeliveryModule,
+    AnalyticsModule,
+  ],
   controllers: [
     CartController,
     CheckoutController,
@@ -310,6 +324,7 @@ import { RecordOrdersPlacedService } from './application/checkout/record-orders-
     // DTJ-380 — order_placed + реализованная экономия (см. JSDoc импорта выше).
     ANALYTICS_FACADE_PORT_PROVIDER,
     RecordOrdersPlacedService,
+    ClearOrderedCartItemsService,
   ],
   // DTJ-226 (правка приёмки CTO, правило 2 AGENTS.md): без `exports` `OrdersFacade`/
   // `ORDERS_FACADE` были написаны, но физически недостижимы через `imports: [OrdersModule]` —

@@ -64,22 +64,62 @@ import { Inject, Injectable } from '@nestjs/common'
 import { DomainError, NoOrderableItemsError, ForbiddenError, type BillingStrategy } from '@dorutj/contracts'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { CLOCK, ID_GENERATOR, type Clock, type IdGenerator } from '@/shared-kernel/index.js'
-import { ORDER_NUMBER_GENERATOR, type OrderNumberGeneratorPort } from '@/shared-kernel/application/ports/order-number-generator.port.js'
-import { CART_REPOSITORY, type CartItemRecord, type CartRepository } from '@/modules/orders/application/cart/ports/cart.repository.port.js'
-import { SplitCartByPharmacyUseCase, type PharmacyGroup, type PricedCartLineItem } from '@/modules/orders/application/cart/split-cart-by-pharmacy.use-case.js'
-import { CATALOG_FACADE_PORT, type CatalogFacadePort, type MedicineOrderSnapshot } from '@/modules/orders/application/ports/catalog-facade.port.js'
-import { ONBOARDING_FACADE_PORT, type OnboardingFacadePort } from '@/modules/orders/application/ports/onboarding-facade.port.js'
-import { INVENTORY_FACADE_PORT, type InventoryFacadePort, type ReservedStockLine } from '@/modules/orders/application/ports/inventory-facade.port.js'
-import { PAYMENT_INVOICE_PORT, type PaymentInvoicePort } from '@/modules/orders/application/ports/payment-invoice.port.js'
-import { TENANCY_FACADE_PORT, type CommissionCategory, type TenancyFacadePort } from '@/modules/orders/application/ports/tenancy-facade.port.js'
-import { ORDER_REPOSITORY_PORT, type OrderRepositoryPort, type OrderUnitOfWorkTx } from '@/modules/orders/application/ports/order-repository.port.js'
-import { ORDERS_UNIT_OF_WORK, type OrdersUnitOfWorkPort } from '@/modules/orders/application/ports/unit-of-work.port.js'
-import { ORDERS_OUTBOX, type OrdersOutboxPort } from '@/modules/orders/application/ports/orders-outbox.port.js'
+import {
+  ORDER_NUMBER_GENERATOR,
+  type OrderNumberGeneratorPort,
+} from '@/shared-kernel/application/ports/order-number-generator.port.js'
+import {
+  CART_REPOSITORY,
+  type CartItemRecord,
+  type CartRepository,
+} from '@/modules/orders/application/cart/ports/cart.repository.port.js'
+import {
+  SplitCartByPharmacyUseCase,
+  type PharmacyGroup,
+  type PricedCartLineItem,
+} from '@/modules/orders/application/cart/split-cart-by-pharmacy.use-case.js'
+import {
+  CATALOG_FACADE_PORT,
+  type CatalogFacadePort,
+  type MedicineOrderSnapshot,
+} from '@/modules/orders/application/ports/catalog-facade.port.js'
+import {
+  ONBOARDING_FACADE_PORT,
+  type OnboardingFacadePort,
+} from '@/modules/orders/application/ports/onboarding-facade.port.js'
+import {
+  INVENTORY_FACADE_PORT,
+  type InventoryFacadePort,
+  type ReservedStockLine,
+} from '@/modules/orders/application/ports/inventory-facade.port.js'
+import {
+  PAYMENT_INVOICE_PORT,
+  type PaymentInvoicePort,
+} from '@/modules/orders/application/ports/payment-invoice.port.js'
+import {
+  TENANCY_FACADE_PORT,
+  type CommissionCategory,
+  type TenancyFacadePort,
+} from '@/modules/orders/application/ports/tenancy-facade.port.js'
+import {
+  ORDER_REPOSITORY_PORT,
+  type OrderRepositoryPort,
+  type OrderUnitOfWorkTx,
+} from '@/modules/orders/application/ports/order-repository.port.js'
+import {
+  ORDERS_UNIT_OF_WORK,
+  type OrdersUnitOfWorkPort,
+} from '@/modules/orders/application/ports/unit-of-work.port.js'
+import {
+  ORDERS_OUTBOX,
+  type OrdersOutboxPort,
+} from '@/modules/orders/application/ports/orders-outbox.port.js'
 import {
   IDEMPOTENCY_ATTEMPT_ADAPTER,
   type IdempotencyAttemptAdapter,
 } from '@/modules/orders/application/ports/idempotency-attempt.port.js'
 import { RecordOrdersPlacedService } from './record-orders-placed.service.js'
+import { ClearOrderedCartItemsService } from './clear-ordered-cart-items.service.js'
 import type { OrderCreateCommand } from '@/modules/orders/domain/order-create-command.js'
 import { Order } from '@/modules/orders/domain/order.entity.js'
 import { CalculateOrderCostService } from './calculate-order-cost.service.js'
@@ -91,11 +131,16 @@ import { PaymentMethodEnabledPolicyService } from '@/modules/orders/application/
 import { PaymentMethodNotEnabledError } from './errors/payment-method-not-enabled.error.js'
 import { DetectPriceDriftService } from './detect-price-drift.service.js'
 import type { CheckoutCommand } from './dto/checkout-command.dto.js'
-import type { CheckoutExcludedItemDto, CheckoutOrderResultDto, CheckoutResultDto } from './dto/checkout-result.dto.js'
+import type {
+  CheckoutExcludedItemDto,
+  CheckoutOrderResultDto,
+  CheckoutResultDto,
+} from './dto/checkout-result.dto.js'
 import {
   assertOrderConfirmationInvariant,
   buildCodPolicyInput,
-  buildCostInputItems, buildInvoiceDescription,
+  buildCostInputItems,
+  buildInvoiceDescription,
   buildItemCommands,
   buildOrderCreateCommand,
   collectFailedGroups,
@@ -154,17 +199,23 @@ export class CheckoutUseCase {
     @Inject(ID_GENERATOR) private readonly idGenerator: IdGenerator,
     @Inject(AppConfigService) private readonly config: AppConfigService,
     @Inject(CalculateOrderCostService) private readonly calculateOrderCost: CalculateOrderCostService,
-    @Inject(ResolveBillingStrategyService) private readonly resolveBillingStrategy: ResolveBillingStrategyService,
-    @Inject(ResolveDeliveryAddressService) private readonly resolveDeliveryAddress: ResolveDeliveryAddressService,
-    @Inject(ExcludeUnverifiedRxItemsService) private readonly excludeUnverifiedRx: ExcludeUnverifiedRxItemsService,
+    @Inject(ResolveBillingStrategyService)
+    private readonly resolveBillingStrategy: ResolveBillingStrategyService,
+    @Inject(ResolveDeliveryAddressService)
+    private readonly resolveDeliveryAddress: ResolveDeliveryAddressService,
+    @Inject(ExcludeUnverifiedRxItemsService)
+    private readonly excludeUnverifiedRx: ExcludeUnverifiedRxItemsService,
     @Inject(CodPolicyService) private readonly codPolicy: CodPolicyService,
-    @Inject(PaymentMethodEnabledPolicyService) private readonly paymentMethodEnabledPolicy: PaymentMethodEnabledPolicyService,
+    @Inject(PaymentMethodEnabledPolicyService)
+    private readonly paymentMethodEnabledPolicy: PaymentMethodEnabledPolicyService,
     // DTJ-231 (SRS-ORD-023), поправка CTO волна 6 — сверка ПО ГРУППЕ (`expectedTotalDiramByPharmacy`)
     // с суммой ПОЗИЦИЙ, ПОСЛЕ `CalculateOrderCostService`, ДО `Order.create()` (см. вызов в
     // `createAndSaveOrder`).
     @Inject(DetectPriceDriftService) private readonly detectPriceDrift: DetectPriceDriftService,
     // DTJ-380 (SRS-ADM-068/069) — гостевая правка, см. вызов в `runCheckout` ниже.
     @Inject(RecordOrdersPlacedService) private readonly recordOrdersPlaced: RecordOrdersPlacedService,
+    @Inject(ClearOrderedCartItemsService)
+    private readonly clearOrderedCartItems: ClearOrderedCartItemsService,
   ) {}
 
   async execute(cmd: CheckoutCommand): Promise<CheckoutResultDto> {
@@ -191,9 +242,14 @@ export class CheckoutUseCase {
     // Бренд для описания счёта — до любой транзакции группы (запрос через общий пул во время чужих tx = self-deadlock).
     const brandName = await this.tenancyFacade.getBrandName(cmd.tenantId)
     const ownedItems = await this.loadOwnedCartItems(cmd)
-    const { activeItems, excludedItems: suspendedExclusions } = await this.excludeInactivePharmacies(ownedItems)
+    const { activeItems, excludedItems: suspendedExclusions } =
+      await this.excludeInactivePharmacies(ownedItems)
     const snapshots = await this.loadSnapshots(activeItems)
-    const { orderableItems, excludedItems: rxExclusions } = await this.excludeUnverifiedRxItems(activeItems, snapshots, cmd)
+    const { orderableItems, excludedItems: rxExclusions } = await this.excludeUnverifiedRxItems(
+      activeItems,
+      snapshots,
+      cmd,
+    )
     const excludedItems = [...suspendedExclusions, ...rxExclusions]
     await this.assertCodPolicyIfCash(cmd, orderableItems, snapshots)
     const groups = await this.buildPharmacyGroups(orderableItems, snapshots)
@@ -205,15 +261,25 @@ export class CheckoutUseCase {
     // тогда правильный ответ композитный `200` с пустым `orders`/непустым `failedGroups`
     // (SRS-ORD-019, DTJ-233 AC4), а не `422 NO_ORDERABLE_ITEMS`, скрывающий failedGroups целиком.
     if (groups.length === 0) {
-      throw new NoOrderableItemsError({ checkoutAttemptId: cmd.checkoutAttemptId, excludedItemsCount: excludedItems.length, failedGroupsCount: 0 })
+      throw new NoOrderableItemsError({
+        checkoutAttemptId: cmd.checkoutAttemptId,
+        excludedItemsCount: excludedItems.length,
+        failedGroupsCount: 0,
+      })
     }
-    const outcomes = await Promise.all(groups.map((group) => this.processGroup({ group, cmd, address, billingStrategy, codLimitDiram })))
+    const outcomes = await Promise.all(
+      groups.map((group) => this.processGroup({ group, cmd, address, billingStrategy, codLimitDiram })),
+    )
     // DTJ-380 — ПОСЛЕ этой точки транзакция КАЖДОЙ группы (`unitOfWork.run` внутри `processGroup`)
     // уже завершена (закоммичена или откатилась) — заказ оформлен независимо от исхода аналитики.
-    await this.recordOrdersPlaced.recordAll(extractCreatedOrders(outcomes), { tenantId: cmd.tenantId, sessionId: cmd.sessionId })
+    const createdOrders = extractCreatedOrders(outcomes)
+    await this.recordOrdersPlaced.recordAll(createdOrders, {
+      tenantId: cmd.tenantId,
+      sessionId: cmd.sessionId,
+    })
+    await this.clearOrderedCartItems.clear(createdOrders, orderableItems, cmd)
     const orders = await this.finalizeCreatedOrders(outcomes, cmd, brandName)
-    const failedGroups = collectFailedGroups(outcomes)
-    return { orders, failedGroups, meta: { excludedItems } }
+    return { orders, failedGroups: collectFailedGroups(outcomes), meta: { excludedItems } }
   }
 
   /** DTJ-229 — структурная/config-проверка, не зависит от корзины: РАНЬШЕ загрузки cart_items. */
@@ -228,13 +294,21 @@ export class CheckoutUseCase {
   private async loadOwnedCartItems(cmd: CheckoutCommand): Promise<readonly CartItemRecord[]> {
     const items = await this.cartRepository.findItemsByIds(cmd.tenantId, cmd.cartItemIds)
     if (items.length !== cmd.cartItemIds.length) {
-      throw new ForbiddenError('One or more cart items do not exist for this tenant', { checkoutAttemptId: cmd.checkoutAttemptId })
+      throw new ForbiddenError('One or more cart items do not exist for this tenant', {
+        checkoutAttemptId: cmd.checkoutAttemptId,
+      })
     }
     const cartIds = [...new Set(items.map((item) => item.cartId))]
-    const carts = await Promise.all(cartIds.map((cartId) => this.cartRepository.findById(cmd.tenantId, cartId)))
-    const ownedCartIds = new Set(carts.filter((cart) => cart?.customerId === cmd.customerId).map((cart) => cart?.id))
+    const carts = await Promise.all(
+      cartIds.map((cartId) => this.cartRepository.findById(cmd.tenantId, cartId)),
+    )
+    const ownedCartIds = new Set(
+      carts.filter((cart) => cart?.customerId === cmd.customerId).map((cart) => cart?.id),
+    )
     if (ownedCartIds.size !== cartIds.length) {
-      throw new ForbiddenError('Cart items do not belong to the requesting customer', { checkoutAttemptId: cmd.checkoutAttemptId })
+      throw new ForbiddenError('Cart items do not belong to the requesting customer', {
+        checkoutAttemptId: cmd.checkoutAttemptId,
+      })
     }
     return items
   }
@@ -245,7 +319,9 @@ export class CheckoutUseCase {
   ): Promise<{ activeItems: readonly CartItemRecord[]; excludedItems: readonly CheckoutExcludedItemDto[] }> {
     const pharmacyIds = [...new Set(items.map((item) => item.pharmacyId))]
     const activeFlags = new Map(
-      await Promise.all(pharmacyIds.map(async (id) => [id, await this.onboardingFacade.isPharmacyActive(id)] as const)),
+      await Promise.all(
+        pharmacyIds.map(async (id) => [id, await this.onboardingFacade.isPharmacyActive(id)] as const),
+      ),
     )
     const activeItems = items.filter((item) => activeFlags.get(item.pharmacyId) === true)
     const excludedItems = items
@@ -255,7 +331,9 @@ export class CheckoutUseCase {
   }
 
   /** Один batch-запрос каталога, переиспользуется Rx-исключением (DTJ-230) И группировкой ниже — без N+1/дублей. */
-  private async loadSnapshots(items: readonly CartItemRecord[]): Promise<ReadonlyMap<string, MedicineOrderSnapshot>> {
+  private async loadSnapshots(
+    items: readonly CartItemRecord[],
+  ): Promise<ReadonlyMap<string, MedicineOrderSnapshot>> {
     if (items.length === 0) return new Map()
     const medicineIds = [...new Set(items.map((item) => item.medicineId))]
     return this.catalogFacade.getMedicineSnapshot(medicineIds)
@@ -266,8 +344,15 @@ export class CheckoutUseCase {
     items: readonly CartItemRecord[],
     snapshots: ReadonlyMap<string, MedicineOrderSnapshot>,
     cmd: CheckoutCommand,
-  ): Promise<{ orderableItems: readonly CartItemRecord[]; excludedItems: readonly CheckoutExcludedItemDto[] }> {
-    const { orderable, excluded } = await this.excludeUnverifiedRx.exclude(toRxCheckItems(items, snapshots), cmd.prescriptionIds, cmd.customerId)
+  ): Promise<{
+    orderableItems: readonly CartItemRecord[]
+    excludedItems: readonly CheckoutExcludedItemDto[]
+  }> {
+    const { orderable, excluded } = await this.excludeUnverifiedRx.exclude(
+      toRxCheckItems(items, snapshots),
+      cmd.prescriptionIds,
+      cmd.customerId,
+    )
     const orderableIds = new Set(orderable.map((item) => item.cartItemId))
     return {
       orderableItems: items.filter((item) => orderableIds.has(item.id)),
@@ -342,8 +427,15 @@ export class CheckoutUseCase {
   private async processGroup(input: ProcessGroupInput): Promise<GroupOutcome> {
     const { group } = input
     try {
-      const snapshots = await this.catalogFacade.getMedicineSnapshot(group.items.map((item) => item.medicineId))
-      const commissionRatesByCategory = await resolveCommissionRatesByCategory({ tenancyFacade: this.tenancyFacade, tenantId: input.cmd.tenantId, group, snapshots })
+      const snapshots = await this.catalogFacade.getMedicineSnapshot(
+        group.items.map((item) => item.medicineId),
+      )
+      const commissionRatesByCategory = await resolveCommissionRatesByCategory({
+        tenancyFacade: this.tenancyFacade,
+        tenantId: input.cmd.tenantId,
+        group,
+        snapshots,
+      })
       return await this.unitOfWork.run<GroupOutcome>(async (tx) => {
         const reserveResult = await this.inventoryFacade.reserveStock(
           group.pharmacyId,
@@ -358,7 +450,10 @@ export class CheckoutUseCase {
             details: { medicineId: reserveResult.error.medicineId },
           }
         }
-        const order = await this.createAndSaveOrder({ ...input, snapshots, reservedLines: reserveResult.value, tx }, commissionRatesByCategory)
+        const order = await this.createAndSaveOrder(
+          { ...input, snapshots, reservedLines: reserveResult.value, tx },
+          commissionRatesByCategory,
+        )
         return { kind: 'created', order }
       })
     } catch (error) {
@@ -369,7 +464,10 @@ export class CheckoutUseCase {
     }
   }
 
-  private async createAndSaveOrder(input: CreateOrderInput, commissionRatesByCategory: ReadonlyMap<CommissionCategory, number>): Promise<Order> {
+  private async createAndSaveOrder(
+    input: CreateOrderInput,
+    commissionRatesByCategory: ReadonlyMap<CommissionCategory, number>,
+  ): Promise<Order> {
     const { group, cmd, address, billingStrategy, codLimitDiram, snapshots, reservedLines, tx } = input
     const now = this.clock.now()
     const cost = await this.calculateOrderCost.calculate({
@@ -392,7 +490,13 @@ export class CheckoutUseCase {
     const expectedItemsTotalDiram = cmd.expectedTotalDiramByPharmacy[group.pharmacyId] ?? null
     this.detectPriceDrift.check(expectedItemsTotalDiram, cost.itemsTotalDiram)
     const commissionByMedicine = new Map(cost.items.map((line) => [line.medicineId, line.commissionBps]))
-    const items = buildItemCommands({ group, snapshots, reservedLines, idGenerator: this.idGenerator, commissionByMedicine })
+    const items = buildItemCommands({
+      group,
+      snapshots,
+      reservedLines,
+      idGenerator: this.idGenerator,
+      commissionByMedicine,
+    })
     const orderNumber = await this.orderNumberGenerator.generate(toDushanbeYYMMDD(now))
     const createCmd: OrderCreateCommand = buildOrderCreateCommand({
       cmd,
@@ -420,12 +524,23 @@ export class CheckoutUseCase {
   }
 
   /** ПОСЛЕ commit (D-EP09-17) — non-cash → `createInvoice`, ошибка/таймаут → `paymentPending: true`, заказ не трогается. */
-  private async finalizeCreatedOrders(outcomes: readonly GroupOutcome[], cmd: CheckoutCommand, brandName: string): Promise<CheckoutOrderResultDto[]> {
-    return Promise.all(extractCreatedOrders(outcomes).map((order) => this.finalizeOneOrder(order, cmd, brandName)))
+  private async finalizeCreatedOrders(
+    outcomes: readonly GroupOutcome[],
+    cmd: CheckoutCommand,
+    brandName: string,
+  ): Promise<CheckoutOrderResultDto[]> {
+    return Promise.all(
+      extractCreatedOrders(outcomes).map((order) => this.finalizeOneOrder(order, cmd, brandName)),
+    )
   }
 
-  private async finalizeOneOrder(order: Order, cmd: CheckoutCommand, brandName: string): Promise<CheckoutOrderResultDto> {
-    const invoiceSucceeded = order.paymentMethod === 'cash_courier' || (await this.tryCreateInvoice(order, cmd, brandName))
+  private async finalizeOneOrder(
+    order: Order,
+    cmd: CheckoutCommand,
+    brandName: string,
+  ): Promise<CheckoutOrderResultDto> {
+    const invoiceSucceeded =
+      order.paymentMethod === 'cash_courier' || (await this.tryCreateInvoice(order, cmd, brandName))
     return {
       orderId: order.id,
       orderNumber: order.orderNumber.value,
