@@ -23,8 +23,9 @@ async function openBulkEditTab(page: Page): Promise<void> {
 
 // Сетевой pharmacy_admin (pharmacyId в токене нет) обязан выбрать аптеку сети — иначе кнопка загрузки неактивна.
 async function selectChainPharmacy(page: Page): Promise<void> {
-  const dropzone = page.locator('[data-testid="excel-import-dropzone"]')
-  await dropzone.getByRole('combobox').click()
+  // Выбор аптеки сети общий для вкладок страницы остатков (над вкладками, не внутри dropzone).
+  const picker = page.locator('[data-testid="inventory-pharmacy-picker"]')
+  await picker.getByRole('combobox').click()
   await page.getByRole('option').first().click()
 }
 
