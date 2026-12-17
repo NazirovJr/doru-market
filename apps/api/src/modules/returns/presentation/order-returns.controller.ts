@@ -30,7 +30,6 @@ import {
   Get,
   HttpCode,
   Inject,
-  InternalServerErrorException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -38,26 +37,19 @@ import {
   UseGuards,
 } from '@nestjs/common'
 import {
-  cursorQuerySchema,
-  decodeCursor,
   encodeCursor,
   ErrorCode,
   ForbiddenError,
-  InvalidCursorError,
   NotFoundError,
   ok,
-  RETURN_STATUS_VALUES,
-  ValidationError,
   type OrderReturnDto,
   type PaginationMeta,
-  type ReturnStatus,
   type SuccessEnvelope,
 } from '@dorutj/contracts'
 import { HttpStatus } from '@/common/http/http-status.constants.js'
 import { Idempotent } from '@/common/http/decorators/idempotent.decorator.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
 import { AuthGuard, CurrentUser, Roles, RolesGuard, type JwtClaims } from '@/modules/auth/index.js'
-import { TenantContext } from '@/common/context/tenant-context.js'
 import {
   RETURNS_REPOSITORY,
   type ReturnsRepositoryPort,
@@ -85,6 +77,8 @@ import {
   type AdminOverrideReturnRequest,
 } from './dto/admin-override-return.dto.js'
 import { toOrderReturnDto } from './mappers/order-return.mapper.js'
+import { resolveTenantId } from './resolve-tenant-id.js'
+import { parseListQuery, parseStatusFilter } from './order-returns-list-query.js'
 
 const ID_PARSE_UUID = new ParseUUIDPipe({ version: '4' })
 
@@ -353,60 +347,4 @@ export class OrderReturnsController {
       courierId,
     }
   }
-}
-
-/**
- * 1:1 с `AdminPaymentOverrideController.resolveTenantId`/`get-order-ledger.controller.ts` —
- * `TenantContext` (подомен-мидлварь, `TenantScopeGuard`), НЕ `claims.tenantId`: `super_admin`
- * входит во ВСЕ `@Roles(...)` наборы этого контроллера, а его `claims.tenantId` ВСЕГДА `null`
- * (`AuthGuard` JSDoc «super_admin exempt — can operate cross-tenant») — тенант этого запроса
- * резолвлен из поддомена независимо от роли актора.
- */
-function resolveTenantId(): string {
-  const store = TenantContext.get()
-  if (store?.tenantId === undefined || store.tenantId === null) {
-    throw new InternalServerErrorException({
-      code: ErrorCode.INTERNAL_ERROR,
-      message: 'tenant context not resolved (TenantScopeGuard should have rejected earlier)',
-    })
-  }
-  return store.tenantId
-}
-
-const DEFAULT_INCOMING_STATUSES: readonly ReturnStatus[] = ['return_in_transit', 'return_rejected']
-
-interface ParsedListQuery {
-  readonly limit: number
-  readonly cursor: { readonly v: string; readonly id: string } | null
-}
-
-function parseListQuery(limitRaw: string | undefined, cursorRaw: string | undefined): ParsedListQuery {
-  const parsed = cursorQuerySchema.safeParse({ limit: limitRaw, cursor: cursorRaw })
-  if (!parsed.success) {
-    throw new ValidationError('Invalid limit/cursor query parameters', { issues: parsed.error.issues })
-  }
-  const { limit, cursor: rawCursor } = parsed.data
-  if (rawCursor === undefined) {
-    return { limit, cursor: null }
-  }
-  const decoded = decodeCursor(rawCursor)
-  if (decoded === null || typeof decoded.v !== 'string') {
-    throw new InvalidCursorError(`Cannot decode cursor: "${rawCursor}"`, { raw: rawCursor })
-  }
-  return { limit, cursor: { v: decoded.v, id: decoded.id } }
-}
-
-function isReturnStatus(value: string): value is ReturnStatus {
-  return (RETURN_STATUS_VALUES as readonly string[]).includes(value)
-}
-
-function parseStatusFilter(raw: string | undefined): readonly ReturnStatus[] {
-  if (raw === undefined || raw.length === 0) {
-    return DEFAULT_INCOMING_STATUSES
-  }
-  const values = raw.split(',').map((value) => value.trim())
-  if (!values.every(isReturnStatus)) {
-    throw new ValidationError('Invalid filter[status][in] value', { raw })
-  }
-  return values
 }
