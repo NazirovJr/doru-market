@@ -39,10 +39,10 @@ const LoginPage = (): ReactElement => {
   }, [])
 
   return (
-    <section className="mx-auto flex w-full max-w-md flex-col gap-6 py-8" data-testid="login-page">
+    <section className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-8" data-testid="login-page">
       <h1 className="text-center text-xl font-semibold text-ink">{t('auth.login.admin_heading')}</h1>
       {accessDeniedMessage !== null ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="role-denied-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="role-denied-error">
           {accessDeniedMessage}
         </p>
       ) : null}
@@ -69,7 +69,11 @@ const LoginPage = (): ReactElement => {
           }}
         />
       ) : (
-        <LockedScreen errorText={t('ux.error.otp_locked')} resendLabel={t('auth.login.resend_code')} onResend={handleLockedResend} />
+        <LockedScreen
+          errorText={t('ux.error.otp_locked')}
+          resendLabel={t('auth.login.resend_code')}
+          onResend={handleLockedResend}
+        />
       )}
     </section>
   )

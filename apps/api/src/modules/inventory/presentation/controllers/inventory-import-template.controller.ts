@@ -1,30 +1,14 @@
 /**
- * `InventoryImportTemplateController` (EP-05, DTJ-159, SRS-INV-012).
+ * `InventoryImportTemplateController` (SRS-INV-012) — `GET /api/v1/inventory-import-template[?format=csv]`: шаблон
+ * остатков для аптек без автоматизации (Charter §5). Заголовки — единый источник `INVENTORY_IMPORT_TEMPLATE_HEADERS`
+ * (`infrastructure/inventory-import-template.constants.ts`), общий с парсером.
  *
- * `GET /api/v1/inventory-import-template[?format=csv]` — шаблон остатков для аптек без
- * автоматизации (R1-5, Charter §5 «работает с аптеками без автоматизации»). Заголовки —
- * ЕДИНСТВЕННЫЙ источник истины `INVENTORY_IMPORT_TEMPLATE_HEADERS`
- * (`infrastructure/inventory-import-template.constants.ts`), переиспользуемый ПАРСЕРОМ
- * (DTJ-160) — правка заголовка в одном месте синхронна для генератора и валидатора.
+ * RBAC: `pharmacy_admin`/`super_admin`, не `pharmacist` (`inventory:ingest`, `12-api-conventions-auth-tenancy.md` §4).
+ * `TenantScopeGuard` глобальный (`APP_GUARD` в `tenancy.module.ts`). Ответ — вложение через голый `@Res()`
+ * (без `passthrough`): `ResponseInterceptor` оборачивает JSON в `{data, meta}`, что несовместимо с `.xlsx`/`.csv`.
  *
- * RBAC — та же граница, что ручной ввод/Excel-импорт (`inventory:ingest`,
- * `12-api-conventions-auth-tenancy.md` §4): `pharmacy_admin`/`super_admin`, НЕ
- * `pharmacist` (см. «Технический контекст» DTJ-162 — расхождение документов решено в
- * пользу `12`). `TenantScopeGuard` НЕ добавляется явно — зарегистрирован глобально как
- * `APP_GUARD` (`tenancy.module.ts`), применяется ко всем маршрутам автоматически.
- *
- * Ответ — файл-вложение через голый `@Res()` (БЕЗ `passthrough`): глобальный
- * `ResponseInterceptor` оборачивает обычные ответы в `{data, meta}` JSON, что несовместимо
- * с бинарным `.xlsx`/`.csv` — тот же приём, что `GetPayoutsController.export`
- * (`modules/payments/presentation/pharmacy-accounts-reports/get-payouts.controller.ts`).
- *
- * Колонка «Срок годности» форматируется как ТЕКСТ (`numFmt = '@'`), не Excel date-тип
- * (SRS-INV-013): без этого пользователь может случайно получить локализованный формат
- * (`MM/DD/YYYY`) при ручном вводе даты в Excel, что сразу даёт `ambiguous_date_format`
- * при обратном импорте (DTJ-160) — колонка-формат, а не отдельная строка-пример, т.к.
- * шаблон без строк данных: пример данных НЕ добавлен (SRS называет его необязательным
- * «дешёвым улучшением» — риск случайной повторной загрузки строки-примера как реальной
- * перевешивает пользу для шаблона без парсера, различающего примеры).
+ * «Срок годности» — текстовая колонка (`numFmt = '@'`, SRS-INV-013): иначе Excel подставит локальный формат даты и
+ * импорт вернёт `ambiguous_date_format`. Строка-пример не добавлена: её могли бы случайно загрузить как реальную.
  */
 import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'

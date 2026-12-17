@@ -172,7 +172,7 @@ const CartCheckoutCta = ({ disabled, onClick, t }: CartCheckoutCtaProps): ReactE
     data-testid="cart-checkout-cta"
     disabled={disabled}
     onClick={onClick}
-    className="inline-flex min-h-12 w-fit items-center justify-center self-center rounded-md bg-brand-primary px-6 font-semibold text-white disabled:opacity-40"
+    className="inline-flex min-h-12 w-full items-center justify-center rounded-md sm:w-fit sm:self-start bg-brand-primary px-6 font-semibold text-white disabled:opacity-40"
   >
     {t('cart.checkout_cta')}
   </button>

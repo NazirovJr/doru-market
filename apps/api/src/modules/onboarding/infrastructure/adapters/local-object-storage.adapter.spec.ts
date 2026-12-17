@@ -1,3 +1,6 @@
+import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { LocalObjectStorageAdapter } from './local-object-storage.adapter.js'
 
@@ -59,5 +62,33 @@ describe('LocalObjectStorageAdapter — временные ссылки', () => 
     const buffer = Buffer.from('<svg/>')
     const { url } = await adapter.upload({ buffer, mimeType: 'image/svg+xml', sizeBytes: buffer.byteLength }, OPTIONS)
     expect(adapter.createTemporaryLink({ storedUrl: url, bucket: BUCKET, ttlSeconds: TTL_SECONDS })?.contentType).toBe('application/octet-stream')
+  })
+})
+
+describe('LocalObjectStorageAdapter — настраиваемый каталог', () => {
+  it('пишет в rootDir и переживает пересоздание адаптера (новая подпись, те же файлы)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'local-storage-spec-'))
+    try {
+      const storedUrl = await uploadPdf(new LocalObjectStorageAdapter(root), 'persisted')
+      expect(storedUrl.startsWith(`file://${root}/${BUCKET}/`)).toBe(true)
+      expect(await readdir(join(root, BUCKET))).toHaveLength(1)
+
+      const restarted = new LocalObjectStorageAdapter(root)
+      const link = restarted.createTemporaryLink({ storedUrl, bucket: BUCKET, ttlSeconds: TTL_SECONDS })
+      const opened = await restarted.openTemporary({ bucket: BUCKET, ...parseLink(link?.url ?? '') })
+      expect(opened?.body.toString()).toBe('persisted')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('чужой каталог не подписывается: файл вне rootDir → null', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'local-storage-spec-'))
+    try {
+      const storedUrl = await uploadPdf(new LocalObjectStorageAdapter(tmpdir()))
+      expect(new LocalObjectStorageAdapter(root).createTemporaryLink({ storedUrl, bucket: BUCKET, ttlSeconds: TTL_SECONDS })).toBeNull()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 })

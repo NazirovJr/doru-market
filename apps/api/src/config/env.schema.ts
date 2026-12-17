@@ -1,16 +1,11 @@
 /**
- * Схема и валидация переменных окружения `apps/api` (DTJ-001, шаг 3 тикета).
- * Источник состава переменных — раздел «Что сделать» тикета DTJ-001 (подмножество полного
- * реестра `docs/spec/31-nfr-security-testing-devops.md` §«Наблюдаемость»/«Транспорт»,
- * относящееся к этому тикету; остальные ENV из полного реестра заводят тикеты, которым они
- * реально нужны).
- *
- * `validateEnv` вызывается синхронно ВНУТРИ `ConfigModule.forRoot({ validate })` — то есть на
- * этапе построения графа модулей (`NestFactory.create`), ДО `app.listen(...)`. Ошибка здесь
- * останавливает процесс до открытия порта (критерий приёмки DTJ-001 №4).
+ * Схема и валидация переменных окружения `apps/api` (реестр — `docs/spec/31-nfr-security-testing-devops.md`).
+ * `validateEnv` вызывается синхронно внутри `ConfigModule.forRoot({ validate })`, то есть до `app.listen(...)`:
+ * ошибка останавливает процесс до открытия порта.
  */
 import { z } from 'zod'
 import { AUDIT_LOG_RETENTION_YEARS_DEFAULT } from '@dorutj/contracts'
+import { looksLikePem, normalizePem } from './pem-env.js'
 
 const DEFAULT_PORT = 3000
 /** SRS-API-067 (ASSUMPTION 30000). */
@@ -62,6 +57,20 @@ const SECONDS_PER_MINUTE = 60
 const SECONDS_PER_HOUR = SECONDS_PER_MINUTE * MINUTES_PER_HOUR
 const SECONDS_PER_DAY = SECONDS_PER_HOUR * HOURS_PER_DAY
 
+const JWT_KEY_HINT =
+  'сгенерируйте пару: `pnpm bootstrap` или `node scripts/data/generate-jwt-keys.cjs`, результат — в apps/api/.env'
+
+/** PEM из ENV: допускает литералы `\n` и обрамляющие кавычки, на выходе — настоящий PEM. */
+function pemEnv(name: string, label: 'PRIVATE KEY' | 'PUBLIC KEY') {
+  return z
+    .string({ error: `${name} обязателен (RS256, PEM): ${JWT_KEY_HINT}` })
+    .min(1, `${name} обязателен (RS256, PEM): ${JWT_KEY_HINT}`)
+    .transform(normalizePem)
+    .refine((value) => looksLikePem(value, label), {
+      message: `${name} не похож на PEM «-----BEGIN ${label}-----» (PKCS#8/SPKI): ${JWT_KEY_HINT}`,
+    })
+}
+
 const nodeEnvSchema = z.enum(['development', 'test', 'production'])
 const logLevelSchema = z.enum(['trace', 'debug', 'info', 'warn', 'error', 'fatal'])
 
@@ -72,6 +81,11 @@ export const envSchema = z.object({
     'DATABASE_URL обязателен и должен быть валидным URL подключения PostgreSQL (postgres://user:pass@host:port/db)',
   ),
   REDIS_URL: z.url('REDIS_URL обязателен и должен быть валидным URL подключения Redis (redis://host:port)'),
+  // [DTJ-022, SRS-API-024] RS256-пара access-токенов. Обязательны: без них `Rs256JwtSignerAdapter`
+  // падает при первом обращении, а не на старте — fail-fast здесь даёт понятное сообщение.
+  JWT_PRIVATE_KEY: pemEnv('JWT_PRIVATE_KEY', 'PRIVATE KEY'),
+  JWT_PUBLIC_KEY: pemEnv('JWT_PUBLIC_KEY', 'PUBLIC KEY'),
+  JWT_KID: z.string().min(1).default('v1'),
   /** Дефолт зависит от NODE_ENV (info/prod, debug/dev) — вычисляется в AppConfigService. */
   LOG_LEVEL: logLevelSchema.optional(),
   CORS_STATIC_ORIGINS: z
@@ -80,9 +94,7 @@ export const envSchema = z.object({
   REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_REQUEST_TIMEOUT_MS),
   // [DTJ-023] Dev-режим MockSmsProviderAdapter: true → код OTP в логе/E2E-ответе.
   // По умолчанию false (SRS-API-021: сырой код не покидает стек в проде).
-  MOCK_SMS_EXPOSE_CODE_IN_RESPONSE: z
-    .union([z.literal('true'), z.literal('false')])
-    .default('false'),
+  MOCK_SMS_EXPOSE_CODE_IN_RESPONSE: z.union([z.literal('true'), z.literal('false')]).default('false'),
   // Пока нет реального SMS-провайдера: OTP в dev всегда из нулей. В production запрещён (validateEnv).
   DEV_FIXED_OTP: z.union([z.literal('true'), z.literal('false')]).default('false'),
   // GET /api/v1/_test/last-otp для Playwright-стенда. В production запрещён (validateEnv).
@@ -91,7 +103,11 @@ export const envSchema = z.object({
   OTP_REQUEST_COOLDOWN_SECONDS: z.coerce.number().int().positive().default(DEFAULT_OTP_COOLDOWN_SECONDS),
   OTP_REQUEST_MAX_PER_10MIN: z.coerce.number().int().positive().default(DEFAULT_OTP_MAX_PER_10MIN),
   OTP_REQUEST_MAX_PER_DAY: z.coerce.number().int().positive().default(DEFAULT_OTP_MAX_PER_DAY),
-  OTP_REQUEST_MAX_PER_IP_PER_HOUR: z.coerce.number().int().positive().default(DEFAULT_OTP_MAX_PER_IP_PER_HOUR),
+  OTP_REQUEST_MAX_PER_IP_PER_HOUR: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_OTP_MAX_PER_IP_PER_HOUR),
   // [DTJ-023] Префикс ключей rate-limit (multi-tenant изоляция).
   OTP_RATE_LIMIT_KEY_PREFIX: z.string().min(1).default(DEFAULT_OTP_RATE_LIMIT_KEY_PREFIX),
   // [DTJ-024, SRS-API-022] Презентационный лимит неверных попыток verify
@@ -118,10 +134,18 @@ export const envSchema = z.object({
   // [DTJ-224, SRS-ORD-005] TTL мягкого резерва Redis (`cart:hold:*`) — независим от
   // `CART_ABANDONED_TTL_DAYS` (apps/worker, хранение самой корзины) — два разных временных окна.
   CART_HOLD_TTL_SECONDS: z.coerce.number().int().positive().default(DEFAULT_CART_HOLD_TTL_SECONDS),
-  API_KEY_ROTATION_GRACE_PERIOD_HOURS: z.coerce.number().int().positive().default(DEFAULT_API_KEY_ROTATION_GRACE_PERIOD_HOURS),
+  API_KEY_ROTATION_GRACE_PERIOD_HOURS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_API_KEY_ROTATION_GRACE_PERIOD_HOURS),
   // [DTJ-227, SRS-DOM-166] Таймаут createInvoice — таймаут/ошибка НЕ откатывает уже
   // закоммиченный заказ (D-EP09-17), группа помечается `paymentPending: true`.
-  PAYMENT_PROVIDER_TIMEOUT_MS: z.coerce.number().int().positive().default(DEFAULT_PAYMENT_PROVIDER_TIMEOUT_MS),
+  PAYMENT_PROVIDER_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_PAYMENT_PROVIDER_TIMEOUT_MS),
   // [DTJ-238, SRS-PAY-009] Единственный переключатель адаптера PaymentProvider на уровне DI
   // (`{ provide: PAYMENT_PROVIDER_TOKEN, useClass: ... }`, payments.module.ts) — ОДНА
   // инсталляция API обслуживает ОДИН PAYMENT_DRIVER глобально, не per-tenant в R1. Дефолт
@@ -136,7 +160,11 @@ export const envSchema = z.object({
   // [DTJ-238, SRS-PAY-004] Задержка (мс) авто-вебхука MockBankProvider после createInvoice/
   // refund. `0` — авто-вебхук выключен вовсе (нужно тестам, проверяющим именно
   // `pending_payment`). ASSUMPTION дефолта — 2000 (тикет).
-  MOCK_BANK_AUTO_PAY_DELAY_MS: z.coerce.number().int().nonnegative().default(DEFAULT_MOCK_BANK_AUTO_PAY_DELAY_MS),
+  MOCK_BANK_AUTO_PAY_DELAY_MS: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(DEFAULT_MOCK_BANK_AUTO_PAY_DELAY_MS),
   // [DTJ-239, SRS-PAY-006/008] Alif Mobi/DC Next — заготовки адаптеров (R3 включение).
   // ASSUMPTION (research 03 §2.1/§2.7): `Token`-заголовок авторизации + base URL API,
   // HMAC-секрет вебхука отдельно от `MOCK_BANK_WEBHOOK_SECRET` (у каждого банка свой ключ).
@@ -149,7 +177,11 @@ export const envSchema = z.object({
   DC_NEXT_API_BASE_URL: z.string().optional(),
   DC_NEXT_API_TOKEN: z.string().optional(),
   DC_NEXT_WEBHOOK_SECRET: z.string().optional(),
-  BANK_INVOICE_VALIDITY_MINUTES: z.coerce.number().int().positive().default(DEFAULT_BANK_INVOICE_VALIDITY_MINUTES),
+  BANK_INVOICE_VALIDITY_MINUTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_BANK_INVOICE_VALIDITY_MINUTES),
   // [DTJ-253/254, SRS-ORD-032..036] Общий секрет для `POST /api/v1/internal/orders/:id/
   // system-cancel` (см. JSDoc `system-cancel-order.controller.ts`) — тот же приём, что
   // `MOCK_BANK_WEBHOOK_SECRET`: `optional`, не `.default` — отсутствие ENV делает маршрут
@@ -172,9 +204,15 @@ export const envSchema = z.object({
   // [DTJ-432, SRS-API-012/013] Глобальный rate-limit (@fastify/rate-limit + Redis).
   RATE_LIMIT_ANON_PER_MIN: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_ANON_PER_MIN),
   RATE_LIMIT_USER_PER_MIN: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_USER_PER_MIN),
-  RATE_LIMIT_1C_BATCH_PER_MIN: z.coerce.number().int().positive().default(DEFAULT_RATE_LIMIT_1C_BATCH_PER_MIN),
+  RATE_LIMIT_1C_BATCH_PER_MIN: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_RATE_LIMIT_1C_BATCH_PER_MIN),
   // [DTJ-165] `real` — валиден здесь, но не реализован: фабрика в inventory.module.ts бросает на старте.
   COMMERCE_ML_PARSER_DRIVER: z.enum(['mock', 'real']).default('mock'),
+  // Каталог файлов LocalObjectStorageAdapter (документы онбординга); относительный путь — от cwd процесса api.
+  LOCAL_STORAGE_DIR: z.string().min(1).default('./var/local-storage'),
 })
 
 /** [DTJ-023] Секунды в N минутах/часах/дне — для use case расчёта rate-limit окон. */

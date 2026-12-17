@@ -25,8 +25,11 @@ async function isPostgresReachable(url: string): Promise<boolean> {
 const postgresAvailable = await isPostgresReachable(TEST_DATABASE_URL)
 
 const DAY_MS = 86_400_000
+// Репозиторий сравнивает календарные даты в Asia/Dushanbe (D-19) — фикстуры считают дни в той же зоне, иначе
+// тест краснеет с 19:00 до 24:00 UTC, когда в Душанбе уже следующие сутки.
+const DUSHANBE_DATE_FORMAT = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dushanbe' })
 function dateOnly(date: Date): string {
-  return date.toISOString().slice(0, 10)
+  return DUSHANBE_DATE_FORMAT.format(date)
 }
 function daysFromNow(days: number): string {
   return dateOnly(new Date(Date.now() + days * DAY_MS))

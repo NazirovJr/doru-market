@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useQuery, type UseInfiniteQueryResult, type UseQueryResult } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useQuery,
+  type UseInfiniteQueryResult,
+  type UseQueryResult,
+} from '@tanstack/react-query'
 import type {
   InventoryPendingModerationCountResponse,
   InventorySyncBatchChannelDto,
@@ -32,7 +37,10 @@ function isSyncBatchesPaginationMeta(value: unknown): value is SyncBatchesPagina
     return false
   }
   const candidate = value as { readonly nextCursor?: unknown; readonly hasMore?: unknown }
-  return (typeof candidate.nextCursor === 'string' || candidate.nextCursor === null) && typeof candidate.hasMore === 'boolean'
+  return (
+    (typeof candidate.nextCursor === 'string' || candidate.nextCursor === null) &&
+    typeof candidate.hasMore === 'boolean'
+  )
 }
 
 function readPagination(meta: JsonMeta | undefined): SyncBatchesPaginationMeta | null {
@@ -40,9 +48,15 @@ function readPagination(meta: JsonMeta | undefined): SyncBatchesPaginationMeta |
   return isSyncBatchesPaginationMeta(pagination) ? pagination : null
 }
 
-async function fetchSyncBatchesPage(channel: SyncChannelFilter, cursor: string | undefined): Promise<SyncBatchesPage> {
+async function fetchSyncBatchesPage(
+  channel: SyncChannelFilter,
+  cursor: string | undefined,
+): Promise<SyncBatchesPage> {
   const params = channel === 'all' ? { cursor } : { cursor, channel }
-  const envelope = await httpGetJsonWithMeta<readonly InventorySyncBatchListItemDto[]>(SYNC_BATCHES_PATH, params)
+  const envelope = await httpGetJsonWithMeta<readonly InventorySyncBatchListItemDto[]>(
+    SYNC_BATCHES_PATH,
+    params,
+  )
   const pagination = readPagination(envelope.meta)
   return {
     items: envelope.data,
@@ -65,6 +79,7 @@ export interface UseSyncBatchesResult {
   readonly hasNextPage: boolean
   readonly error: HttpError | null
   readonly fetchNextPage: () => void
+  readonly refetch: () => void
 }
 
 export function useSyncBatches(channel: SyncChannelFilter): UseSyncBatchesResult {
@@ -72,7 +87,8 @@ export function useSyncBatches(channel: SyncChannelFilter): UseSyncBatchesResult
     queryKey: ['inventory', 'sync-batches', channel],
     queryFn: ({ pageParam }: { pageParam: string | undefined }) => fetchSyncBatchesPage(channel, pageParam),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage: SyncBatchesPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
+    getNextPageParam: (lastPage: SyncBatchesPage) =>
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
     retry: 0,
   })
 
@@ -86,6 +102,9 @@ export function useSyncBatches(channel: SyncChannelFilter): UseSyncBatchesResult
     error: query.error ?? null,
     fetchNextPage: (): void => {
       void query.fetchNextPage()
+    },
+    refetch: (): void => {
+      void query.refetch()
     },
   }
 }
@@ -101,7 +120,10 @@ export function useBatchRowErrors(
 ): UseQueryResult<readonly InventorySyncRowErrorResponseDto[], HttpError> {
   return useQuery<readonly InventorySyncRowErrorResponseDto[], HttpError>({
     queryKey: ['inventory', 'sync-batches', batchId, 'errors'],
-    queryFn: () => httpGetJsonWithMeta<readonly InventorySyncRowErrorResponseDto[]>(errorsPath(batchId)).then((r) => r.data),
+    queryFn: () =>
+      httpGetJsonWithMeta<readonly InventorySyncRowErrorResponseDto[]>(errorsPath(batchId)).then(
+        (r) => r.data,
+      ),
     enabled,
     retry: 0,
   })

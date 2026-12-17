@@ -55,6 +55,7 @@ describe('CursorTable — рендер строк и заголовков', () =
     )
     const wrapper = container.firstElementChild as HTMLElement
     expect(getComputedStyle(wrapper).overflowX).toBe('auto')
+    expect(wrapper.getAttribute('style')).toContain('radial-gradient')
     expect(getComputedStyle(document.body).overflowX).not.toBe('auto')
   })
 })

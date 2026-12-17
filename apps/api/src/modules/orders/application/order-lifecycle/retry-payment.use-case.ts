@@ -27,6 +27,8 @@ import {
   type InvoiceRef,
 } from '@/modules/orders/application/ports/payment-invoice.port.js'
 import type { Order } from '@/modules/orders/domain/order.entity.js'
+import { buildInvoiceDescription } from '@/modules/orders/application/checkout/checkout.util.js'
+import { TENANCY_FACADE_PORT, type TenancyFacadePort } from '@/modules/orders/application/ports/tenancy-facade.port.js'
 import { OrderNotRetryableError } from './errors/order-not-retryable.error.js'
 
 export interface RetryPaymentCommand {
@@ -43,17 +45,19 @@ export class RetryPaymentUseCase {
   constructor(
     @Inject(OrdersFacade) private readonly ordersFacade: OrdersFacade,
     @Inject(PAYMENT_INVOICE_PORT) private readonly paymentInvoice: PaymentInvoicePort,
+    @Inject(TENANCY_FACADE_PORT) private readonly tenancyFacade: TenancyFacadePort,
   ) {}
 
   async execute(cmd: RetryPaymentCommand): Promise<InvoiceRef> {
     const order = await this.findAuthorizedOrder(cmd)
     this.assertRetryable(order)
+    const brandName = await this.tenancyFacade.getBrandName(cmd.tenantId)
     const result = await this.paymentInvoice.createInvoice({
       orderId: order.id,
       amountDiram: order.totalAmount.diram,
       currency: 'TJS',
       idempotencyKey: cmd.idempotencyKey,
-      description: `DoruTJ order ${order.orderNumber.value}`,
+      description: buildInvoiceDescription(brandName, order.orderNumber.value),
       customerPhone: cmd.customerPhone,
     })
     if (!result.ok) {

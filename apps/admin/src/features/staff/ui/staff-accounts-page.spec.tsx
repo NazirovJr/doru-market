@@ -15,8 +15,17 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 /** Не подписан (тесты не проверяют подпись — `decodeRoleFromAccessToken`/`decodeChainIdFromAccessToken` её не читают). */
 function fakeJwt(payload: Record<string, unknown>): string {
-  const base64url = (obj: unknown): string => btoa(JSON.stringify(obj)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+  const base64url = (obj: unknown): string =>
+    btoa(JSON.stringify(obj)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
   return `${base64url({ alg: 'none' })}.${base64url(payload)}.sig`
+}
+
+/** Справочник аптек (названия в колонке) грузится отдельным запросом и не входит в последовательность моков сценария. */
+function withLookups(fetchMock: (url: string, init?: RequestInit) => unknown): typeof fetch {
+  return ((url: string, init?: RequestInit) =>
+    url.includes('/pharmacy-accounts')
+      ? Promise.resolve(jsonResponse({ data: [] }))
+      : (fetchMock(url, init) as Promise<Response>)) as typeof fetch
 }
 
 function renderPage(): void {
@@ -56,24 +65,51 @@ describe('StaffAccountsPage (DTJ-364)', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [STAFF] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('staff-account-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('staff-account-row')).toHaveLength(1)
+    })
     expect(screen.getByText('+992917123456')).toBeInTheDocument()
+  })
+
+  it('в колонке аптеки — название из справочника аптек, без него короткий id', async () => {
+    const known = { ...STAFF, id: 'user-a', pharmacyId: 'aaaaaaaa-1111-2222-3333-444444444444' }
+    const unknown = { ...STAFF, id: 'user-b', pharmacyId: 'bbbbbbbb-1111-2222-3333-444444444444' }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        Promise.resolve(
+          url.includes('/pharmacy-accounts')
+            ? jsonResponse({ data: [{ id: known.pharmacyId, name: 'Sifat №1' }] })
+            : jsonResponse({ data: [known, unknown] }),
+        ),
+      ),
+    )
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByText('Sifat №1')).toHaveAttribute('title', known.pharmacyId)
+    })
+    expect(screen.getByText('bbbbbbbb')).toHaveAttribute('title', unknown.pharmacyId)
   })
 
   it('пустой список — без падения, показывает "не найдено"', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Сотрудники не найдены')).toBeInTheDocument()
+    })
     expect(screen.queryAllByTestId('staff-account-row')).toHaveLength(0)
   })
 
   it('запрос списка всегда шлёт scope=own (сервер резолвит сеть из JWT, не из query)', async () => {
     const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalled() })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalled()
+    })
     const [url] = fetchMock.mock.calls[0] as [string]
     expect(url).toContain('scope=own')
   })
@@ -84,16 +120,20 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: [STAFF] }))
       .mockResolvedValueOnce(jsonResponse({ data: { ...STAFF, isActive: false } }))
       .mockResolvedValue(jsonResponse({ data: [{ ...STAFF, isActive: false }] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('staff-account-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('staff-account-row')).toHaveLength(1)
+    })
     fireEvent.click(screen.getByText('Деактивировать'))
     expect(screen.getByTestId('deactivate-confirm-row')).toBeInTheDocument()
 
     fireEvent.click(screen.getByText('Подтвердить деактивацию'))
 
-    await waitFor(() => { expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2) })
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
     const [, patchInit] = fetchMock.mock.calls[1] as [string, RequestInit]
     expect(patchInit.method).toBe('PATCH')
   })
@@ -113,19 +153,27 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: [] }))
       .mockResolvedValueOnce(jsonResponse({ data: { userId: 'new-user', role: 'pharmacist' } }))
       .mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     fireEvent.change(screen.getByLabelText('Телефон', { exact: false }), { target: { value: '917123456' } })
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'New Employee' } })
     fireEvent.click(screen.getByText('Добавить сотрудника'))
 
-    await waitFor(() => { expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2) })
-    const postCalls = fetchMock.mock.calls.filter(([, init]) => (init as RequestInit | undefined)?.method === 'POST')
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2)
+    })
+    const postCalls = fetchMock.mock.calls.filter(
+      ([, init]) => (init as RequestInit | undefined)?.method === 'POST',
+    )
     expect(postCalls).toHaveLength(1)
     const [url, init] = postCalls[0] as [string, RequestInit]
     expect(url).toContain('/staff-accounts')
-    expect(JSON.parse(init.body as string)).toMatchObject({ phone: '+992917123456', role: 'pharmacist', chainId: CHAIN_A })
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      phone: '+992917123456',
+      role: 'pharmacist',
+      chainId: CHAIN_A,
+    })
   })
 
   it('создание courier: успех обоих шагов — POST /staff-accounts ЗАТЕМ POST /staff-accounts/:id/provision-courier', async () => {
@@ -135,7 +183,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: { userId: 'new-courier', role: 'courier' } }))
       .mockResolvedValueOnce(jsonResponse({ data: { id: 'c-1' } }))
       .mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     fireEvent.change(screen.getByLabelText('Роль'), { target: { value: 'courier' } })
@@ -144,10 +192,14 @@ describe('StaffAccountsPage (DTJ-364)', () => {
     fireEvent.click(screen.getByText('Добавить сотрудника'))
 
     await waitFor(() => {
-      const provisionCall = fetchMock.mock.calls.find(([url]) => (url as string).includes('provision-courier'))
+      const provisionCall = fetchMock.mock.calls.find(([url]) =>
+        (url as string).includes('provision-courier'),
+      )
       expect(provisionCall).toBeDefined()
     })
-    const provisionCall = fetchMock.mock.calls.find(([url]) => (url as string).includes('provision-courier')) as [string, RequestInit]
+    const provisionCall = fetchMock.mock.calls.find(([url]) =>
+      (url as string).includes('provision-courier'),
+    ) as [string, RequestInit]
     expect(provisionCall[0]).toContain('/staff-accounts/new-courier/provision-courier')
   })
 
@@ -158,7 +210,7 @@ describe('StaffAccountsPage (DTJ-364)', () => {
       .mockResolvedValueOnce(jsonResponse({ data: { userId: 'new-courier', role: 'courier' } }))
       .mockResolvedValueOnce(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500))
       .mockResolvedValue(jsonResponse({ data: [] }))
-    vi.stubGlobal('fetch', fetchMock)
+    vi.stubGlobal('fetch', withLookups(fetchMock))
     renderPage()
 
     fireEvent.change(screen.getByLabelText('Роль'), { target: { value: 'courier' } })
@@ -166,6 +218,8 @@ describe('StaffAccountsPage (DTJ-364)', () => {
     fireEvent.change(screen.getByLabelText('Имя'), { target: { value: 'Partial Fail Courier' } })
     fireEvent.click(screen.getByText('Добавить сотрудника'))
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 })

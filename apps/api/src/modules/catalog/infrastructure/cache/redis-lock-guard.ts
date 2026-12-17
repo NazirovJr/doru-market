@@ -25,6 +25,9 @@
  *      читает `key`; если там всё ещё PLACEHOLDER — повторяет, максимум
  *      `STAMPEDE_RETRY_ATTEMPTS` (`3`) раз подряд; как только видит реальное значение —
  *      парсит и возвращает его, НЕ вызывая `compute()` повторно (DTJ-187, критерий 1).
+ *   4. Все попытки исчерпаны, а держатель лока не опубликовал результат → вызов считает
+ *      результат САМ, без записи в кэш, с `warn` в лог (DTJ-448): медленный поиск
+ *      деградирует до отсутствия кэша, но не до ошибки 500.
  *
  * **Что класс НАМЕРЕННО не делает.** В отличие от `RedisTenantCacheAdapter`
  * (`modules/tenancy/infrastructure/adapters/tenant-cache.adapter.ts`, SRS-TEN-006), этот
@@ -39,7 +42,7 @@
  * @see docs/spec/20-module-catalog-search.md (§11, SRS-CAT-060)
  * @see tickets/ep05-search-map/DTJ-187.md
  */
-import { Inject, Injectable } from '@nestjs/common'
+import { Inject, Injectable, Logger } from '@nestjs/common'
 import type Redis from 'ioredis'
 import { REDIS_CLIENT } from '@/infrastructure/redis/redis.token.js'
 
@@ -60,21 +63,6 @@ const LOCK_ACQUIRED_REPLY = 'OK'
  */
 export const LOCK_PLACEHOLDER_VALUE = '__DTJ_LOCK_PENDING__'
 
-/**
- * Бросается, когда конкурентный вызов исчерпал все `STAMPEDE_RETRY_ATTEMPTS` попыток, а
- * держатель лока так и не опубликовал результат. Спецификацией явно НЕ описано (не покрыто
- * критериями приёмки DTJ-187) — ASSUMPTION: типизированный отказ вместо тихого зависания
- * или `undefined` (C12, честная обработка ошибок).
- */
-export class CacheStampedeUnresolvedError extends Error {
-  constructor(readonly key: string) {
-    super(
-      `RedisLockGuard: результат для ключа "${key}" не появился после ${String(STAMPEDE_RETRY_ATTEMPTS)} попыток`,
-    )
-    this.name = 'CacheStampedeUnresolvedError'
-  }
-}
-
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -83,6 +71,8 @@ function sleep(ms: number): Promise<void> {
 
 @Injectable()
 export class RedisLockGuard {
+  private readonly logger = new Logger(RedisLockGuard.name)
+
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
   /**
@@ -96,7 +86,16 @@ export class RedisLockGuard {
     if (acquired === LOCK_ACQUIRED_REPLY) {
       return this.runAndPublish(key, ttlMs, compute)
     }
-    return this.waitForResult<T>(key)
+    const published = await this.waitForResult(key)
+    if (published !== null) {
+      return published.value as T
+    }
+    // Держатель лока ещё считает: не падаем, считаем сами и не трогаем ключ — он принадлежит
+    // держателю, который опубликует результат (или лок истечёт по ttl).
+    this.logger.warn(
+      `cache lock wait exhausted for "${key}" after ${String(STAMPEDE_RETRY_ATTEMPTS)} attempts; computing without cache`,
+    )
+    return compute()
   }
 
   private async runAndPublish<T>(key: string, ttlMs: number, compute: () => Promise<T>): Promise<T> {
@@ -111,16 +110,17 @@ export class RedisLockGuard {
     }
   }
 
-  private async waitForResult<T>(key: string): Promise<T> {
+  /** Опубликованное значение либо `null`, если за все попытки результата так и не появилось. */
+  private async waitForResult(key: string): Promise<{ readonly value: unknown } | null> {
     for (let attempt = 0; attempt < STAMPEDE_RETRY_ATTEMPTS; attempt += 1) {
       // eslint-disable-next-line no-await-in-loop -- намеренно последовательно: пауза МЕЖДУ попытками — суть retry-стратегии SRS-CAT-060 «50мс × 3», Promise.all здесь бессмысленен (нечего параллелить).
       await sleep(STAMPEDE_RETRY_DELAY_MS)
       // eslint-disable-next-line no-await-in-loop -- см. обоснование выше: читаем результат ПОСЛЕ паузы, не параллельно с ней.
       const raw = await this.redis.get(key)
       if (raw !== null && raw !== LOCK_PLACEHOLDER_VALUE) {
-        return JSON.parse(raw) as T
+        return { value: JSON.parse(raw) as unknown }
       }
     }
-    throw new CacheStampedeUnresolvedError(key)
+    return null
   }
 }

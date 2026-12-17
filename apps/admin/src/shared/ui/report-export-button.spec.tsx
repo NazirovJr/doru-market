@@ -27,7 +27,10 @@ afterEach(() => {
 
 describe('ReportExportButton (DTJ-361)', () => {
   it('синхронный экспорт CSV — POST с rows/columns, скачивание триггерится', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(['a,b']), { status: 200 }))
+    // jsdom-овый Blob не реализует stream(), на котором undici строит тело Response, — отдаём строку, blob() соберёт Node.
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response('a,b', { status: 200, headers: { 'Content-Type': 'text/csv' } }))
     vi.stubGlobal('fetch', fetchMock)
     URL.createObjectURL = vi.fn().mockReturnValue('blob:x')
     URL.revokeObjectURL = vi.fn()
@@ -36,7 +39,9 @@ describe('ReportExportButton (DTJ-361)', () => {
 
     fireEvent.click(screen.getByText('Скачать CSV'))
 
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toContain('/reports/top-analogs/export?format=csv')
     expect(JSON.parse(init.body as string)).toMatchObject({ periodDays: 20, rows: [{ name: 'Панадол' }] })
@@ -49,19 +54,25 @@ describe('ReportExportButton (DTJ-361)', () => {
 
     fireEvent.click(screen.getByText('Скачать CSV'))
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 
   it('period > 31 день — 202 переключает на режим ожидания (progress)', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { exportJobId: 'job-1' } }), { status: 202 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { exportJobId: 'job-1' } }), { status: 202 }),
+      )
     vi.stubGlobal('fetch', fetchMock)
     renderButton({ periodDays: 45, rows: [], columns: [] })
 
     fireEvent.click(screen.getByText('Скачать CSV'))
 
-    await waitFor(() => { expect(screen.getByTestId('report-export-progress')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('report-export-progress')).toBeInTheDocument()
+    })
   })
 
   it('rows пустые при синхронном периоде — кнопки отключены', () => {

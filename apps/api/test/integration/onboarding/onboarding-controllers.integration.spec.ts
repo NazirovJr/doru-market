@@ -13,7 +13,10 @@ import { createTestApp, type TestApp } from './__tests__/onboarding-test-app.js'
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
 const PROBE_TIMEOUT_MS = 1_500
-const LICENSE_PDF_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../tests/fixtures/onboarding/license-valid.pdf')
+const LICENSE_PDF_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../../../tests/fixtures/onboarding/license-valid.pdf',
+)
 const HTTP_UNAUTHORIZED = 401
 const HTTP_OK = 200
 const HTTP_REDIRECT_MIN = 300
@@ -69,7 +72,14 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
   function sign(role: 'super_admin' | 'pharmacy_admin', sub = randomUUID()): string {
     const signer = app.get<JwtSignerPort>(JWT_SIGNER)
-    return signer.sign({ sub, role, tenantId: null, pharmacyId: null, chainId: null, sessionId: randomUUID() })
+    return signer.sign({
+      sub,
+      role,
+      tenantId: null,
+      pharmacyId: null,
+      chainId: null,
+      sessionId: randomUUID(),
+    })
   }
 
   async function seedChain(status: string): Promise<string> {
@@ -155,7 +165,9 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
     it('отклоняет непустое тело как VALIDATION_ERROR', async () => {
       const id = await createApplication(await seedChain('active'))
-      const response = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/submit`).send({ extra: 1 })
+      const response = await request(httpServer)
+        .post(`/api/v1/pharmacy-accounts/${id}/submit`)
+        .send({ extra: 1 })
       expect(response.status).toBe(400)
       expect((response.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
     })
@@ -182,14 +194,18 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
     it('verify-contact-phone валидирует тело, а не :id', async () => {
       const chainId = await seedChain('draft')
-      const response = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/verify-contact-phone`).send({})
+      const response = await request(httpServer)
+        .post(`/api/v1/pharmacy-chains/${chainId}/verify-contact-phone`)
+        .send({})
       expect(response.status).toBe(400)
       expect((response.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
     })
 
     it('request-contact-phone-otp принимает пустое тело', async () => {
       const chainId = await seedChain('draft')
-      const response = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`).send({})
+      const response = await request(httpServer)
+        .post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`)
+        .send({})
       expect(response.status).toBe(HTTP_OK)
     })
   })
@@ -311,7 +327,9 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
         .send({ reason: 'license_expired' })
       expect(suspend.status).toBe(HTTP_OK)
       expect(await dbStatus(id)).toBe('suspended')
-      const reactivation = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/request-reactivation`).send({})
+      const reactivation = await request(httpServer)
+        .post(`/api/v1/pharmacy-accounts/${id}/request-reactivation`)
+        .send({})
       expect(reactivation.status).toBe(HTTP_OK)
       expect(await dbStatus(id)).toBe('pending_review')
     })
@@ -379,13 +397,19 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
   describe('очередь модерации', () => {
     interface QueueBody {
-      readonly items: readonly { readonly id: string; readonly status: string; readonly submittedAt: string | null }[]
+      readonly items: readonly {
+        readonly id: string
+        readonly status: string
+        readonly submittedAt: string | null
+      }[]
       readonly nextCursor: string | null
       readonly hasMore: boolean
     }
 
     function getQueue(query: string): request.Test {
-      return request(httpServer).get(`/api/v1/admin/verifications/pharmacy-accounts?${query}`).set('Authorization', `Bearer ${superAdminToken}`)
+      return request(httpServer)
+        .get(`/api/v1/admin/verifications/pharmacy-accounts?${query}`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
     }
 
     it('старые заявки первыми, курсор проходит всю очередь без потерь и дублей', async () => {
@@ -397,7 +421,9 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
       const seen: { id: string; submittedAt: string | null }[] = []
       let cursor: string | null = null
       do {
-        const response: request.Response = await getQueue(`status=pending_review&limit=2${cursor === null ? '' : `&cursor=${cursor}`}`)
+        const response: request.Response = await getQueue(
+          `status=pending_review&limit=2${cursor === null ? '' : `&cursor=${cursor}`}`,
+        )
         expect(response.status).toBe(HTTP_OK)
         const page = (response.body as DataBody<QueueBody>).data
         expect(page.items.length).toBeLessThanOrEqual(2)
@@ -446,10 +472,22 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
     })
 
     it('расписание с временем работы сохраняется, при 24/7 время обнуляется', async () => {
-      const scheduled = await dbRow(await createApplication(await seedChain('active'), { isOpen247: false, openingTime: '08:00', closingTime: '20:00' }))
+      const scheduled = await dbRow(
+        await createApplication(await seedChain('active'), {
+          isOpen247: false,
+          openingTime: '08:00',
+          closingTime: '20:00',
+        }),
+      )
       expect(scheduled?.is_24_7).toBe(false)
       expect(String(scheduled?.opening_time)).toContain('08:00')
-      const always = await dbRow(await createApplication(await seedChain('active'), { isOpen247: true, openingTime: '08:00', closingTime: '20:00' }))
+      const always = await dbRow(
+        await createApplication(await seedChain('active'), {
+          isOpen247: true,
+          openingTime: '08:00',
+          closingTime: '20:00',
+        }),
+      )
       expect(always?.opening_time).toBeNull()
     })
 
@@ -478,13 +516,19 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
     async function uploadLicense(): Promise<string> {
       const response = await request(httpServer)
         .post('/api/v1/onboarding-documents')
-        .send({ base64: readFileSync(LICENSE_PDF_PATH).toString('base64'), mimeType: 'application/pdf', fileName: 'license.pdf' })
+        .send({
+          base64: readFileSync(LICENSE_PDF_PATH).toString('base64'),
+          mimeType: 'application/pdf',
+          fileName: 'license.pdf',
+        })
       expect(response.status).toBeLessThan(HTTP_REDIRECT_MIN)
       return (response.body as DataBody<{ url: string }>).data.url
     }
 
     function getDetail(id: string, token = superAdminToken): request.Test {
-      return request(httpServer).get(`/api/v1/admin/verifications/pharmacy-accounts/${id}`).set('Authorization', `Bearer ${token}`)
+      return request(httpServer)
+        .get(`/api/v1/admin/verifications/pharmacy-accounts/${id}`)
+        .set('Authorization', `Bearer ${token}`)
     }
 
     it('отдаёт заявку и временную ссылку, по которой скачивается загруженный файл', async () => {
@@ -495,7 +539,10 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
       const body = (detail.body as DataBody<DetailBody>).data
       expect(body.pharmacistInChargeName).toBe('Tester T.')
       expect(body.licenseScan?.contentType).toBe('application/pdf')
-      const file = await request(httpServer).get(body.licenseScan?.url ?? '').buffer(true).parse(binaryParser)
+      const file = await request(httpServer)
+        .get(body.licenseScan?.url ?? '')
+        .buffer(true)
+        .parse(binaryParser)
       expect(file.status).toBe(200)
       expect(file.headers['content-type']).toContain('application/pdf')
       expect((file.body as Buffer).equals(readFileSync(LICENSE_PDF_PATH))).toBe(true)
@@ -505,11 +552,17 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
       const licenseScanUrl = await uploadLicense()
       const id = await createApplication(await seedChain('active'), { licenseScanUrl })
       const link = ((await getDetail(id)).body as DataBody<DetailBody>).data.licenseScan?.url ?? ''
-      const tampered = link.replace(/signature=[0-9a-f]/u, 'signature=0')
+      // Меняем первый символ подписи на ДРУГОЙ: замена на фиксированный «0» совпадала с исходным в 1/16 прогонов.
+      const tampered = link.replace(
+        /signature=([0-9a-f])/u,
+        (_m, ch: string) => `signature=${ch === '0' ? '1' : '0'}`,
+      )
       expect((await request(httpServer).get(tampered)).status).toBe(404)
       const expired = link.replace(/expires=\d+/u, 'expires=1')
       expect((await request(httpServer).get(expired)).status).toBe(404)
-      const traversal = await request(httpServer).get('/api/v1/onboarding-documents/files/..%2F..%2Fetc%2Fpasswd?expires=9999999999&signature=00')
+      const traversal = await request(httpServer).get(
+        '/api/v1/onboarding-documents/files/..%2F..%2Fetc%2Fpasswd?expires=9999999999&signature=00',
+      )
       expect(traversal.status).toBe(404)
     })
 

@@ -1,11 +1,20 @@
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { applyTenantBranding, bootstrapBranding, parseTenantBranding, useTenantBranding } from './tenant-branding'
+import {
+  applyTenantBranding,
+  bootstrapBranding,
+  parseTenantBranding,
+  useTenantBranding,
+} from './tenant-branding'
 
 const valid = {
   slug: 'sifat',
   brandName: 'Sifat Pharmacy',
-  palette: { '--brand-primary': '#0f766e', '--brand-radius': '12px', '--brand-font-family': "'Inter', system-ui, sans-serif" },
+  palette: {
+    '--brand-primary': '#0f766e',
+    '--brand-radius': '12px',
+    '--brand-font-family': "'Inter', system-ui, sans-serif",
+  },
   logoUrl: 'https://cdn.example.com/logo.png',
   faviconUrl: 'https://cdn.example.com/favicon.ico',
   supportPhone: null,
@@ -15,6 +24,7 @@ const primary = (): string => document.documentElement.style.getPropertyValue('-
 
 beforeEach(() => {
   document.documentElement.removeAttribute('style')
+  document.documentElement.removeAttribute('data-title-suffix')
   document.head.querySelectorAll('link[rel="icon"]').forEach((node) => {
     node.remove()
   })
@@ -36,9 +46,12 @@ describe('parseTenantBranding', () => {
     })
   })
 
-  it.each([null, 'x', {}, { brandName: '', palette: {} }, { brandName: 'X', palette: 'red' }])('невалидная форма %j → null', (raw) => {
-    expect(parseTenantBranding(raw)).toBeNull()
-  })
+  it.each([null, 'x', {}, { brandName: '', palette: {} }, { brandName: 'X', palette: 'red' }])(
+    'невалидная форма %j → null',
+    (raw) => {
+      expect(parseTenantBranding(raw)).toBeNull()
+    },
+  )
 
   it('отбрасывает чужие и семантические ключи и инъекционные значения, оставляя валидные токены', () => {
     const parsed = parseTenantBranding({
@@ -58,7 +71,12 @@ describe('parseTenantBranding', () => {
   })
 
   it('не-http(s) logoUrl/faviconUrl отбрасываются', () => {
-    const parsed = parseTenantBranding({ brandName: 'X', palette: {}, logoUrl: 'javascript:alert(1)', faviconUrl: 'data:image/png;base64,AA' })
+    const parsed = parseTenantBranding({
+      brandName: 'X',
+      palette: {},
+      logoUrl: 'javascript:alert(1)',
+      faviconUrl: 'data:image/png;base64,AA',
+    })
     expect(parsed).toMatchObject({ logoUrl: null, faviconUrl: null })
   })
 })
@@ -66,7 +84,12 @@ describe('parseTenantBranding', () => {
 describe('bootstrapBranding', () => {
   it('до ответа — дефолты, после — палитра, title и favicon без перезагрузки', async () => {
     let resolveLoad: (value: unknown) => void = () => undefined
-    const pending = bootstrapBranding(() => new Promise((resolve) => { resolveLoad = resolve }))
+    const pending = bootstrapBranding(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve
+        }),
+    )
     expect(primary()).toBe('')
     expect(document.title).toBe('initial')
 
@@ -80,8 +103,27 @@ describe('bootstrapBranding', () => {
     expect(document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.href).toBe(valid.faviconUrl)
   })
 
+  it('сохраняет роль приложения из исходного title: «DoruTJ — Аптека» → «<бренд> — Аптека», без накопления', async () => {
+    document.title = 'DoruTJ — Аптека'
+    await bootstrapBranding(() => Promise.resolve(valid))
+    expect(document.title).toBe('Sifat Pharmacy — Аптека')
+    await bootstrapBranding(() => Promise.resolve(valid))
+    expect(document.title).toBe('Sifat Pharmacy — Аптека')
+  })
+
+  it('обновляет meta theme-color из --brand-primary', async () => {
+    document.head.appendChild(
+      Object.assign(document.createElement('meta'), { name: 'theme-color', content: '#000000' }),
+    )
+    await bootstrapBranding(() => Promise.resolve(valid))
+    expect(document.querySelector('meta[name="theme-color"]')?.getAttribute('content')).toBe('#0f766e')
+    document.head.querySelector('meta[name="theme-color"]')?.remove()
+  })
+
   it('обновляет существующий <link rel="icon">, а не плодит новые', async () => {
-    document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'icon', href: 'https://old.example.com/i.ico' }))
+    document.head.appendChild(
+      Object.assign(document.createElement('link'), { rel: 'icon', href: 'https://old.example.com/i.ico' }),
+    )
     await bootstrapBranding(() => Promise.resolve(valid))
     const links = document.querySelectorAll<HTMLLinkElement>('link[rel="icon"]')
     expect(links).toHaveLength(1)
@@ -107,7 +149,13 @@ describe('bootstrapBranding', () => {
   it('медленный ответ не блокирует старт по таймауту, но применяется позже', async () => {
     vi.useFakeTimers()
     let resolveLoad: (value: unknown) => void = () => undefined
-    const started = bootstrapBranding(() => new Promise((resolve) => { resolveLoad = resolve }), { timeoutMs: 100 })
+    const started = bootstrapBranding(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve
+        }),
+      { timeoutMs: 100 },
+    )
     await vi.advanceTimersByTimeAsync(100)
     await started
     expect(primary()).toBe('')

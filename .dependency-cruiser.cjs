@@ -10,6 +10,9 @@
 const path = require('node:path')
 const fs = require('node:fs')
 const os = require('node:os')
+const crypto = require('node:crypto')
+
+const TMP_NAME_HASH_LENGTH = 12
 
 /**
  * dependency-cruiser резолвит алиасы (`@/...`) через один "основной" tsconfig
@@ -44,10 +47,7 @@ function findWorkspaceSrcDirs(rootDir) {
       const packageDir = path.join(workspaceAbsoluteDir, entry.name)
       const hasTsconfig = fs.existsSync(path.join(packageDir, 'tsconfig.json'))
       const hasSrc = fs.existsSync(path.join(packageDir, 'src'))
-      // apps/admin — scaffolding DTJ-075. ВОЗВРАЩЁН в анализ в волне 3.5
-      // (docs/history/state-log-to-2026-09-06.md §11.4 задача 5.1): запрет Ж3 «не отключай
-      // проверку ради зелёного гейта» требует, чтобы `apps/admin` был под
-      // архитектурным контролем наравне с apps/web. Если у admin есть
+      // `apps/admin` под архитектурным контролем наравне с apps/web (правило 3 AGENTS.md). Если у admin есть
       // собственные нарушения, они должны быть исправлены в admin, а не
       // вырезаны из проверки.
       if (hasTsconfig && hasSrc) {
@@ -77,7 +77,9 @@ function writeDepcruiseTsconfig(rootDir) {
     },
     include: srcDirs.map((srcDir) => `${toPosixPath(path.join(rootDir, srcDir))}/**/*`),
   }
-  const tmpFile = path.join(os.tmpdir(), 'dorutj-depcruise-tsconfig.json')
+  // Имя зависит от корня: параллельные прогоны в соседних worktree не перетирают друг другу конфиг.
+  const rootHash = crypto.createHash('sha1').update(rootDir).digest('hex').slice(0, TMP_NAME_HASH_LENGTH)
+  const tmpFile = path.join(os.tmpdir(), `dorutj-depcruise-tsconfig-${rootHash}.json`)
   fs.writeFileSync(tmpFile, JSON.stringify(tsconfig))
   return tmpFile
 }
@@ -273,9 +275,7 @@ module.exports = {
         // неприменимо (docs/history/state-log-to-2026-09-06.md §11.4 задача 5.1).
         // Тестовая обвязка (test-utils, contract-test, фикстуры, Storybook) — не продуктовый
         // код, как и *.spec; она стала видна правилу после сужения options.exclude ниже.
-        // `.stories.tsx` (DTJ-404) — Storybook-демонстрация компонента, собирается отдельным
-        // `storybook build`, не входит в продуктовый `vite build` пакета (см. `dts.exclude` и
-        // `tsconfig.json` пакета `packages/ui`, которые уже её исключают по той же причине).
+        // `.stories.tsx` — Storybook-демонстрация, собирается отдельным `storybook build`, не входит в продуктовый `vite build`.
         pathNot:
           '\\.(test|spec)\\.(ts|tsx)$|/__tests__/|\\.config\\.|\\.d\\.ts$|/test-utils\\.tsx?$|\\.contract-test\\.ts$|/__fixtures__/|/\\.storybook/|\\.stories\\.tsx$',
       },
@@ -335,8 +335,7 @@ module.exports = {
         '/\\.turbo/',
         '/drizzle/',
         '\\.gen\\.ts$',
-        // apps/admin (DTJ-075 scaffolding) — ВОЗВРАЩЁН в анализ в волне 3.5
-        // (docs/history/state-log-to-2026-09-06.md §11.4 задача 5.1, запрет Ж3).
+        // `apps/admin` намеренно НЕ исключён: он под архитектурным контролем (правило 3 AGENTS.md).
       ],
     },
     tsPreCompilationDeps: true,

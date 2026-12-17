@@ -19,6 +19,7 @@
 import { Injectable } from '@nestjs/common'
 import { JwtService } from '@nestjs/jwt'
 import { err, ok, type Result } from '@dorutj/domain-kernel'
+import { normalizePem } from '@/config/pem-env.js'
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   JwtClaims,
@@ -108,8 +109,8 @@ export class Rs256JwtSignerAdapter implements JwtSignerPort {
     }
     const kid = process.env.JWT_KID ?? 'v1'
     return {
-      privateKey,
-      publicKey,
+      privateKey: normalizePem(privateKey),
+      publicKey: normalizePem(publicKey),
       kid,
       expiresInSeconds: ACCESS_TOKEN_TTL_SECONDS,
     }

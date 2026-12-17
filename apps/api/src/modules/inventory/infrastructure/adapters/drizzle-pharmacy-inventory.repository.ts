@@ -1,38 +1,16 @@
 /**
- * Drizzle-реализация `PharmacyInventoryRepository` (EP-05, DTJ-154).
+ * Drizzle-реализация `PharmacyInventoryRepository` (SRS-INV-052).
  *
- * `upsertMany` — set-based `INSERT ... ON CONFLICT (pharmacy_id, medicine_id,
- * COALESCE(batch_number, ''), expires_at) DO UPDATE SET price=excluded.price,
- * quantity=excluded.quantity, updated_at=now()` (FEFO-инвариант) — раскрытый
- * SQL (`db.execute(sql\`...\`)`), не типизированный `.onConflictDoUpdate()`
- * (см. «ИСПРАВЛЕНО» в теле метода: Drizzle не поддерживает expression-таргет).
+ * `upsertMany` — set-based `INSERT ... ON CONFLICT (pharmacy_id, medicine_id, COALESCE(batch_number, ''), expires_at)
+ * DO UPDATE` (FEFO-инвариант) сырым SQL: Drizzle не поддерживает expression-таргет в `.onConflictDoUpdate()`.
+ * `findOrCreateManyByMedicineIds` — один `SELECT ... medicine_id = ANY($2)`; для отсутствующих — `PharmacyInventory.create`.
+ * `saveMany` — `INSERT ... ON CONFLICT DO UPDATE` по каждому лоту (голый `UPDATE` терял бы данные нового медикамента);
+ * для больших батчей стоит заменить на пакетный `INSERT ... VALUES (...), (...)`.
+ * `price` хранится целыми дирамами (`INTEGER`), конверсия не нужна.
  *
- * `findOrCreateManyByMedicineIds` — ОДИН `SELECT ... WHERE pharmacy_id=$1
- * AND medicine_id = ANY($2)` (SRS-INV-052 п.4), для отсутствующих —
- * локальный `PharmacyInventory.create` (aggregate без лотов).
- *
- * `saveMany` — `INSERT ... ON CONFLICT DO UPDATE` (не голый `UPDATE` —
- * см. «ИСПРАВЛЕНО» в `upsertLot`: агрегат для НОВОГО медикамента этой
- * аптеки не имеет строки в БД, голый `UPDATE` матчил бы 0 строк и молча
- * терял бы данные) для каждого лота. Неэффективно для большого батча —
- * в R2 заменить на пакетный `INSERT ... VALUES (...), (...) ON CONFLICT`.
- *
- * DI: `@Inject(DRIZZLE_DB)` явный (esbuild/vitest не эмитит
- * `design:paramtypes`, DTJ-001, тот же приём, что в
- * `DrizzleFullSyncCompletionAdapter`/`postgres-pharmacy-map.adapter.ts`) —
- * без него, до волны 5, класс не был подключён как провайдер DI вообще
- * (`inventory.module.ts` продолжал биндить `PHARMACY_INVENTORY_REPOSITORY`
- * на InMemory), поэтому написанный код никогда не резолвился Nest'ом.
- *
- * `findOrCreateManyByMedicineIds`/`saveMany` принимают ОПЦИОНАЛЬНЫЙ `tx`
- * (волна 6, self-deadlock пула соединений, тот же дефект, что чинили в
- * checkout DTJ-231/233) — используют его через `resolveDrizzleClient`, чтобы
- * персистенция остатков была частью ТОЙ ЖЕ транзакции, что и
- * `IngestInventoryBatchWithMatchingUseCase.execute` (см. её JSDoc). `upsertMany`
- * (легаси-путь) `tx` не принимает — не вызывается ни одним `uow.run`.
- *
- * `listByPharmacy` — `price` в этой таблице уже целые дирамы (`INTEGER`), не `NUMERIC(10,2)`
- * TJS — конверсии не требуется, `priceDiram = row.price` напрямую.
+ * DI: явный `@Inject(DRIZZLE_DB)` — esbuild/vitest не эмитит `design:paramtypes`.
+ * `findOrCreateManyByMedicineIds`/`saveMany` принимают опциональный `tx` (через `resolveDrizzleClient`), чтобы остатки
+ * входили в транзакцию `IngestInventoryBatchWithMatchingUseCase.execute`; легаси `upsertMany` `tx` не принимает.
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { and, asc, eq, gt, ilike, inArray, or, sql } from 'drizzle-orm'

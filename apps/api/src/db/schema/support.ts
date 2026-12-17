@@ -1,26 +1,15 @@
 /**
- * Drizzle-схема «Группа F» — `support_tickets` / `order_disputes` / `dispute_status_history`
- * (EP-11/14, DTJ-270).
+ * Drizzle-схема «Группа F»: `support_tickets`, `order_disputes`, `dispute_status_history` (EP-11/14).
  *
- * `supportTickets` — ПЕРВОЕ типизированное Drizzle-определение уже существующей таблицы:
- * физически создана миграцией `0034_support_tickets_audit_log.sql` (DTJ-247, побочный продукт
- * `EscrowReconciliationJob`, `apps/worker`), но та миграция писалась через сырой `pg`-адаптер
- * (`apps/worker/src/jobs/payout/pg-support-ticket.adapter.ts`), не через Drizzle — колонки ниже
- * сверены с РЕАЛЬНОЙ таблицей (`\d support_tickets` на живой БД), не с урезанным предположением
- * тикета. SLA-поля (`first_response_due_at`/`first_responded_at`/`priority`) добавляет
- * `ALTER TABLE` миграция DTJ-278 (`0038_support_ticket_sla_fields.sql`) — эта схема их пока не
- * содержит, DTJ-278 дополнит файл СВОИМИ тремя полями поверх этого же `pgTable`.
+ * `supportTickets` — типизированное определение таблицы из миграции `0034_support_tickets_audit_log.sql` (её пишет
+ * `EscrowReconciliationJob` через сырой `pg`-адаптер, `apps/worker/src/jobs/payout/pg-support-ticket.adapter.ts`);
+ * SLA-колонки `firstResponseDueAt`/`firstRespondedAt`/`priority` (SRS-ADM-075/076/078,
+ * `27-module-admin-moderation-onboarding.md`) добавлены миграцией `0038_support_ticket_sla_fields.sql`.
+ * Все колонки таблицы должны быть в одном `pgTable`.
  *
- * `orderDisputes`/`disputeStatusHistory` — новые таблицы, DDL 1:1 `11-database-schema.md`
- * строки 988-1030, применены той же миграцией `0037_returns_disputes_support.sql`. Фундамент без
- * домена/use case поверх них в этом диапазоне тикетов (D-EP11-6) — размещены здесь, а не в
- * `returns.ts`, по буквальному указанию DTJ-270 п.3 (обе принадлежат DDL-группе
- * «споры/поддержка», не «возвраты»).
- *
- * `supportTickets.firstResponseDueAt`/`firstRespondedAt`/`priority` — SLA-расширение (EP-14,
- * DTJ-278, `27-module-admin-moderation-onboarding.md` строки 986-994, SRS-ADM-075/076/078),
- * миграция `0038_support_ticket_sla_fields.sql` (`ALTER TABLE` поверх этого же `pgTable`, не
- * отдельный файл — Drizzle требует, чтобы все колонки таблицы были в одном определении).
+ * `orderDisputes`/`disputeStatusHistory` — DDL 1:1 `11-database-schema.md` (строки 988-1030), миграция
+ * `0037_returns_disputes_support.sql`. Домена поверх них пока нет (D-EP11-6); лежат здесь, а не в `returns.ts`,
+ * как таблицы DDL-группы «споры/поддержка».
  */
 import { sql } from 'drizzle-orm'
 import { bigint, boolean, check, pgTable, smallint, text, timestamp, uuid } from 'drizzle-orm/pg-core'

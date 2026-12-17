@@ -1,12 +1,48 @@
+import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
 import { validateEnv } from '@/config/env.schema'
 
+const KEYS = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+})
+
 const VALID_ENV = {
+  JWT_PRIVATE_KEY: KEYS.privateKey,
+  JWT_PUBLIC_KEY: KEYS.publicKey,
   NODE_ENV: 'development',
   DATABASE_URL: 'postgres://user:pass@localhost:5432/dorutj',
   REDIS_URL: 'redis://localhost:6379',
   CORS_STATIC_ORIGINS: 'http://localhost:5173,https://dorutj.com',
 }
+
+describe('validateEnv: JWT-ключи', () => {
+  it('без JWT_PRIVATE_KEY падает с подсказкой, как сгенерировать пару', () => {
+    const { JWT_PRIVATE_KEY: _k, ...rest } = VALID_ENV
+    expect(() => validateEnv(rest)).toThrow(/JWT_PRIVATE_KEY.*pnpm bootstrap/)
+  })
+
+  it('без JWT_PUBLIC_KEY падает', () => {
+    const { JWT_PUBLIC_KEY: _k, ...rest } = VALID_ENV
+    expect(() => validateEnv(rest)).toThrow(/JWT_PUBLIC_KEY/)
+  })
+
+  it('мусор вместо PEM отвергается', () => {
+    expect(() => validateEnv({ ...VALID_ENV, JWT_PRIVATE_KEY: 'not-a-key' })).toThrow(/JWT_PRIVATE_KEY.*PEM/)
+  })
+
+  it('литералы \\n и кавычки нормализуются в настоящий PEM, JWT_KID по умолчанию v1', () => {
+    const config = validateEnv({
+      ...VALID_ENV,
+      JWT_PRIVATE_KEY: `"${KEYS.privateKey.replace(/\n/g, '\\n')}"`,
+      JWT_PUBLIC_KEY: KEYS.publicKey.replace(/\n/g, '\\n'),
+    })
+    expect(config.JWT_PRIVATE_KEY).toBe(KEYS.privateKey.trim())
+    expect(config.JWT_PUBLIC_KEY).toBe(KEYS.publicKey.trim())
+    expect(config.JWT_KID).toBe('v1')
+  })
+})
 
 describe('validateEnv', () => {
   it('принимает валидный конфиг и применяет дефолты', () => {
@@ -54,13 +90,21 @@ describe('validateEnv', () => {
   })
 
   it('DEV_FIXED_OTP=true в production — процесс не стартует, в development допустимо', () => {
-    expect(() => validateEnv({ ...VALID_ENV, NODE_ENV: 'production', DEV_FIXED_OTP: 'true' })).toThrow(/DEV_FIXED_OTP/)
-    expect(validateEnv({ ...VALID_ENV, NODE_ENV: 'development', DEV_FIXED_OTP: 'true' }).DEV_FIXED_OTP).toBe('true')
+    expect(() => validateEnv({ ...VALID_ENV, NODE_ENV: 'production', DEV_FIXED_OTP: 'true' })).toThrow(
+      /DEV_FIXED_OTP/,
+    )
+    expect(validateEnv({ ...VALID_ENV, NODE_ENV: 'development', DEV_FIXED_OTP: 'true' }).DEV_FIXED_OTP).toBe(
+      'true',
+    )
   })
 
   it('E2E_TEST_ENDPOINTS=true в production — процесс не стартует, в development допустимо', () => {
-    expect(() => validateEnv({ ...VALID_ENV, NODE_ENV: 'production', E2E_TEST_ENDPOINTS: 'true' })).toThrow(/E2E_TEST_ENDPOINTS/)
-    expect(validateEnv({ ...VALID_ENV, NODE_ENV: 'development', E2E_TEST_ENDPOINTS: 'true' }).E2E_TEST_ENDPOINTS).toBe('true')
+    expect(() => validateEnv({ ...VALID_ENV, NODE_ENV: 'production', E2E_TEST_ENDPOINTS: 'true' })).toThrow(
+      /E2E_TEST_ENDPOINTS/,
+    )
+    expect(
+      validateEnv({ ...VALID_ENV, NODE_ENV: 'development', E2E_TEST_ENDPOINTS: 'true' }).E2E_TEST_ENDPOINTS,
+    ).toBe('true')
   })
 
   it('бросает ошибку при недопустимом NODE_ENV', () => {

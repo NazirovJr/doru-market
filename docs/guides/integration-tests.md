@@ -24,14 +24,30 @@
 
 ## Запуск
 
-Из `apps/api`, с переменными окружения `DATABASE_URL` (по умолчанию `postgres://test:test@localhost:5432/dorutj_test`) и
-`REDIS_URL` (см. выше):
+Одной командой, без PowerShell и `docker exec` (Linux, macOS, Windows):
 
 ```bash
-# один файл или несколько
+pnpm itest                       # пересоздать dorutj_test, мигрировать, прогнать весь набор, отчёт itest-local.json
+pnpm itest w1 --baseline main    # тег прогона w1; сравнить падения с эталоном itest-main.json по именам тестов
+pnpm itest w1 --db dorutj_test_w1 --redis-db 1 -- test/integration/orders/<файл>.spec.ts   # своя БД, своя БД Redis, один файл
+```
+
+Что делает [`scripts/dev/itest.mjs`](../../scripts/dev/itest.mjs): пересоздаёт тестовую БД (`DROP DATABASE … WITH (FORCE)` и
+создание с владельцем `test`, права как в `01-test-database.sql`), мигрирует ролью-мигратором, выдаёт `app_role` роли `test`,
+чистит **только** выбранную БД тестового Redis (`FLUSHDB`; порт 6379 скрипт отвергает), гоняет набор с json-отчётом и при
+`--baseline` печатает падения, которых нет ни в одном эталоне (код выхода 1 при регрессиях). Отчёты лежат в каталоге эталонов:
+`--baseline-dir` или `ITEST_BASELINE_DIR`, по умолчанию `<tmp>/dorutj-coordinator/itest-baselines`.
+
+Нужны запущенные Postgres (`pnpm docker:up`, порт 5432) и тестовый Redis на 6380. Пароли — dev-значения из
+`docker-compose.yml`, переопределяются `POSTGRES_PASSWORD` / `REDIS_PASSWORD`; хост и порт Postgres — `POSTGRES_HOST` /
+`POSTGRES_PORT`; БД и номер БД Redis по умолчанию — `ITEST_DB` / `ITEST_REDIS_DB`. Скрипт пересоздаёт БД: не указывайте
+`--db` рабочей базы.
+
+Отдельные файлы вручную (БД уже подготовлена), из `apps/api`, с `DATABASE_URL` и `REDIS_URL` (см. выше):
+
+```bash
 npx vitest run --config vitest.integration.config.ts test/integration/orders/<файл>.spec.ts
-# весь набор
-pnpm --filter @dorutj/api test:integration
+pnpm --filter @dorutj/api test:integration     # весь набор без пересоздания БД
 ```
 
 Тяжёлые прогоны идут через замок ([wave-protocol.md §4](../process/wave-protocol.md)): `scripts/coordinator/heavy-run.ps1`.
@@ -48,7 +64,7 @@ Drizzle применяет миграцию, только если её `when` �
 3. `GRANT app_role TO test` в этой БД.
 4. Спеки и полную проверку гонять с `DATABASE_URL=postgres://test:test@localhost:5432/dorutj_test_<тикет>`.
 
-Номер миграции и `when` назначает координатор. Общую `dorutj_test` не мигрируют вручную — её пересоздаёт `itest.ps1`.
+Номер миграции и `when` назначает координатор. Общую `dorutj_test` не мигрируют вручную — её пересоздаёт `pnpm itest` (или `itest.ps1`).
 
 ## Известные классы падений окружения
 
@@ -65,6 +81,8 @@ Drizzle применяет миграцию, только если её `when` �
 Свои спеки обязаны быть зелёными. Упавший чужой спек не чинят — в отчёт идут его имя и текст ошибки.
 
 ## Сравнение прогонов: itest + cmp
+
+`pnpm itest <тег> --baseline <эталон>` делает всё ниже сам. PowerShell-вариант координатора остаётся как альтернатива:
 
 Число падений мало что говорит, поэтому полный набор сравнивают с эталоном **по именам тестов**:
 

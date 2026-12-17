@@ -34,7 +34,6 @@ import {
  */
 
 const OTP_LENGTH = 6
-const MIN_TAP_ZONE_PX = 48
 
 export interface CodeStepProps {
   readonly state: LoginFlowState
@@ -161,8 +160,7 @@ export const CodeStep = ({
               handleCellKey(index, e)
             }}
             aria-label={`${t('auth.login.code_title')} ${String(index + 1)}`}
-            className="rounded-md border border-line bg-surface text-center text-lg font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
-            style={{ minWidth: MIN_TAP_ZONE_PX, minHeight: MIN_TAP_ZONE_PX }}
+            className="min-h-12 min-w-12 rounded-md border border-line bg-surface text-center text-lg font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
           />
         ))}
       </div>
@@ -180,8 +178,7 @@ export const CodeStep = ({
           type="button"
           onClick={onResend}
           disabled={state.resendCooldownSeconds > 0 || isSubmitting}
-          className="text-brand-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-primary"
-          style={{ minHeight: MIN_TAP_ZONE_PX }}
+          className="min-h-12 text-brand-primary disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-primary"
         >
           {state.resendCooldownSeconds > 0
             ? t('auth.login.resend_countdown', { seconds: state.resendCooldownSeconds })

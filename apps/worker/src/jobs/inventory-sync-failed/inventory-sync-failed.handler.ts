@@ -22,16 +22,19 @@
  * (paralельный воркер, ручной requeue). `IllegalBatchStatusTransitionError`
  * перехватывается и логируется — процесс worker'а НЕ падает.
  */
+import { Inject, Injectable } from '@nestjs/common'
 import type { Logger } from 'pino'
-import {
-  ERROR_CODE_PROCESSING_FAILED,
-  MAX_ERROR_DETAIL_LENGTH,
-} from './inventory-sync-failed.constants.js'
+import { ERROR_CODE_PROCESSING_FAILED, MAX_ERROR_DETAIL_LENGTH } from './inventory-sync-failed.constants.js'
 import type {
   InventoryOutboxPort,
   InventorySyncBatchRepositoryPort,
   InventorySyncBatchSnapshot,
 } from './inventory-sync-ports.js'
+import {
+  INVENTORY_OUTBOX_PORT,
+  INVENTORY_SYNC_BATCH_REPOSITORY_PORT,
+  LOGGER,
+} from './in-memory-failed-ports.js'
 import { sanitizeErrorDetail } from './sanitize-error-detail.js'
 
 /** Минимальный контракт `FailedJobDescriptor` от BullMQ `QueueEvents.on('failed')`. */
@@ -116,9 +119,7 @@ async function recordFailureAndAlert(args: {
   const { repository, outbox, job, batch, batchId } = args
   const sanitized = sanitizeErrorDetail(buildErrorDetail(job))
   const truncated =
-    sanitized.length > MAX_ERROR_DETAIL_LENGTH
-      ? sanitized.slice(0, MAX_ERROR_DETAIL_LENGTH)
-      : sanitized
+    sanitized.length > MAX_ERROR_DETAIL_LENGTH ? sanitized.slice(0, MAX_ERROR_DETAIL_LENGTH) : sanitized
   await repository.appendError({
     batchId,
     rowIndex: null,
@@ -135,9 +136,7 @@ async function recordFailureAndAlert(args: {
 }
 
 /** Чистая функция-оркестратор (тестируется без BullMQ). */
-export async function handleFailedJob(
-  input: HandleFailedJobInput,
-): Promise<HandleFailedJobResult> {
+export async function handleFailedJob(input: HandleFailedJobInput): Promise<HandleFailedJobResult> {
   const { job, batchId, repository, outbox, logger } = input
 
   // (1) Фильтр: только финальный провал.
@@ -192,12 +191,17 @@ function buildErrorDetail(job: FailedJobDescriptor): string {
   return `attempts=${String(job.attemptsMade)}\nreason=${job.failedReason}\nstack=\n${stack}`
 }
 
-/** Класс-обёртка для регистрации в NestJS (подписка на QueueEvents). */
+/**
+ * Класс-обёртка для регистрации в NestJS (подписка на QueueEvents). Зависимости — интерфейсы, поэтому
+ * без явных `@Inject(token)` Nest подставлял `undefined`, и обработчик падал на первом же failed-джобе.
+ */
+@Injectable()
 export class InventorySyncFailedJobHandler {
   constructor(
+    @Inject(INVENTORY_SYNC_BATCH_REPOSITORY_PORT)
     private readonly repository: InventorySyncBatchRepositoryPort,
-    private readonly outbox: InventoryOutboxPort,
-    private readonly logger: Logger,
+    @Inject(INVENTORY_OUTBOX_PORT) private readonly outbox: InventoryOutboxPort,
+    @Inject(LOGGER) private readonly logger: Logger,
   ) {}
 
   /** Вызывается из подписчика `QueueEvents.on('failed', ...)`. */

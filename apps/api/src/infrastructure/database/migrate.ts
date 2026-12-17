@@ -14,10 +14,15 @@ import pino from 'pino'
 const DEFAULT_DB_CONNECT_TIMEOUT_MS = 5_000
 const DB_POOL_MAX_DEFAULT = 10
 
-const dbUrl = process.env.DATABASE_URL
-if (dbUrl === undefined || dbUrl.length === 0) {
+// Миграции идут под ролью-мигратором (`dorutj_migrator`): роль `app_role`, под которой живёт
+// приложение (DATABASE_URL), создаёт сама миграция 0031, то есть на чистой БД её ещё нет.
+// Без MIGRATOR_DATABASE_URL — прежнее поведение (DATABASE_URL), его задают CI и контейнер `migrate`.
+const dbUrl = [process.env.MIGRATOR_DATABASE_URL, process.env.DATABASE_URL].find(
+  (value) => value !== undefined && value.length > 0,
+)
+if (dbUrl === undefined) {
   // eslint-disable-next-line no-console -- CLI-скрипт, не часть Nest-приложения.
-  console.error('DATABASE_URL is required for db:migrate')
+  console.error('MIGRATOR_DATABASE_URL (или DATABASE_URL) is required for db:migrate')
   process.exit(1)
 }
 

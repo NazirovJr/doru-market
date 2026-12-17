@@ -1,44 +1,16 @@
 /**
- * `TenantScopedRepository<TEntity>` (DTJ-056, EP-02) — переиспользуемый
- * базовый класс для репозиториев тенант-скоупных таблиц.
+ * `TenantScopedRepository<TEntity>` — базовый класс репозиториев таблиц с прямой колонкой `tenant_id`
+ * (`users`, `orders`, `cart`, `prescriptions`, `notifications`, `i18n_overrides`; `11-database-schema.md` §«Изоляция тенантов»).
  *
- * Зачем это нужно
- * ----------------
- * Charter §3.4 требует «обязателен тест на утечку данных между тенантами».
- * Эта гарантия ЦЕЛИКОМ держится на дисциплине типов (обязательный параметр
- * `tenantId`) + переиспользуемом поведенческом тесте
- * `describeTenantIsolationContract` (testing/tenant-isolation.contract-test.ts).
+ * Charter §3.4 требует теста на утечку данных между тенантами. `dependency-cruiser` не видит `WHERE tenant_id = ?`
+ * в SQL, поэтому гарантия держится на типе (обязательный `tenantId`) и поведенческом
+ * `describeTenantIsolationContract` (`testing/tenant-isolation.contract-test.ts`).
  *
- * `dependency-cruiser` не может статически проверить содержимое SQL-запроса
- * (есть ли `WHERE tenant_id = ?`), поэтому тип + контракт-тест — единственное
- * статическое + динамическое рубежирование.
+ * Не применим к таблицам с транзитивным скоупом (`pharmacies`, `pharmacy_inventory` — через `chain_id`): их
+ * изоляция проверяется JOIN-цепочкой конкретного репозитория (см. `tenant.repository.ts`).
  *
- * Граница применимости
- * --------------------
- * - Применимо к таблицам с **прямой** колонкой `tenant_id`
- *   (`users`, `orders`, `cart`, `prescriptions`, `notifications`,
- *   `i18n_overrides` — см. `11-database-schema.md` §«Изоляция тенантов»).
- * - НЕ применимо к таблицам с **транзитивным** тенант-скоупом
- *   (`pharmacies`, `pharmacy_inventory` — скоуп через `chain_id`, не
- *   прямую колонку `tenant_id`). Для таких таблиц контракт-тест неприменим
- *   дословно; изоляция проверяется JOIN-цепочкой (ответственность конкретного
- *   модуля).
- * - НЕ применимо к самой таблице `tenants` (она определяет тенантов, тенант-
- *   скоуп неприменим по определению — комментарий в
- *   `tenant.repository.ts`, DTJ-052).
- *
- * Что экспортируется
- * ------------------
- * - `TenantScopedRepository<TEntity>` — абстрактный базовый класс.
- * - `InvalidTenantIdError` — ошибка рантайм-рубежа для случаев, когда
- *   TypeScript обойдён через `any`/`unknown`.
- *
- * Контракт наследника
- * --------------------
- * ЛЮБОЙ публичный метод чтения/записи в наследнике ОБЯЗАН принимать
- * `tenantId: TenantId` ПЕРВЫМ явным параметром. Конкретные `findById`/
- * `save`/`delete` определяет каждый наследник. Базовый класс не диктует
- * query-логику — только тип-контракт + рантайм-страховку.
+ * Контракт наследника: любой публичный метод чтения/записи принимает `tenantId: TenantId` ПЕРВЫМ параметром;
+ * `InvalidTenantIdError` — рантайм-рубеж на случай обхода типов через `any`/`unknown`. Query-логику базовый класс не диктует.
  *
  * Пример наследника:
  *
@@ -112,14 +84,7 @@ export abstract class TenantScopedRepository<TEntity> {
    * @param tenantId проверенный `TenantId`
    * @param fn query-функция, получающая валидированный `tenantId`
    */
-  // `async` — ОБЯЗАТЕЛЬНО: без него `assertTenantId` бросает СИНХРОННО (до
-  // возврата `Promise`), и вызывающий `repo.scoped(bad, fn).catch(...)`
-  // (стандартный promise-паттерн для метода, объявленного как `Promise<T>`)
-  // никогда не поймает эту ошибку — она улетает как necaught exception в
-  // точке вызова, а не как rejection. `async` гарантирует единообразие:
-  // ЛЮБАЯ ошибка (валидация ИЛИ сам `fn`) — rejection одного и того же
-  // возвращённого промиса (обнаружено unit-тестом: `.rejects.toThrow(...)`
-  // не мог поймать синхронный throw).
+  // `async` обязателен: иначе `assertTenantId` бросает синхронно, и `repo.scoped(bad, fn).catch(...)` не поймает ошибку.
   protected async scoped<T>(tenantId: TenantId, fn: (id: TenantId) => Promise<T>): Promise<T> {
     this.assertTenantId(tenantId)
     return fn(tenantId)

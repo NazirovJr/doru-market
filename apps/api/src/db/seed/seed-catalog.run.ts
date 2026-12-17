@@ -1,5 +1,5 @@
 /**
- * Запуск seed каталога (DTJ-098, EP-04). Создаёт ≥300 курированных позиций medicines +
+ * Запуск seed каталога. Создаёт ≥300 курированных позиций medicines +
  * ~80 substances + ~15 категорий в одной команде `pnpm db:seed` (D-13).
  *
  * Логика:
@@ -22,6 +22,7 @@ import type { ControlCategory } from '@/modules/catalog/domain/medicine.enums.js
 import { Medicine } from '@/modules/catalog/domain/medicine.entity.js'
 import type { MedicineRow } from '@/db/schema/index.js'
 import type { SeedCatalogPort } from './seed-catalog.port.js'
+import { deriveSeedBarcode } from './seed-barcode.js'
 
 const FILE_URL_PATH = fileURLToPath(import.meta.url)
 const MODULE_DIR = dirname(FILE_URL_PATH)
@@ -72,8 +73,12 @@ interface SeedData {
 export type { SeedCatalogPort } from './seed-catalog.port.js'
 
 function readSeedData(): SeedData {
-  const categories = JSON.parse(readFileSync(join(DATA_DIR, 'categories.seed.json'), 'utf8')) as SeedCategory[]
-  const substances = JSON.parse(readFileSync(join(DATA_DIR, 'substances.seed.json'), 'utf8')) as SeedSubstance[]
+  const categories = JSON.parse(
+    readFileSync(join(DATA_DIR, 'categories.seed.json'), 'utf8'),
+  ) as SeedCategory[]
+  const substances = JSON.parse(
+    readFileSync(join(DATA_DIR, 'substances.seed.json'), 'utf8'),
+  ) as SeedSubstance[]
   const medicines = JSON.parse(readFileSync(join(DATA_DIR, 'medicines.seed.json'), 'utf8')) as SeedMedicine[]
   return { categories, substances, medicines }
 }
@@ -122,13 +127,17 @@ async function insertSubstances(port: SeedCatalogPort, substances: readonly Seed
 }
 
 /** Преобразование `SeedMedicine` в плоский `MedicineRow`-insert. */
-function buildMedicineInsert(medicine: Medicine, seed: SeedMedicine): Omit<MedicineRow, 'createdAt' | 'updatedAt' | 'searchVector'> {
+function buildMedicineInsert(
+  medicine: Medicine,
+  seed: SeedMedicine,
+): Omit<MedicineRow, 'createdAt' | 'updatedAt' | 'searchVector'> {
   return {
     id: medicine.getId(),
     tradeName: medicine.getTradeName(),
     innName: medicine.getInnName(),
-    barcode: seed.barcode ?? null,
-    isGloballyIdentifiableByBarcode: medicine.isGloballyIdentifiableByBarcode(),
+    // Без штрихкода сканер терминала не опознаёт позицию (см. `seed-barcode.ts`).
+    barcode: seed.barcode ?? deriveSeedBarcode(seed.tradeName, seed.dosageStrength, seed.manufacturerName),
+    isGloballyIdentifiableByBarcode: true,
     categoryId: medicine.getCategoryId(),
     dosageForm: seed.dosageForm,
     dosageStrength: seed.dosageStrength,
@@ -284,7 +293,8 @@ async function seedFeatureFlagsViaCli(dbUrl: string): Promise<number> {
 async function seedNotificationTemplatesViaCli(dbUrl: string): Promise<number> {
   const { drizzle } = await import('drizzle-orm/node-postgres')
   const { Pool } = await import('pg')
-  const { seedNotificationTemplates } = await import('./notification-templates/seed-notification-templates.js')
+  const { seedNotificationTemplates } =
+    await import('./notification-templates/seed-notification-templates.js')
 
   const pool = new Pool({ connectionString: dbUrl })
   try {
@@ -319,6 +329,30 @@ async function seedFullDatasetViaCli(dbUrl: string): Promise<void> {
   }
 }
 
+/** Справочники и демо-набор поверх каталога; каждый шаг идемпотентен. */
+async function seedAuxiliaryDatasetsViaCli(dbUrl: string): Promise<void> {
+  const i18nUpserted = await seedI18nOverridesCatalogViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    `[db:seed] OK — upserted ${String(i18nUpserted)} catalog.analogs.* i18n_overrides rows (DTJ-103)`,
+  )
+  const featureFlagsInserted = await seedFeatureFlagsViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    `[db:seed] OK — inserted ${String(featureFlagsInserted)} required R1 feature_flags rows (DTJ-352)`,
+  )
+  const notificationTemplatesUpserted = await seedNotificationTemplatesViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    `[db:seed] OK — upserted ${String(notificationTemplatesUpserted)} notification_templates rows (DTJ-369)`,
+  )
+  await seedFullDatasetViaCli(dbUrl)
+  // eslint-disable-next-line no-console -- CLI-скрипт.
+  console.log(
+    '[db:seed] OK — seeded full wave9 dataset: white-label tenant, chains, pharmacies, users, inventory, orders (DTJ-435)',
+  )
+}
+
 async function main(): Promise<void> {
   // Защита от двойного запуска при импорте из тестов.
   if (process.env.DORUTJ_SEED_SKIP_MAIN === '1') return
@@ -343,18 +377,7 @@ async function main(): Promise<void> {
     console.log(
       `[db:seed] OK — inserted ${String(result.medicinesInserted)} medicines (idempotent re-runs keep count stable)`,
     )
-    const i18nUpserted = await seedI18nOverridesCatalogViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(`[db:seed] OK — upserted ${String(i18nUpserted)} catalog.analogs.* i18n_overrides rows (DTJ-103)`)
-    const featureFlagsInserted = await seedFeatureFlagsViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(`[db:seed] OK — inserted ${String(featureFlagsInserted)} required R1 feature_flags rows (DTJ-352)`)
-    const notificationTemplatesUpserted = await seedNotificationTemplatesViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log(`[db:seed] OK — upserted ${String(notificationTemplatesUpserted)} notification_templates rows (DTJ-369)`)
-    await seedFullDatasetViaCli(dbUrl)
-    // eslint-disable-next-line no-console -- CLI-скрипт.
-    console.log('[db:seed] OK — seeded full wave9 dataset: white-label tenant, chains, pharmacies, users, inventory, orders (DTJ-435)')
+    await seedAuxiliaryDatasetsViaCli(dbUrl)
     process.exitCode = 0
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err)
@@ -370,7 +393,8 @@ async function main(): Promise<void> {
 
 // Запуск только при прямом вызове: `tsx src/db/seed/seed-catalog.run.ts`.
 // При импорте из тестов main НЕ выполняется (тест сам управляет port'ом).
-const invokedDirectly = process.argv[1]?.endsWith('seed-catalog.run.ts') === true ||
+const invokedDirectly =
+  process.argv[1]?.endsWith('seed-catalog.run.ts') === true ||
   process.argv[1]?.endsWith('seed-catalog.run') === true
 if (invokedDirectly) {
   main().catch((err: unknown) => {

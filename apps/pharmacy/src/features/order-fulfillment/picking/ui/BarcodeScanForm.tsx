@@ -3,24 +3,39 @@ import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { HttpError } from '@/shared/api/http-client'
 import { useScanOrderItem } from '@/features/order-fulfillment/api/order-items.api'
-import { resolveScanErrorMessageKey, resolveWrongBarcodeMessage } from '@/features/order-fulfillment/model/picking.model'
+import {
+  resolveScanErrorMessageKey,
+  resolveWrongBarcodeMessage,
+} from '@/features/order-fulfillment/model/picking.model'
 
 export interface BarcodeScanFormProps {
   readonly orderId: string
   readonly itemId: string
   /** Эргономика последовательного сканирования — сообщить родителю о решённой позиции (следующий фокус). */
   readonly onScanned: (itemId: string) => void
+  /** Подстановка кода из подписи позиции; `seq` меняется при каждом клике, чтобы повторный клик тоже заполнял поле. */
+  readonly prefill?: { readonly value: string; readonly seq: number }
 }
 
 /** Поле «Ввести штрихкод» одной конкретной позиции — открывается по выбору строки. */
-export const BarcodeScanForm = ({ orderId, itemId, onScanned }: BarcodeScanFormProps): ReactElement => {
+export const BarcodeScanForm = ({
+  orderId,
+  itemId,
+  onScanned,
+  prefill,
+}: BarcodeScanFormProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
-  const [rawBarcode, setRawBarcode] = useState('')
+  const [rawBarcode, setRawBarcode] = useState(prefill?.value ?? '')
   const inputRef = useRef<HTMLInputElement>(null)
   const scanItem = useScanOrderItem(orderId)
 
-  useEffect(() => { inputRef.current?.focus() }, [])
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
+  useEffect(() => {
+    if (prefill !== undefined) setRawBarcode(prefill.value)
+  }, [prefill])
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault()
@@ -49,9 +64,12 @@ export const BarcodeScanForm = ({ orderId, itemId, onScanned }: BarcodeScanFormP
       <input
         ref={inputRef}
         value={rawBarcode}
-        onChange={(event) => { setRawBarcode(event.target.value) }}
+        onChange={(event) => {
+          setRawBarcode(event.target.value)
+        }}
         inputMode="numeric"
         placeholder={t('pharmacy.picking.scan.input_placeholder')}
+        aria-label={t('pharmacy.picking.scan.input_placeholder')}
         data-testid="barcode-scan-input"
         className="min-h-[56px] rounded-md border border-line px-3 text-lg text-ink"
       />

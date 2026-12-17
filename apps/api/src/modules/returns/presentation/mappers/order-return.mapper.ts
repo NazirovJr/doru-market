@@ -7,9 +7,10 @@
 import type { OrderReturnDto } from '@dorutj/contracts'
 import type { OrderReturn } from '@/modules/returns/application/ports/returns-repository.port.js'
 
-export function toOrderReturnDto(orderReturn: OrderReturn): OrderReturnDto {
+export function toOrderReturnDto(orderReturn: OrderReturn, orderNumber?: string): OrderReturnDto {
   const snapshot = orderReturn.toSnapshot()
   return {
+    ...(orderNumber !== undefined && { orderNumber }),
     id: snapshot.id,
     orderId: snapshot.orderId,
     status: snapshot.status,

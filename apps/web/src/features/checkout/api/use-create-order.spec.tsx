@@ -29,13 +29,18 @@ function stubFetch(impl: FetchImpl): ReturnType<typeof vi.fn<FetchImpl>> {
   return fetchMock
 }
 
-function makeWrapper(queryClient: QueryClient): ({ children }: { readonly children: ReactNode }) => ReactNode {
+function makeWrapper(
+  queryClient: QueryClient,
+): ({ children }: { readonly children: ReactNode }) => ReactNode {
   return function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   }
 }
 
-function readIdempotencyKey(fetchMock: ReturnType<typeof vi.fn<FetchImpl>>, callIndex: number): string | null {
+function readIdempotencyKey(
+  fetchMock: ReturnType<typeof vi.fn<FetchImpl>>,
+  callIndex: number,
+): string | null {
   const [, init] = fetchMock.mock.calls[callIndex] ?? []
   return new Headers(init?.headers).get('Idempotency-Key')
 }
@@ -47,13 +52,19 @@ afterEach(() => {
 describe('useCreateOrder (DTJ-235)', () => {
   it('1. первый submit() генерирует UUID v4 и шлёт его заголовком Idempotency-Key', async () => {
     const fetchMock = stubFetch(() =>
-      Promise.resolve(new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 })),
+      Promise.resolve(
+        new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 }),
+      ),
     )
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { result } = renderHook(() => useCreateOrder(), { wrapper: makeWrapper(queryClient) })
 
-    act(() => { result.current.submit(INPUT) })
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+    act(() => {
+      result.current.submit(INPUT)
+    })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
 
     const key = readIdempotencyKey(fetchMock, 0)
     expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i)
@@ -64,10 +75,18 @@ describe('useCreateOrder (DTJ-235)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { result } = renderHook(() => useCreateOrder(), { wrapper: makeWrapper(queryClient) })
 
-    act(() => { result.current.submit(INPUT) })
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
-    act(() => { result.current.submit(INPUT) })
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2) })
+    act(() => {
+      result.current.submit(INPUT)
+    })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
+    act(() => {
+      result.current.submit(INPUT)
+    })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
 
     expect(readIdempotencyKey(fetchMock, 0)).toBe(readIdempotencyKey(fetchMock, 1))
   })
@@ -77,26 +96,60 @@ describe('useCreateOrder (DTJ-235)', () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { result } = renderHook(() => useCreateOrder(), { wrapper: makeWrapper(queryClient) })
 
-    act(() => { result.current.submit(INPUT) })
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+    act(() => {
+      result.current.submit(INPUT)
+    })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    })
 
-    act(() => { result.current.invalidateIdempotencyKey() })
-    act(() => { result.current.submit(INPUT) })
-    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2) })
+    act(() => {
+      result.current.invalidateIdempotencyKey()
+    })
+    act(() => {
+      result.current.submit(INPUT)
+    })
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
 
     expect(readIdempotencyKey(fetchMock, 0)).not.toBe(readIdempotencyKey(fetchMock, 1))
   })
 
   it('4. onSettled переданный в submit() вызывается после ответа (используется для снятия мьютекса формы)', async () => {
     stubFetch(() =>
-      Promise.resolve(new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 })),
+      Promise.resolve(
+        new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 }),
+      ),
     )
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { result } = renderHook(() => useCreateOrder(), { wrapper: makeWrapper(queryClient) })
 
     const onSettled = vi.fn()
-    act(() => { result.current.submit(INPUT, { onSettled }) })
+    act(() => {
+      result.current.submit(INPUT, { onSettled })
+    })
 
-    await waitFor(() => { expect(onSettled).toHaveBeenCalledTimes(1) })
+    await waitFor(() => {
+      expect(onSettled).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it('после успешного оформления инвалидирует корзину (счётчик в шапке сбрасывается)', async () => {
+    stubFetch(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 }),
+      ),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries')
+    const { result } = renderHook(() => useCreateOrder(), { wrapper: makeWrapper(queryClient) })
+
+    act(() => {
+      result.current.submit(INPUT)
+    })
+    await waitFor(() => {
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['cart'] })
+    })
   })
 })

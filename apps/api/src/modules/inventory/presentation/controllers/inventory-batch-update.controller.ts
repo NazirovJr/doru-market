@@ -1,59 +1,22 @@
 /**
- * `InventoryBatchUpdateController` (EP-05, DTJ-157, SRS-INV-001..009).
- *
- * `POST /api/v1/inventory/batch-update` — единый REST-эндпоинт для канала
- * 1С/ERP. Маршрут защищён `PharmacyApiKeyGuard` (DTJ-156), который
- * кладёт `request.principal = { type: 'pharmacy_system', pharmacyId, chainId }`.
+ * `InventoryBatchUpdateController` (SRS-INV-001..009) — `POST /api/v1/inventory/batch-update`, REST-канал
+ * 1С/ERP. Защищён `PharmacyApiKeyGuard`, который кладёт `request.principal = { type: 'pharmacy_system', pharmacyId, chainId }`.
  *
  * Поток (SRS-INV-007/009/055):
  *   1. Zod-парсинг тела (`inventoryBatchUpdateRequestSchema`).
- *   2. `createIfNotExists(batchId, ...)` — идемпотентность по `batch_id`
- *      (UUIDv7 клиента).
- *   3. Баtчевый `appendRawItems`.
- *   4. Публикация `InventoryBatchQueuedEvent` через `InventoryOutboxPort`
- *      (DTJ-153/157); `OutboxRelayWorker` транслирует это в BullMQ-job.
- *   5. Если `created=false` (повтор) — сразу возвращаем сохранённый статус.
- *   6. Если `created=true` — синхронно вызываем
- *      `IngestInventoryBatchWithMatchingUseCase.execute(command)` (R1);
- *      в R2 это переедет в worker.
+ *   2-4. Идемпотентное создание батча по `batch_id`, `appendRawItems`, outbox-событие `queued`
+ *        (`PersistInventorySyncBatchService`, общий с `InventoryExcelImportController`).
+ *   5. `created=false` (повтор) — сразу вернуть сохранённый статус.
+ *   6. `created=true` — синхронно `IngestInventoryBatchWithMatchingUseCase.execute(command)` (в R1; в R2 — воркер).
  *   7. `202 Accepted` с `{ batchId, status, acceptedForProcessing: true }`.
  *
- * `@RateLimit(...)` ниже — `RATE_LIMIT_1C_BATCH_PER_MIN`, ключ `keyId` из `X-Pharmacy-API-Key`
- * (DTJ-432, SRS-API-012, REQ-SYNC-4/D-05).
+ * `@RateLimit(...)` — `RATE_LIMIT_1C_BATCH_PER_MIN`, ключ `keyId` из `X-Pharmacy-API-Key` (SRS-API-012, REQ-SYNC-4/D-05).
+ * Параметр `req` обязан иметь `@Req()`: Nest резолвит параметры handler'а только по декораторам, а юнит-тест,
+ * вызывающий метод напрямую, этого не ловит.
  *
- * **TODO(EP-19, DTJ-157 follow-up):**
- *   - явная `PHARMACY_NOT_IN_CHAIN_SCOPE` проверка (DTJ-156 §5):
- *     если `principal.chainId !== null`, проверить
- *     `pharmacies WHERE id=principal.pharmacyId AND chain_id=principal.chainId`,
- *     иначе `403`. Сейчас — доверяем `principal.pharmacyId` напрямую
- *     (InMemory-адаптер его контролирует);
- *   - `bodyLimit: 5 * 1024 * 1024` на уровне Fastify route
- *     (SRS-INV-003, требует EP-01 конфигурации);
- *   - UoW-обёртка вокруг `createIfNotExists` + `appendRawItems` + `append`
- *     (сейчас — 3 отдельных promise; для R1-бутстрапа InMemory это
- *     безопасно, для Drizzle-реализации — критично).
- *
- * **DEFECT-FIX (волна 5, блок C, живая приёмка `node dist/main.js` против
- * реального Postgres/Redis — см. отчёт сдачи).** `batchUpdate(dto, req)` —
- * второй параметр `req: FastifyRequestWithPrincipal` был БЕЗ декоратора
- * `@Req()`. NestJS резолвит HTTP-параметры handler'а ТОЛЬКО по декораторам
- * (`@Body`/`@Param`/`@Query`/`@Req`/...) — недекорированный параметр не
- * получает вообще НИЧЕГО (не `undefined`-свойство, а сам параметр
- * `undefined`), и `requirePrincipal(req)` падал `TypeError: Cannot read
- * properties of undefined (reading 'principal')` на КАЖДОМ реальном запросе
- * — маршрут не работал НИ РАЗУ ни при каком корректном клиенте. Юнит-тест
- * (`inventory-batch-update.controller.spec.ts`) этого не ловил: он вызывает
- * `controller.batchUpdate(dto, req)` НАПРЯМУЮ (обычный вызов метода), минуя
- * весь HTTP pipeline Nest и его декораторную резолюцию параметров — тот же
- * класс дефекта, что уже описан в `docs/history/wave-4-handoff.md` §3.2 (карта
- * аптек, фейковый DI-путь в тесте).
- *
- * **РЕФАКТОРИНГ (DTJ-161 DoD):** шаги (2)-(4) («идемпотентное создание батча +
- * `appendRawItems` + outbox `queued`-событие») вынесены в
- * `PersistInventorySyncBatchService` — второй потребитель
- * (`InventoryExcelImportController`, DTJ-161) сделал копипаст этой логики
- * нарушением C15/DRY. Поведение НЕ изменилось (тот же порядок вызовов,
- * та же идемпотентность по `created`), см. JSDoc сервиса.
+ * TODO(DTJ-157): проверка `PHARMACY_NOT_IN_CHAIN_SCOPE` (`principal.chainId` против `pharmacies.chain_id`, иначе `403`);
+ * `bodyLimit: 5 MiB` на уровне Fastify-маршрута (SRS-INV-003); UoW вокруг `createIfNotExists` + `appendRawItems` + `append`
+ * (для Drizzle-реализации критично).
  */
 import {
   Body,

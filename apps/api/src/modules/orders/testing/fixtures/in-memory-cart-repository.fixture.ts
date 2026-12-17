@@ -58,7 +58,9 @@ export class InMemoryCartRepository implements CartRepository {
     }
     const existing = [...this.items.values()].find(
       (item) =>
-        item.cartId === input.cartId && item.medicineId === input.medicineId && item.pharmacyId === input.pharmacyId,
+        item.cartId === input.cartId &&
+        item.medicineId === input.medicineId &&
+        item.pharmacyId === input.pharmacyId,
     )
     if (existing !== undefined) {
       const updated: CartItemRecord = { ...existing, quantity: existing.quantity + input.quantityDelta }
@@ -100,6 +102,18 @@ export class InMemoryCartRepository implements CartRepository {
     }
     this.items.delete(cartItemId)
     return Promise.resolve(true)
+  }
+
+  deleteItemsByIds(tenantId: string, cartItemIds: readonly string[]): Promise<number> {
+    let deleted = 0
+    for (const id of cartItemIds) {
+      const existing = this.items.get(id)
+      if (existing !== undefined && this.isCartOwnedByTenant(tenantId, existing.cartId)) {
+        this.items.delete(id)
+        deleted += 1
+      }
+    }
+    return Promise.resolve(deleted)
   }
 
   private isCartOwnedByTenant(tenantId: string, cartId: string): boolean {

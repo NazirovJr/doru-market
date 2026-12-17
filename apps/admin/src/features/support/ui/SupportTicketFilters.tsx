@@ -7,6 +7,7 @@ import type { ChangeEvent, ReactElement } from 'react'
 import { SUPPORT_TICKET_CATEGORY_VALUES, SUPPORT_TICKET_STATUS_VALUES } from '@dorutj/contracts'
 import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
+import { FIELD_CLASS, FILTER_BAR_CLASS } from '@/shared/ui/classes'
 import type { SupportTicketsFilters } from '../api/use-support-tickets'
 
 export interface SupportTicketFiltersProps {
@@ -29,12 +30,14 @@ export const SupportTicketFilters = ({
   const { locale } = useLocale()
   const { t } = useT(locale)
   return (
-    <div className="support-ticket-filters" data-testid="support-ticket-filters">
-      <label>
+    <div className={FILTER_BAR_CLASS} data-testid="support-ticket-filters">
+      <label className={FIELD_CLASS}>
         {t('admin.support.filters.status')}
         <select
           value={filters.status ?? ''}
-          onChange={(event) => { onFilterChange('status', toOptionalValue(event)) }}
+          onChange={(event) => {
+            onFilterChange('status', toOptionalValue(event))
+          }}
         >
           <option value="">{t('admin.support.filters.all')}</option>
           {SUPPORT_TICKET_STATUS_VALUES.map((status) => (
@@ -44,11 +47,13 @@ export const SupportTicketFilters = ({
           ))}
         </select>
       </label>
-      <label>
+      <label className={FIELD_CLASS}>
         {t('admin.support.filters.category')}
         <select
           value={filters.category ?? ''}
-          onChange={(event) => { onFilterChange('category', toOptionalValue(event)) }}
+          onChange={(event) => {
+            onFilterChange('category', toOptionalValue(event))
+          }}
         >
           <option value="">{t('admin.support.filters.all')}</option>
           {SUPPORT_TICKET_CATEGORY_VALUES.map((category) => (
@@ -58,11 +63,14 @@ export const SupportTicketFilters = ({
           ))}
         </select>
       </label>
-      <label>
+      <label className="flex items-center gap-2 text-sm text-ink">
         <input
           type="checkbox"
+          className="size-4 accent-primary"
           checked={onlyOverdue}
-          onChange={(event) => { onOnlyOverdueChange(event.target.checked) }}
+          onChange={(event) => {
+            onOnlyOverdueChange(event.target.checked)
+          }}
         />
         {t('admin.support.filters.only_overdue')}
       </label>

@@ -8,7 +8,7 @@
     "dist"
   ],
   "scripts": {
-    "dev": "nest start --watch",
+    "dev": "node scripts/dev-watch.mjs",
     "build": "node scripts/clean-build-cache.mjs && nest build && node scripts/rewrite-dist-aliases.mjs",
     "start:prod": "node dist/main.js",
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -16,9 +16,9 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx src/infrastructure/database/migrate.ts",
+    "db:migrate": "tsx --env-file-if-exists=.env src/infrastructure/database/migrate.ts",
     "db:push": "drizzle-kit push",
-    "db:seed": "tsx src/db/seed/seed-catalog.run.ts",
+    "db:seed": "turbo run build --filter=@dorutj/api^... && tsx --env-file-if-exists=.env src/db/seed/seed-catalog.run.ts",
     "db:studio": "drizzle-kit studio",
     "openapi:generate": "tsx src/common/openapi/openapi.scripts.ts generate",
     "openapi:check": "tsx src/common/openapi/openapi.scripts.ts check"

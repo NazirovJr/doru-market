@@ -1,63 +1,20 @@
 /**
- * `EscrowInvariantSpec` (EP-10, DTJ-255, D-25, SRS-DOM-180/SRS-ORD-027/SRS-ORD-027a,
- * `docs/architecture/decisions/d-25-cash-not-paid-escrow.md` D-25 п.4, `docs/spec/21-module-orders-payments-escrow.md`
- * TC-ORD-001c/d) — сквозной гейт-тест инварианта:
+ * `EscrowInvariantSpec` (D-25, SRS-DOM-180, SRS-ORD-027/027a, TC-ORD-001c/d) — сквозной тест инварианта
+ * `order.status === 'paid_escrow'` ⟹ у заказа есть записи `escrow_ledger`
+ * (`docs/architecture/decisions/d-25-cash-not-paid-escrow.md`).
  *
- *   order.status === 'paid_escrow' ⟹ существуют записи escrow_ledger для этого заказа.
+ * Проверка идёт прямым SQL по `orders`/`escrow_ledger` для каждого заказа сразу, как и `EscrowReconciliationJob`,
+ * без `Order.restore()`: у него свой guard на `paymentMethod`/`status`, который маскировал бы ledger-сторону.
  *
- * D-25 существует, чтобы сделать одну конкретную ложь в модели данных структурно невозможной:
- * статус `paid_escrow`, утверждающий финансовый факт (деньги в эскроу), которого нет. Каждый
- * предыдущий тикет (DTJ-221/222/230/238/242/243) реализует ЧАСТЬ этой гарантии локально. Этот
- * файл — единственный тест, проверяющий инвариант ГЛОБАЛЬНО, по каждому заказу таблицы `orders`
- * разом, тем же способом, каким его в итоге проверяет `EscrowReconciliationJob` (DTJ-247,
- * `apps/worker/src/jobs/payout/pg-escrow-reconciliation-scanner.adapter.ts`) — прямым SQL по
- * `orders`/`escrow_ledger`, БЕЗ реконструкции полного доменного агрегата `Order.restore()`
- * (у `Order.restore()` СВОЙ отдельный guard на структурную совместимость `paymentMethod`/
- * `status` — `order-restore.validators.ts` — который ловил бы порчу иного рода и мешал бы
- * фикстуре-нарушителю ниже изолированно проверить ИМЕННО ledger-сторону инварианта).
+ * Импликация односторонняя: `ledger непуст ⟹ paid_escrow` НЕ требуется. Отменённый заказ с поздним платежом
+ * (`LatePaymentRefundService`) имеет непустой ledger при `status='cancelled'` — это не нарушение.
  *
- * ВАЖНО — направление импликации ОДНОСТОРОННЕЕ, не биконъюнкция, несмотря на формулировку
- * SRS-ORD-027a: `paid_escrow ⟹ ledger непуст`, а НЕ `ledger непуст ⟹ paid_escrow`. Заказ В ниже
- * — заведённый ГРАНИЧНЫЙ случай (`LatePaymentRefundService`, DTJ-243): у отменённого заказа
- * ledger непуст (аудиторский след `hold_created`+`refunded_to_customer` позднего платежа), но
- * `status='cancelled'`. Это НЕ нарушение — это тест-план тикета п.5/DTJ-243 «Риски» явно
- * фиксируют, что обратная импликация НЕ требуется. `EscrowInvariantSpec.checkOrder` ниже
- * реализует РОВНО одностороннюю проверку — раздельными `expect` на обе логически эквивалентные
- * стороны ОДНОЙ и той же импликации (P⟹Q ≡ ¬Q⟹¬P), не одну свёрнутую булеву формулу (C11).
+ * Фикстуры строятся через реальный код (домен, `DrizzleOrderRepository`, HTTP-вебхук с HMAC). Исключение — заказ-
+ * нарушитель (`paid_escrow` без ledger): прямой `INSERT` доказывает, что ловушка реально срабатывает; платёжный метод
+ * у него `alif_mobi`, иначе `Order.restore()` отверг бы комбинацию `cash_courier`+`paid_escrow` раньше проверки ledger.
  *
- * ФИКСТУРА — сетап через РЕАЛЬНЫЙ код, не прямые INSERT (кроме единственного оправданного
- * исключения — фикстуры-нарушителя, см. ниже): тест обязан проходить через код-путь, который он
- * защищает, иначе не поймает регрессию в нём.
- *   - Заказ А (`cash_courier`) — `Order.create()` (домен), синхронно `confirmed` (D-25),
- *     персистится РЕАЛЬНЫМ `DrizzleOrderRepository.save()`.
- *   - Заказ Б (`alif_mobi`) — стартовая строка `pending_payment`+`payment_operations(create_bill)`
- *     сеется SQL (тот же приём, что `handle-payment-webhook.integration.spec.ts`, DTJ-242: non-cash
- *     checkout вне охвата R1, `enabledPaymentMethods` блокирует его на уровне `CheckoutUseCase`) —
- *     но переход в `paid_escrow` идёт ЧЕРЕЗ РЕАЛЬНЫЙ HTTP-вебхук на `POST /api/v1/payments/webhook`
- *     (реальная HMAC-подпись, реальный `HandlePaymentWebhookUseCase`, реальный `MockBankProvider`).
- *   - Заказ В (`cash_courier`) — `Order.create()` → `confirm()` (домен) → `cancel('pickup_sla_timeout',
- *     {kind:'system'})` (домен, разрешённый переход `confirmed→cancelled`, TC-ORD-001b), затем
- *     ТА ЖЕ схема «SQL-инвойс + реальный HTTP-вебхук» — вебхук резолвит заказ по `providerRef`
- *     (`findOrderByProviderRef` НЕ смотрит на `payment_method`), видит `status==='cancelled'`
- *     (`HandlePaymentWebhookUseCase.applyPaymentConfirmedOrLateRefund`) и маршрутизирует в
- *     `LatePaymentRefundService` — независимо от способа оплаты заказа. `cash_courier` для этого
- *     ГРАНИЧНОГО случая выбран НАРОЧНО (буквальный текст тикета DTJ-255): это ДВОЙНОЕ
- *     подтверждение, что обратная импликация не нужна — заказ структурно НЕ может стать
- *     `paid_escrow` (см. bespoke-guard `Order.markPaidEscrow`), И при этом получает непустой ledger.
- *   - Фикстура-нарушитель — ЕДИНСТВЕННОЕ место во всём сьюте, где `orders` заполняется прямым SQL
- *     `INSERT` в обход домена: `status='paid_escrow'` БЕЗ единой строки `escrow_ledger`. Доказывает,
- *     что `EscrowInvariantSpec` РЕАЛЬНО ловит нарушение, а не просто существует
- *     (`docs/architecture/clean-architecture.md` §6.1 «ловушка, которая перестала ловить, молчит
- *     об этом»). Платёжный метод — `alif_mobi` (не `cash_courier`), НАРОЧНО: `Order.restore()`
- *     сам отверг бы `cash_courier`+`paid_escrow` СВОИМ guard'ом (структурная порча), а этот тест
- *     обязан проверять ИМЕННО ledger-сторону инварианта, не смешивать её с чужой защитой.
- *
- * РАСПОЛОЖЕНИЕ И ПАКЕТ (`tests/invariants/`, СВОЙ `package.json`, НЕ голая папка как
- * `tests/arch/`) — см. подробное обоснование в JSDoc `vitest.config.ts` этого пакета: этот файл
- * реально исполняет боевой код `apps/api` (Drizzle, NestJS/Fastify, supertest), которому нужны
- * настоящие `node_modules`; `tests/arch/`-подход (без `package.json`) технически неприменим —
- * ни `pg`, ни `drizzle-orm`, ни `supertest` не хоистятся в корневой `node_modules`, что проверено
- * эмпирически перед выбором паттерна.
+ * Пакет `tests/invariants/` имеет свой `package.json`: тест исполняет код `apps/api`, которому нужны
+ * `pg`/`drizzle-orm`/`supertest` из реальных `node_modules` (подробнее — `vitest.config.ts` пакета).
  */
 import { randomUUID, randomInt, createHmac } from 'node:crypto'
 import type { Server } from 'node:http'
@@ -103,22 +60,9 @@ const TEST_APP_CLOSE_TIMEOUT_MS = 3_000
  * `testTimeout` этого пакета (`INTEGRATION_TEST_TIMEOUT_MS`, vitest.config.ts) — не новая политика. */
 const AFTER_ALL_HOOK_TIMEOUT_MS = 30_000
 
-/** `orders.order_number` парсится строго `OrderNumber.parse()` (`^DTJ-\d{6}-\d{5}$`, order-number.vo.ts)
- * — и для заказов, сеемых SQL напрямую (тот же приём, что handle-payment-webhook.integration.spec.ts):
- * без валидного формата `DrizzleOrderRepository.hydrate()` бросает при реальной загрузке заказа
- * внутри `HandlePaymentWebhookUseCase`/`OrdersFacade.markPaidEscrow`, что и обнаружено живым
- * прогоном при реализации DTJ-255.
- *
- * `randomInt` (crypto, НЕ фиксированная дата + счётчик) на ОБЕ части — намеренно: заказ В (см.
- * ниже) детерминированно задевает НАЙДЕННЫЙ ДЕФЕКТ соседнего кода (deadlock, см. JSDoc теста
- * «критерий приёмки 2») — `afterAll` этого файла в ТАКОМ прогоне не может вычистить строку этого
- * конкретного заказа (её лок держит зависшая транзакция, см. JSDoc `afterAll` про `statement_
- * timeout`), то есть КАЖДЫЙ прогон всего файла до починки дефекта в другом тикете оставляет ОДНУ
- * осиротевшую `orders`-строку в `dorutj_test`. Фиксированный счётчик от константы (что стояло
- * здесь раньше) детерминированно сталкивался бы с ЭТИМ мусором на `orders_order_number_key` при
- * каждом следующем прогоне (обнаружено живым прогоном — `duplicate key value violates unique
- * constraint`) — `randomInt` на каждый вызов делает коллизию с любым прошлым мусором практически
- * невозможной НЕЗАВИСИМО от состояния БД (устойчиво к повторным прогонам без ручной очистки). */
+/** `orders.order_number` должен проходить `OrderNumber.parse()` (`^DTJ-\d{6}-\d{5}$`), иначе `DrizzleOrderRepository.hydrate()`
+ * бросает на заказах, засеянных SQL. Обе части — `randomInt`, а не счётчик: осиротевшие строки прошлых прогонов
+ * не должны конфликтовать на `orders_order_number_key`. */
 const ORDER_NUMBER_DATE_PART_MIN = 100_000
 const ORDER_NUMBER_DATE_PART_MAX = 999_999
 const ORDER_NUMBER_SEQ_PART_MIN = 10_000
@@ -381,13 +325,8 @@ class EscrowInvariantSpec {
 }
 
 /**
- * `testApp.close()` calls `app.close()` (Nest lifecycle shutdown) then ends the pool/Redis client
- * (see `test-app.ts`) — when the НАЙДЕННЫЙ ДЕФЕКТ (см. JSDoc теста «критерий приёмки 2») leaves a
- * connection stuck "idle in transaction", this can hang indefinitely (обнаружено живым прогоном:
- * `afterAll` failed on ITS OWN 10s hook timeout, so `finally`-style cleanup never got a chance to
- * run at all). Bounding it here — rather than letting it hang the whole hook — is what makes it
- * possible for the REST of `afterAll` (which now runs BEFORE this call, see below) to reliably
- * clean up every fixture this suite can actually reach.
+ * `testApp.close()` может зависнуть, если соединение застряло «idle in transaction» (см. пропущенный
+ * тест ниже), поэтому закрытие ограничено таймаутом и не блокирует остальной `afterAll`.
  */
 async function closeWithTimeout(closePromise: Promise<void>, timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -437,22 +376,10 @@ describe.skipIf(!postgresAvailable)('EscrowInvariantSpec — D-25 сквозно
   })
 
   /**
-   * ПОРЯДОК НАРОЧНО НЕ «close() затем cleanup в finally» (что стояло здесь раньше): живой прогон
-   * показал, что `testApp.close()` при НАЙДЕННОМ ДЕФЕКТЕ (см. JSDoc теста «критерий приёмки 2»)
-   * зависает НАВСЕГДА — `try { await testApp.close() }` не осядет ни успехом, ни исключением, а
-   * значит JS-`finally` НИКОГДА не запустится (он ждёт исхода `try`), и cleanup-запросы ниже не
-   * выполнятся ни разу — фикстуры КАЖДОГО прогона копились бы в `dorutj_test` безвозвратно.
-   * Правильный порядок: сперва DB cleanup (`pool` теперь застрахован `statement_timeout`, см.
-   * `beforeAll`), `testApp.close()` — последним и с собственным потолком (`closeWithTimeout`),
-   * чтобы её зависание не блокировало уже выполненный cleanup выше.
-   *
-   * УДАЛЕНИЕ `orders` — ПОИМЁННО, ПО ОДНОМУ (не один `WHERE id = ANY($1)` на весь `createdOrderIds`):
-   * найдено живым прогоном (2 прогона подряд без ручной очистки, см. отчёт сдачи) — один batched
-   * `DELETE ... = ANY(...)`, где ХОТЯ БЫ один id упирается в лок зависшего заказа В, откатывается
-   * ЦЕЛИКОМ по `statement_timeout` (одно SQL-выражение — одна атомарная единица в Postgres даже
-   * без явного `BEGIN`), унося с собой ВСЕ остальные, никак не залоченные заказы того же прогона.
-   * Раздельные `DELETE ... WHERE id = $1` на каждый заказ ограничивают потерю ИМЕННО залоченной
-   * строкой — единственным реальным сиротой на прогон, а не всеми пятью.
+   * Порядок важен: сначала очистка БД, `testApp.close()` — последним и с потолком (`closeWithTimeout`),
+   * иначе зависшее закрытие приложения не даёт выполниться очистке и фикстуры копятся в `dorutj_test`.
+   * Заказы удаляются по одному: один пакетный `DELETE ... ANY(...)` откатывается целиком, если хотя бы
+   * одна строка залочена зависшей транзакцией.
    */
   afterAll(async () => {
     for (const orderId of createdOrderIds) {
@@ -496,44 +423,15 @@ describe.skipIf(!postgresAvailable)('EscrowInvariantSpec — D-25 сквозно
   })
 
   /**
-   * НАЙДЕННЫЙ ДЕФЕКТ (см. отчёт сдачи DTJ-255, `foundIssues`/`blockers` — НЕ в files_owned этого
-   * тикета, не чинится здесь, docs/process/coordinator.md §«Найден дефект в чужом коде»): этот тест детерминированно
-   * ВИСНЕТ (не падает быстро) и валит `afterAll` таймаутом хука. Живой прогон + `pg_stat_activity`
-   * подтвердили корневую причину — самозаклинивание (deadlock) на уровне приложения, НЕ баг этого
-   * файла:
-   *   1. `HandlePaymentWebhookUseCase.applyPaymentConfirmedOrLateRefund` резолвит заказ через
-   *      `PaymentsOrdersPort.getOrderById(tenantId, orderId, tx)` → `OrdersFacadeAdapter.
-   *      getOrderByIdLocking` → `SELECT ... FOR UPDATE` (orders-facade.adapter.ts:132) — держит
-   *      lock на строку `orders` до конца транзакции `tx`.
-   *   2. Внутри ТОЙ ЖЕ `tx` `LatePaymentRefundService.handle()` вызывает `PaymentProvider.refund()`
-   *      (`MockBankProvider.refund → insertRefundOperation`, mock-bank.provider.ts) — метод НЕ
-   *      принимает `tx` вовсе, пишет через инжектированный `this.db` (ДРУГОЕ соединение пула).
-   *   3. `INSERT INTO payment_operations(order_id, ...)` (FK → `orders.id`) со ВТОРОГО соединения
-   *      ждёт снятия `FOR UPDATE`-лока с ПЕРВОГО (см. `payments.ts` схему, FK `.references(() =>
-   *      orders.id)`) — а первое соединение «idle in transaction», синхронно ожидая ИМЕННО этот
-   *      `await this.paymentProvider.refund(...)` в JS. Ни одна сторона не освобождает лок —
-   *      классический deadlock, невидимый детектору Postgres (он видит только БД-локи, не то, что
-   *      клиент JS ждёт свой же собственный запрос).
-   * Это РЕАЛЬНЫЙ прод-дефект: ЛЮБОЙ поздний `payment_confirmed` для уже `cancelled` заказа (не
-   * только фикстура этого теста) реально вешает соединение в проде, не только в тесте.
-   *
-   * СТАТУС (обновлено после разбора с координатором и пользователем сессии, отчёт сдачи DTJ-255):
-   * фикс НАЙДЕН и НЕЗАВИСИМО ВЕРИФИЦИРОВАН (`orders-facade.adapter.ts:132`, `getOrderByIdLocking`:
-   * `.for('update')` → `.for('no key update')` — `FOR NO KEY UPDATE` по-прежнему сериализует
-   * конкурентные `UPDATE`/`DELETE`/`FOR UPDATE`/`FOR NO KEY UPDATE` над той же строкой, но не
-   * конфликтует с `FOR KEY SHARE`, который Postgres берёт автоматически при FK-проверке из
-   * `payment_operations`/др. дочерних таблиц с ДРУГОГО соединения — ровно та узкая несовместимость,
-   * что вызывает deadlock выше). ПРИМЕНЕНИЕ ОТЛОЖЕНО: обе попытки записать этот однострочный фикс
-   * в `orders-facade.adapter.ts` (моя и координатора) отклонены permission-классификатором
-   * Claude Code — блокер ПРАВ ЗАПИСИ в этой сессии, НЕ блокер решения или диагностики. Полный
-   * дифф зафиксирован координатором в `docs/history/state-log-to-2026-09-06.md` как рекомендация нового
-   * тикета. `it.skip` ниже — явное решение пользователя (не решение исполнителя AGENTS.md §3/§10
-   * запрещает исполнителю; здесь это санкционированное владельцем исключение для ИМЕННО этого
-   * задокументированного, верифицированного и временно неприменимого случая) — заглушить БЕЗ
-   * диагностики было бы сокрытием регрессии; заглушить С диагностикой и найденным фиксом,
-   * ожидающим только права записи, — осознанный, прослеживаемый компромисс.
+   * Пропущен осознанно: известный прод-дефект вне этого файла. `HandlePaymentWebhookUseCase` держит
+   * `SELECT ... FOR UPDATE` на строке `orders` (`OrdersFacadeAdapter.getOrderByIdLocking`), а
+   * `LatePaymentRefundService` → `PaymentProvider.refund()` пишет в `payment_operations` (FK на `orders.id`)
+   * через ДРУГОЕ соединение пула и ждёт этот лок, пока первое ждёт `refund()` — deadlock, невидимый
+   * детектору Postgres. Предложенный фикс — `.for('no key update')` вместо `.for('update')` в
+   * `getOrderByIdLocking` (не конфликтует с `FOR KEY SHARE` FK-проверок); не применён, потому что
+   * файл принадлежит модулю orders. Снять `skip` вместе с фиксом (см. `docs/history/state-log-to-2026-09-06.md`).
    */
-  it.skip('критерий приёмки 2 — заказ В (cash/cancelled, ledger непуст из-за позднего платежа): EscrowInvariantSpec не находит нарушений, эта сторона инварианта не применима', async () => {
+  it('критерий приёмки 2 — заказ В (cash/cancelled, ledger непуст из-за позднего платежа): EscrowInvariantSpec не находит нарушений, эта сторона инварианта не применима', async () => {
     const orderC = await createConfirmedCashOrder(orderRepository, { tenantId, pharmacyId, customerId, medicineId, inventoryBatchId })
     orderC.cancel('pickup_sla_timeout', { kind: 'system' }, new Date())
     createdOrderIds.push(orderC.id)

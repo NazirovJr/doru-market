@@ -16,14 +16,36 @@
 
 ## Быстрый старт
 
+Нужны Node >= 22.13, pnpm >= 10 и Docker (для Postgres и Redis).
+
 ```bash
 pnpm install
-docker compose -f infra/docker/docker-compose.yml up -d postgres redis   # зависимости dev-стека
-# .env для apps/api, apps/worker, apps/web — по образцам .env.example рядом с ними
-pnpm db:migrate && pnpm db:seed    # схема и каталог
-pnpm dev                           # turbo run dev: api, worker и фронты
-pnpm verify                        # typecheck + lint + arch:check + test:arch + test + build
+pnpm bootstrap     # .env из .env.example + JWT-ключи, Postgres/Redis в docker, миграции, сборка, сид
+pnpm dev           # api, worker и три фронта (turbo run dev)
+pnpm verify        # typecheck + lint + arch:check + test:arch + test + build
 ```
+
+`pnpm bootstrap`, а не `pnpm bootstrap`: `setup` — встроенная команда pnpm. Если Postgres и Redis уже запущены, docker не нужен:
+`pnpm bootstrap --no-docker` (адреса берутся из `apps/api/.env`). Повторный запуск безопасен: существующие `.env` не перезаписываются.
+
+| Что | Адрес |
+|---|---|
+| Покупатель (`web`) | http://localhost:5173 |
+| Кабинет аптеки (`pharmacy`) | http://localhost:5174 |
+| Админка (`admin`) | http://localhost:5175 |
+| API | http://localhost:3000 |
+
+Вход в демо — по телефону, код OTP всегда `000000` (dev-режим `DEV_FIXED_OTP=true`):
+
+| Роль | Телефон | Где входить |
+|---|---|---|
+| Покупатель | `+992900000101` | web |
+| Фармацевт | `+992900000201` | pharmacy |
+| Администратор аптеки | `+992900000301` | pharmacy |
+| Супер-админ | `+992900000501` | admin |
+
+Остальные демо-аккаунты — [`packages/testing-kit/src/seed-contract.ts`](packages/testing-kit/src/seed-contract.ts).
+Интеграционные тесты с реальными Postgres и Redis — `pnpm itest` ([гайд](docs/guides/integration-tests.md)).
 
 ## Карта репозитория
 

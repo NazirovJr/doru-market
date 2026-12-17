@@ -67,6 +67,7 @@ import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter.js'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { AppConfigModule } from '@/config/config.module.js'
 import { CatalogModule } from '@/modules/catalog/catalog.module.js'
+import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import { SharedKernelModule } from '@/shared-kernel/shared-kernel.module.js'
 import { LoggerModule } from '@/common/logging/logger.module.js'
 import { DatabaseModule } from '@/infrastructure/database/database.module.js'
@@ -211,7 +212,15 @@ interface TestContext {
 async function createRealCatalogApp(): Promise<TestContext> {
   applyTestEnv()
   const moduleRef = await Test.createTestingModule({
-    imports: [AppConfigModule, SharedKernelModule, LoggerModule, DatabaseModule, RedisModule, CatalogModule],
+    imports: [
+      AppConfigModule,
+      SharedKernelModule,
+      LoggerModule,
+      DatabaseModule,
+      RedisModule,
+      InventoryModule,
+      CatalogModule,
+    ],
   }).compile()
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
   app.setGlobalPrefix('api', { exclude: ['health', 'ready'] })
@@ -255,7 +264,9 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)(
     beforeEach(async () => {
       // `RESTART IDENTITY` требует владения sequence — `test` им не владеет (см. блок
       // «ИСПРАВЛЕНО» у объявления MIGRATOR_DATABASE_URL) — под `migratorPool`.
-      await migratorPool.query('TRUNCATE medicine_substances, medicines, categories, substances RESTART IDENTITY CASCADE')
+      await migratorPool.query(
+        'TRUNCATE medicine_substances, medicines, categories, substances RESTART IDENTITY CASCADE',
+      )
     })
 
     async function seedCategory(overrides: { slug: string; isActive?: boolean }): Promise<number> {
@@ -332,15 +343,28 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)(
     })
 
     describe('Часть 2: PostgresMedicineReadRepository / ListMedicinesUseCase — напрямую, реальный Postgres, БЕЗ фейка', () => {
-      function makeRepositoryAndUseCase(): { repo: PostgresMedicineReadRepository; useCase: ListMedicinesUseCase } {
+      function makeRepositoryAndUseCase(): {
+        repo: PostgresMedicineReadRepository
+        useCase: ListMedicinesUseCase
+      } {
         const repo = new PostgresMedicineReadRepository(db)
         return { repo, useCase: new ListMedicinesUseCase(repo) }
       }
 
       it('listPublished возвращает засеянный опубликованный медикамент, isPublished=false исключён SQL-фильтром', async () => {
         const categoryId = await seedCategory({ slug: CATEGORY_SLUG })
-        await seedMedicine({ id: MEDICINE_PUBLISHED_ID, categoryId, tradeName: 'Wave5-Published', isPublished: true })
-        await seedMedicine({ id: MEDICINE_UNPUBLISHED_ID, categoryId, tradeName: 'Wave5-Draft', isPublished: false })
+        await seedMedicine({
+          id: MEDICINE_PUBLISHED_ID,
+          categoryId,
+          tradeName: 'Wave5-Published',
+          isPublished: true,
+        })
+        await seedMedicine({
+          id: MEDICINE_UNPUBLISHED_ID,
+          categoryId,
+          tradeName: 'Wave5-Draft',
+          isPublished: false,
+        })
         const { useCase } = makeRepositoryAndUseCase()
 
         const items = await useCase.execute({ categoryId: null, params: { limit: 20, offset: 0 } })
@@ -352,7 +376,12 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)(
       it('listByCategoryId фильтрует по categoryId, controlCategory=narcotic исключён SQL-фильтром (SRS-CAT-006)', async () => {
         const categoryId = await seedCategory({ slug: CATEGORY_SLUG })
         const otherCategoryId = await seedCategory({ slug: `${CATEGORY_SLUG}-other` })
-        await seedMedicine({ id: MEDICINE_PUBLISHED_ID, categoryId, tradeName: 'Wave5-InCategory', isPublished: true })
+        await seedMedicine({
+          id: MEDICINE_PUBLISHED_ID,
+          categoryId,
+          tradeName: 'Wave5-InCategory',
+          isPublished: true,
+        })
         await seedMedicine({
           id: MEDICINE_NARCOTIC_ID,
           categoryId,
@@ -375,7 +404,12 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)(
 
       it('findById возвращает засеянный медикамент по id', async () => {
         const categoryId = await seedCategory({ slug: CATEGORY_SLUG })
-        await seedMedicine({ id: MEDICINE_PUBLISHED_ID, categoryId, tradeName: 'Wave5-Published', isPublished: true })
+        await seedMedicine({
+          id: MEDICINE_PUBLISHED_ID,
+          categoryId,
+          tradeName: 'Wave5-Published',
+          isPublished: true,
+        })
         const { repo } = makeRepositoryAndUseCase()
 
         const found = await repo.findById(MEDICINE_PUBLISHED_ID)
@@ -425,9 +459,17 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)(
 
       it('substances[] подгружаются батчем (без N+1) для найденного медикамента', async () => {
         const categoryId = await seedCategory({ slug: CATEGORY_SLUG })
-        await seedMedicine({ id: MEDICINE_PUBLISHED_ID, categoryId, tradeName: 'Wave5-Published', isPublished: true })
+        await seedMedicine({
+          id: MEDICINE_PUBLISHED_ID,
+          categoryId,
+          tradeName: 'Wave5-Published',
+          isPublished: true,
+        })
         const substanceId = '11111111-1111-4111-8111-111111111111'
-        await pool.query('INSERT INTO substances (id, inn_name) VALUES ($1, $2)', [substanceId, 'Paracetamol'])
+        await pool.query('INSERT INTO substances (id, inn_name) VALUES ($1, $2)', [
+          substanceId,
+          'Paracetamol',
+        ])
         await pool.query(
           'INSERT INTO medicine_substances (medicine_id, substance_id, strength_value, strength_unit) VALUES ($1, $2, $3, $4)',
           [MEDICINE_PUBLISHED_ID, substanceId, '500', 'mg'],

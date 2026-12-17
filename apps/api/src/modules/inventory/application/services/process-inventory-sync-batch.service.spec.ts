@@ -76,7 +76,9 @@ class FakeInventorySyncBatchRepository implements InventorySyncBatchRepository {
     throw new Error('not used in process-batch tests')
   }
 
-  findPharmacyIdsWithActivitySince(): ReturnType<InventorySyncBatchRepository['findPharmacyIdsWithActivitySince']> {
+  findPharmacyIdsWithActivitySince(): ReturnType<
+    InventorySyncBatchRepository['findPharmacyIdsWithActivitySince']
+  > {
     throw new Error('not used in process-batch tests')
   }
 
@@ -125,7 +127,12 @@ describe('ProcessInventorySyncBatchService (DTJ-441)', () => {
 
     const result = await service.process(BATCH_ID)
 
-    expect(result).toEqual({ batchId: BATCH_ID, status: 'completed_full_success', acceptedRows: 1, rejectedRows: 0 })
+    expect(result).toEqual({
+      batchId: BATCH_ID,
+      status: 'completed_full_success',
+      acceptedRows: 1,
+      rejectedRows: 0,
+    })
     expect(execute).toHaveBeenCalledTimes(1)
     const command = execute.mock.calls[0]?.[0] as { readonly rows: readonly IngestRowInput[] }
     expect(command.rows).toEqual([
@@ -151,7 +158,7 @@ describe('ProcessInventorySyncBatchService (DTJ-441)', () => {
     const repository = new FakeInventorySyncBatchRepository()
     const batch = makeQueuedBatch()
     batch.markProcessing()
-    batch.markCompletedFullSuccess()
+    batch.markCompletedFullSuccess(1, new Date('2026-01-15T10:01:00.000Z'))
     repository.seed(batch, [RAW_ITEM])
     const execute = vi.fn()
     const ingestBatch = { execute } as unknown as IngestInventoryBatchWithMatchingUseCase

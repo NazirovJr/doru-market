@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Badge } from '@dorutj/ui'
 import type { TranslateFunction } from '@dorutj/i18n'
+import { formatDosageForm } from '@/shared/lib/dosage-form'
 import type { MedicineDetail } from '../api/use-medicine-detail'
 
 export interface MedicineHeaderProps {
@@ -19,7 +20,7 @@ export const MedicineHeader = ({ medicine, t }: MedicineHeaderProps): ReactEleme
       ) : null}
     </div>
     <p className="text-sm text-ink-muted">
-      {medicine.innName} · {medicine.dosageForm} {medicine.dosageStrength}
+      {medicine.innName} · {formatDosageForm(medicine.dosageForm, t)} {medicine.dosageStrength}
     </p>
     <p className="text-sm text-ink-muted">
       {t('catalog.medicine.manufacturer', {

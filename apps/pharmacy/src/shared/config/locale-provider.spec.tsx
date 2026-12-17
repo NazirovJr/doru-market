@@ -35,6 +35,15 @@ afterEach(() => {
 })
 
 describe('LocaleProvider (pharmacy)', () => {
+  it('<html lang> следует за локалью (tj → tg, затем ru)', async () => {
+    renderProbe()
+    expect(document.documentElement.lang).toBe('tg')
+    screen.getByText('ru').click()
+    await waitFor(() => {
+      expect(document.documentElement.lang).toBe('ru')
+    })
+  })
+
   it('дефолт — tj, когда в localStorage ничего не сохранено', () => {
     renderProbe()
     expect(screen.getByTestId('current-locale')).toHaveTextContent('tj')

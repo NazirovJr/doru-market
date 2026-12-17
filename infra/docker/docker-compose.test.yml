@@ -1,42 +1,18 @@
-# DoruTJ — эфемерный оверлей для integration/e2e прогонов (DTJ-413, SRS-NFR-048, SRS-NFR-030 п.5).
-# BARREL-файл (D-27, tickets/00-EPICS.md §«Порядок владения файлами») — правится ТОЛЬКО
-# добавлением строк/сервисов, перечитать перед правкой, слияние конфликтов — за архитектором
-# EP-19. Создан этим тикетом (первое касание файла), поэтому начальное наполнение — не
-# «добавление строки» к существующему файлу.
-#
-# ПОДКЛЮЧАЕТСЯ поверх базового docker-compose.yml (DTJ-412), НЕ самостоятельный стек —
-# образы/сети переиспользуются, оверлей меняет только postgres/redis/minio (tmpfs-данные,
-# эфемерные хост-порты) и снимает nginx с автозапуска (см. ниже) — никакой TLS-терминации не
-# нужно тестам, они идут напрямую к api/worker по внутреннему Docker-порту.
-#
-# Команда подъёма/сноса (используется буквально в CI DTJ-414 и локально разработчиком):
-#   docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml up -d
-#   docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml down -v
-# Для параллельных прогонов (два CI-джоба/два разработчика одновременно) — РАЗНЫЕ project-имена
-# Docker Compose (флаг `-p`, TC-NFR-066), например:
-#   docker compose -p test-run-1 -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml up -d
-# Хост-порты ниже — ЭФЕМЕРНЫЕ (короткая форма `ports: ["5432"]` без публикации на фиксированный
-# хост-порт — Docker сам выбирает свободный), поэтому параллельные project'ы не конфликтуют
-# портами даже без `-p` (но `-p` всё равно обязателен — иначе имена контейнеров/сеть/volume
-# пересекутся между параллельными прогонами).
-#
-# `nginx`/`certbot`/`seed` (профиль `dev`) НЕ должны стартовать при `up -d` без явного списка
-# сервисов (критерий приёмки DTJ-413 №1). `certbot` и `seed` уже отфильтрованы своими профилями
-# в базовом файле (`profiles: ["prod"]` / `["dev", "e2e"]` — ни один из этих профилей не активен
-# по умолчанию). `nginx` в базовом файле профиля не имеет (нужен ВСЕГДА в dev/prod), поэтому
-# именно ЗДЕСЬ, в тестовом оверлее, ему добавляется собственный профиль `edge-only-non-test`,
-# под которым он никогда не запросится, — единственный способ снять сервис с автозапуска через
-# override, не трогая и не переписывая сам базовый docker-compose.yml (D-27).
+# DoruTJ — эфемерный оверлей для integration/e2e (SRS-NFR-048), поверх docker-compose.yml:
+#   docker compose -p test-run-1 -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml \
+#     up -d --build postgres redis redis-test minio migrate seed api worker web admin pharmacy nginx
+#   docker compose -p test-run-1 -f ... down -v
+# Данные в tmpfs, хост-порты postgres/redis/minio эфемерные (параллельные прогоны с разными `-p`
+# не конфликтуют). Тестам нужны эти сервисы плюс web/admin/pharmacy/nginx для UI-спеков Playwright
+# (web :80, admin :8081, pharmacy :8082); certbot не нужен. `redis-test` — на фиксированном порту 6380
+# (его ждёт docs/guides/integration-tests.md), порт 6379 тестам запрещён.
+# Barrel-файл: правится добавлением строк.
 
 services:
   postgres:
-    # tmpfs вместо именованного volume — данные физически не пишутся на диск хоста, максимальная
-    # скорость, обнуляются при `down`/пересоздании контейнера (критерий приёмки DTJ-413 №2).
-    # `volumes: !override` заменяет ПОЛНОСТЬЮ унаследованный список (Compose Spec merge tags) —
-    # именованный volume `pgdata:/var/lib/postgresql/data` из базового файла убирается (иначе
-    # два монтирования на один target конфликтовали бы с tmpfs ниже), init-скрипт тестовой БД
-    # (`postgres-init/01-test-database.sql`, создаёт роль/БД `dorutj_test`) остаётся — он нужен
-    # именно тестовому прогону.
+    # tmpfs вместо именованного volume: данные не пишутся на диск и исчезают при `down`.
+    # `volumes: !override` убирает pgdata из базового файла (иначе два монтирования на один
+    # target), init-скрипт тестовой БД остаётся.
     tmpfs:
       - /var/lib/postgresql/data
     volumes: !override
@@ -71,11 +47,38 @@ services:
       timeout: 3s
       retries: 10
 
-  # Снимает nginx с автозапуска в тестовом стеке — см. пояснение в шапке файла. Профиль
-  # заведомо никогда не активируется тестовым/CI-прогоном.
+  # Отдельный Redis для интеграционных спеков (они делают FLUSHDB); пароль тот же, что у redis.
+  redis-test:
+    image: redis:7.4
+    command: ['redis-server', '--requirepass', '${REDIS_PASSWORD:-dorutj_dev_redis_password}']
+    tmpfs:
+      - /data
+    ports: ['6380:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', '-a', '${REDIS_PASSWORD:-dorutj_dev_redis_password}', 'ping']
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
   api:
     environment:
       E2E_TEST_ENDPOINTS: 'true' # GET /api/v1/_test/last-otp для Playwright-хелпера getOtpFromMockSms
+      # Весь e2e-набор идёт с одного IP и логинится одними и теми же сидовыми номерами; прод-лимиты OTP
+      # (20/час на IP, 10/сутки и 3/10 мин на номер) исчерпываются на середине прогона (429 OTP_REQUEST_RATE_LIMITED).
+      OTP_REQUEST_MAX_PER_IP_PER_HOUR: '10000'
+      OTP_REQUEST_MAX_PER_DAY: '10000'
+      OTP_REQUEST_MAX_PER_10MIN: '10000'
+      OTP_REQUEST_COOLDOWN_SECONDS: '1' # спеки логинятся одним сидовым номером подряд; прод-кулдаун 60 с даёт 429 phone_cooldown
+      # Глобальный лимит запросов с IP (100/мин анонимам): параллельные воркеры Playwright и SPA с их
+      # polling-запросами с одного адреса упираются в него и получают 429 на случайных эндпоинтах.
+      RATE_LIMIT_ANON_PER_MIN: '100000'
+      RATE_LIMIT_USER_PER_MIN: '100000'
 
   nginx:
-    profiles: ['edge-only-non-test']
+    # Те же монтирования, что в базовом файле, но limits.e2e.conf вместо limits.dev.conf (см. его шапку).
+    volumes: !override
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/limits.e2e.conf:/etc/nginx/limits.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - certbot-webroot:/var/www/certbot:ro

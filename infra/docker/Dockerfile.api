@@ -58,12 +58,17 @@ RUN pnpm --filter @dorutj/api deploy --prod --legacy /out/api \
 # поэтому отдельный dev/e2e-таргет на базе build, а не рантайм.
 FROM build AS seeder
 WORKDIR /repo/apps/api
-CMD ["pnpm", "run", "db:seed"]
+# Пакеты уже собраны в стадии build, а turbo.json в образ не копируется: запускаем сид напрямую,
+# без `pnpm db:seed` (тот перед сидом собирает зависимости через turbo для локального запуска).
+CMD ["pnpm", "exec", "tsx", "src/db/seed/seed-catalog.run.ts"]
 
 FROM ${NODE_IMAGE} AS runtime
 ENV NODE_ENV=production
+# LOCAL_STORAGE_DIR (документы онбординга) должен существовать и принадлежать dorutj, иначе
+# пустой именованный volume монтируется как root и загрузка файла падает с 500.
 RUN groupadd --system --gid 1001 dorutj \
-  && useradd --system --uid 1001 --gid dorutj --home-dir /app --shell /usr/sbin/nologin dorutj
+  && useradd --system --uid 1001 --gid dorutj --home-dir /app --shell /usr/sbin/nologin dorutj \
+  && mkdir -p /var/lib/dorutj/storage && chown -R dorutj:dorutj /var/lib/dorutj
 # Раскладка apps/api внутри /app повторяет репозиторий: translit-map.loader читает
 # ../../packages/i18n/translit-map.json по относительному пути от dist.
 WORKDIR /app/apps/api

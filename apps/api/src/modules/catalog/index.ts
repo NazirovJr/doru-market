@@ -31,6 +31,14 @@ import { computeAnalogSavingsDiram as computeAnalogSavingsDiramFormula } from '.
 import type { CompositeMatchInput, MedicineMatchResult } from './application/ports/composite-match.types.js'
 export type { CompositeMatchInput, MedicineMatchResult }
 
+import {
+  CATALOG_MATCHING_REPOSITORY,
+  type CatalogMatchingRepository,
+  type FuzzyMatchCandidate,
+  type FuzzyMatchInput,
+} from './application/ports/catalog-matching.repository.port.js'
+export type { FuzzyMatchCandidate, FuzzyMatchInput }
+
 /**
  * `CatalogFacade` (DTJ-096): контракт модуля для чужих контекстов. Реализация
  * добавляется в DTJ-096 (первые 3 метода) и DTJ-097 (`resolveMedicineByComposite`).
@@ -42,6 +50,12 @@ export interface CatalogFacade {
   resolveMedicineByComposite(input: CompositeMatchInput): Promise<MedicineMatchResult>
   /** DTJ-385: серверная экономия для пары (референс, аналог) — та же цена, что видит `FindAnalogsUseCase`. */
   computeAnalogSavingsDiram(input: AnalogSavingsComputeInput): Promise<number | null>
+  /** Батч-поиск по штрихкодам для импорта инвентаря (SRS-INV-022): один запрос, `barcode → medicineId`. */
+  findMedicineIdsByBarcodes(barcodes: readonly string[]): Promise<ReadonlyMap<string, string>>
+  /** Батч trigram-поиск для импорта инвентаря (SRS-INV-024, порог 0.35 SRS-DB-018): индекс строки → топ-5. */
+  findFuzzyCandidates(
+    rows: readonly FuzzyMatchInput[],
+  ): Promise<ReadonlyMap<number, readonly FuzzyMatchCandidate[]>>
 }
 
 /** Вход `computeAnalogSavingsDiram` (DTJ-385). `pharmacyId` — сузить до цены конкретной аптеки. */
@@ -75,6 +89,7 @@ export interface NewControlCategoryCandidateEvent {
  */
 @Injectable()
 export class CatalogFacadeImpl implements CatalogFacade {
+  // eslint-disable-next-line max-params -- DI-инъекции фасада: каждая зависимость — отдельный порт модуля, группировка в объект сломала бы токены Nest.
   constructor(
     @Inject(CATALOG_REPOSITORY)
     private readonly catalogRepository: CatalogRepository,
@@ -85,7 +100,19 @@ export class CatalogFacadeImpl implements CatalogFacade {
     private readonly resolveMedicineByCompositeUseCase: ResolveMedicineByCompositeUseCase,
     @Inject(ANALOG_OFFER_LOOKUP_PORT)
     private readonly analogOfferLookup: AnalogOfferLookupPort,
+    @Inject(CATALOG_MATCHING_REPOSITORY)
+    private readonly matchingRepository: CatalogMatchingRepository,
   ) {}
+
+  findMedicineIdsByBarcodes(barcodes: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    return this.matchingRepository.findMedicineIdsByBarcodes(barcodes)
+  }
+
+  findFuzzyCandidates(
+    rows: readonly FuzzyMatchInput[],
+  ): Promise<ReadonlyMap<number, readonly FuzzyMatchCandidate[]>> {
+    return this.matchingRepository.findFuzzyCandidates(rows)
+  }
 
   /**
    * Возвращает снимки препаратов для заказов (D-06/SRS-DOM-107).

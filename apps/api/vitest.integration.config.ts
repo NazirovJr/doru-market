@@ -20,8 +20,16 @@
 // разобрать `**/*.spec.ts` как expression и падал с parse error. Перевод
 // на line-комментарии устраняет проблему — внутри `//` парсер не
 // интерпретирует содержимое. Реальный glob сохраняется в `test.include` ниже.
+import { generateKeyPairSync } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
+
+// Одноразовая RSA-пара: схема ENV требует JWT-ключи на старте, секретов в репозитории нет.
+const JWT_TEST_KEYS = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  publicKeyEncoding: { type: 'spki', format: 'pem' },
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+})
 
 const INTEGRATION_TEST_TIMEOUT_MS = 30_000
 
@@ -66,6 +74,9 @@ export default defineConfig({
       REDIS_URL: process.env.REDIS_URL ?? 'redis://:dorutj_dev_redis_password@localhost:6379',
       CORS_STATIC_ORIGINS: 'http://localhost:5173',
       LOG_LEVEL: 'error',
+      JWT_PRIVATE_KEY: JWT_TEST_KEYS.privateKey,
+      JWT_PUBLIC_KEY: JWT_TEST_KEYS.publicKey,
+      JWT_KID: 'test-v1-integration',
     },
     coverage: {
       enabled: false,

@@ -95,8 +95,12 @@ export const OtpInput = ({
       return undefined
     }
     setIsShaking(true)
-    const timeoutId = window.setTimeout(() => { setIsShaking(false) }, SHAKE_DURATION_MS)
-    return () => { window.clearTimeout(timeoutId) }
+    const timeoutId = window.setTimeout(() => {
+      setIsShaking(false)
+    }, SHAKE_DURATION_MS)
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
   }, [error, prefersReducedMotion])
 
   const commit = (next: string[]): void => {
@@ -115,29 +119,33 @@ export const OtpInput = ({
     inputRefs.current[index]?.focus()
   }
 
-  const handleChange = (index: number) => (event: ChangeEvent<HTMLInputElement>): void => {
-    const raw = event.target.value
-    const digit = raw.slice(-1)
-    if (digit !== '' && !DIGIT_PATTERN.test(digit)) {
-      return
-    }
-    const next = [...cells]
-    next[index] = digit
-    commit(next)
-    if (digit !== '' && index < length - 1) {
-      focusCell(index + 1)
-    }
-  }
-
-  const handleKeyDown = (index: number) => (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === 'Backspace' && cells[index] === '' && index > 0) {
-      event.preventDefault()
+  const handleChange =
+    (index: number) =>
+    (event: ChangeEvent<HTMLInputElement>): void => {
+      const raw = event.target.value
+      const digit = raw.slice(-1)
+      if (digit !== '' && !DIGIT_PATTERN.test(digit)) {
+        return
+      }
       const next = [...cells]
-      next[index - 1] = ''
+      next[index] = digit
       commit(next)
-      focusCell(index - 1)
+      if (digit !== '' && index < length - 1) {
+        focusCell(index + 1)
+      }
     }
-  }
+
+  const handleKeyDown =
+    (index: number) =>
+    (event: KeyboardEvent<HTMLInputElement>): void => {
+      if (event.key === 'Backspace' && cells[index] === '' && index > 0) {
+        event.preventDefault()
+        const next = [...cells]
+        next[index - 1] = ''
+        commit(next)
+        focusCell(index - 1)
+      }
+    }
 
   const handlePaste = (event: ClipboardEvent<HTMLInputElement>): void => {
     event.preventDefault()
@@ -161,14 +169,17 @@ export const OtpInput = ({
       role="group"
       aria-label={groupLabel}
       id={groupId}
-      style={{ display: 'inline-flex', gap: 'var(--space-2)' }}
+      style={{ display: 'inline-flex', gap: 'var(--space-2)', maxWidth: '100%' }}
     >
       {cells.map((digit, index) => (
         <input
           // Индекс — стабильный идентификатор ячейки: число ячеек фиксировано пропом `length`,
           // это не список динамических данных, где индекс-ключ был бы антипаттерном.
           key={index}
-          ref={(element) => { inputRefs.current[index] = element }}
+          className="dorutj-otp-cell"
+          ref={(element) => {
+            inputRefs.current[index] = element
+          }}
           type="text"
           inputMode="numeric"
           autoComplete={index === 0 ? 'one-time-code' : 'off'}

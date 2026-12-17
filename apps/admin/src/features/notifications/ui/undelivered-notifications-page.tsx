@@ -1,9 +1,16 @@
 // READ-ONLY диагностический экран — ни одного мутирующего действия, повторная отправка вне скоупа.
-// packages/ui пуст — native table, тот же приём, что features/audit-log/ui/audit-log-page.tsx.
 import { useEffect, useState, type ReactElement } from 'react'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
-import { useUndeliveredNotifications, type UndeliveredNotificationDto } from '../api/use-undelivered-notifications'
+import { formatIsoDateTime } from '@/shared/lib/format'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { LoadMore } from '@/shared/ui/load-more'
+import { PageShell } from '@/shared/ui/page-shell'
+import {
+  useUndeliveredNotifications,
+  type UndeliveredNotificationDto,
+} from '../api/use-undelivered-notifications'
 
 export const UndeliveredNotificationsPage = (): ReactElement => {
   const { locale } = useLocale()
@@ -24,60 +31,73 @@ export const UndeliveredNotificationsPage = (): ReactElement => {
     }
   }
 
+  const columns: readonly DataTableColumn<UndeliveredNotificationDto>[] = [
+    {
+      key: 'recipient',
+      header: t('admin.undelivered_notifications.column.recipient'),
+      render: (group) => group.userId,
+    },
+    {
+      key: 'event',
+      header: t('admin.undelivered_notifications.column.event'),
+      render: (group) => group.eventType,
+    },
+    {
+      key: 'channels',
+      header: t('admin.undelivered_notifications.column.channels'),
+      render: (group) => <AttemptsList group={group} t={t} />,
+    },
+    {
+      key: 'lastAttempt',
+      header: t('admin.undelivered_notifications.column.last_attempt'),
+      render: (group) => formatIsoDateTime(group.lastAttemptAt),
+    },
+  ]
+
   return (
-    <section data-testid="undelivered-notifications-page">
-      <h1>{t('admin.undelivered_notifications.title')}</h1>
-      <p>{t('admin.undelivered_notifications.description')}</p>
-      {query.isLoading ? <p role="status">{t('admin.undelivered_notifications.loading')}</p> : null}
-      {query.error !== null ? <p role="alert">{t('admin.undelivered_notifications.error')}</p> : null}
-      <table>
-        <thead>
-          <tr>
-            <th>{t('admin.undelivered_notifications.column.recipient')}</th>
-            <th>{t('admin.undelivered_notifications.column.event')}</th>
-            <th>{t('admin.undelivered_notifications.column.channels')}</th>
-            <th>{t('admin.undelivered_notifications.column.last_attempt')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {items.map((group) => (
-            <UndeliveredNotificationRow key={`${group.userId}:${group.sourceEventId}`} group={group} t={t} />
-          ))}
-        </tbody>
-      </table>
-      {!query.isLoading && items.length === 0 ? <p>{t('admin.undelivered_notifications.empty')}</p> : null}
-      {query.data?.hasMore === true ? (
-        <button type="button" onClick={loadMore}>
-          {t('admin.undelivered_notifications.load_more')}
-        </button>
-      ) : null}
-    </section>
+    <PageShell
+      title={t('admin.undelivered_notifications.title')}
+      description={t('admin.undelivered_notifications.description')}
+      testId="undelivered-notifications-page"
+    >
+      <DataState
+        isLoading={query.isLoading && items.length === 0}
+        error={query.error}
+        onRetry={() => void query.refetch()}
+        isEmpty={items.length === 0 && !query.isLoading}
+        loadingLabel={t('admin.undelivered_notifications.loading')}
+        errorKey="admin.undelivered_notifications.error"
+        emptyKey="admin.undelivered_notifications.empty"
+      >
+        <DataTable
+          ariaLabel={t('admin.undelivered_notifications.title')}
+          columns={columns}
+          rows={items}
+          getRowKey={(group) => `${group.userId}:${group.sourceEventId}`}
+          rowTestId="undelivered-notifications-row"
+        />
+        {query.data?.hasMore === true ? (
+          <LoadMore label={t('admin.undelivered_notifications.load_more')} onClick={loadMore} />
+        ) : null}
+      </DataState>
+    </PageShell>
   )
 }
 
-interface UndeliveredNotificationRowProps {
+interface AttemptsListProps {
   readonly group: UndeliveredNotificationDto
   readonly t: TranslateFunction
 }
 
-const UndeliveredNotificationRow = ({ group, t }: UndeliveredNotificationRowProps): ReactElement => {
-  return (
-    <tr data-testid="undelivered-notifications-row">
-      <td>{group.userId}</td>
-      <td>{group.eventType}</td>
-      <td>
-        <ul>
-          {group.attempts.map((attempt) => (
-            <li key={attempt.channel}>
-              {t(`admin.undelivered_notifications.channel.${attempt.channel}`)}
-              {': '}
-              {t(`admin.undelivered_notifications.status.${attempt.status}`)}
-              {attempt.failedReason !== null ? ` — ${attempt.failedReason}` : ''}
-            </li>
-          ))}
-        </ul>
-      </td>
-      <td>{new Date(group.lastAttemptAt).toLocaleString()}</td>
-    </tr>
-  )
-}
+const AttemptsList = ({ group, t }: AttemptsListProps): ReactElement => (
+  <ul className="flex flex-col gap-1">
+    {group.attempts.map((attempt) => (
+      <li key={attempt.channel}>
+        {t(`admin.undelivered_notifications.channel.${attempt.channel}`)}
+        {': '}
+        {t(`admin.undelivered_notifications.status.${attempt.status}`)}
+        {attempt.failedReason !== null ? ` — ${attempt.failedReason}` : ''}
+      </li>
+    ))}
+  </ul>
+)

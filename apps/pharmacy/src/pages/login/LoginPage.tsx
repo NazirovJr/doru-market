@@ -55,7 +55,7 @@ const LoginPage = (): ReactElement => {
 
   return (
     <section
-      className="mx-auto flex w-full max-w-md flex-col gap-6 py-8"
+      className="mx-auto flex w-full max-w-md flex-col gap-6 px-4 py-8 md:py-16"
       data-testid="login-page"
     >
       <h1 className="text-center text-xl font-semibold text-ink">{t('auth.login.pharmacy_heading')}</h1>

@@ -15,7 +15,11 @@
  */
 import Redis from 'ioredis'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { CacheStampedeUnresolvedError, RedisLockGuard } from '@/modules/catalog/infrastructure/cache/redis-lock-guard.js'
+import {
+  RedisLockGuard,
+  STAMPEDE_RETRY_ATTEMPTS,
+  STAMPEDE_RETRY_DELAY_MS,
+} from '@/modules/catalog/infrastructure/cache/redis-lock-guard.js'
 
 const TEST_REDIS_URL =
   process.env.CATALOG_TEST_REDIS_URL ?? process.env.REDIS_URL ?? 'redis://localhost:6379'
@@ -116,13 +120,36 @@ describe.skipIf(!redisAvailable)('RedisLockGuard — integration (DTJ-187, SRS-C
     expect(result).toBe('ok')
   })
 
-  it('исчерпание retry-попыток бросает CacheStampedeUnresolvedError, а не тихо зависает', async () => {
+  it('DTJ-448: исчерпание ожидания → compute() без кэша, не ошибка, ключ держателя цел', async () => {
     const key = testKey('stuck')
     // Занимаем ключ напрямую (симулирует держателя лока, чей compute() не завершится за время теста).
     await redis.set(key, '__DTJ_LOCK_PENDING__', 'PX', LOCK_TTL_MS, 'NX')
 
-    await expect(
-      guard.withLock(key, LOCK_TTL_MS, () => Promise.resolve('unreachable')),
-    ).rejects.toBeInstanceOf(CacheStampedeUnresolvedError)
+    await expect(guard.withLock(key, LOCK_TTL_MS, () => Promise.resolve('fallback'))).resolves.toBe('fallback')
+    await expect(redis.get(key)).resolves.toBe('__DTJ_LOCK_PENDING__')
+  })
+
+  it('DTJ-448: 20 параллельных запросов при холодном кэше и медленном compute() → все с одинаковым результатом', async () => {
+    const key = testKey('slow-stampede')
+    const slowMs = STAMPEDE_RETRY_DELAY_MS * (STAMPEDE_RETRY_ATTEMPTS + 2)
+
+    const results = await Promise.all(
+      Array.from({ length: CONCURRENT_CALLS }, () =>
+        guard.withLock(
+          key,
+          LOCK_TTL_MS,
+          () =>
+            new Promise<{ value: number }>((resolve) => {
+              setTimeout(() => {
+                resolve({ value: 7 })
+              }, slowMs)
+            }),
+        ),
+      ),
+    )
+
+    for (const result of results) {
+      expect(result).toEqual({ value: 7 })
+    }
   })
 })

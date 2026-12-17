@@ -151,6 +151,7 @@ import { DcNextProvider } from './infrastructure/adapters/dc-next.provider.js'
 import { AlifMobiWebhookVerifierAdapter } from './infrastructure/adapters/alif-mobi-webhook-verifier.adapter.js'
 import { DcNextWebhookVerifierAdapter } from './infrastructure/adapters/dc-next-webhook-verifier.adapter.js'
 import { PaymentInvoiceAdapter } from './infrastructure/adapters/payment-invoice.adapter.js'
+import { OrderPaymentStatusAdapter } from './infrastructure/adapters/order-payment-status.adapter.js'
 import { MockBankSimulatePaymentController } from './presentation/dev/mock-bank-simulate-payment.controller.js'
 import { PAYMENT_PROVIDER_TOKEN, type PaymentProvider } from './application/ports/payment-provider.port.js'
 import { BANK_WEBHOOK_VERIFIER_PORT, type BankWebhookVerifierPort } from './application/ports/bank-webhook-verifier.port.js'
@@ -379,6 +380,7 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
     PAYMENT_INVOICE_CACHE_REPOSITORY_PROVIDER,
     CreatePaymentInvoiceUseCase,
     PaymentInvoiceAdapter,
+    OrderPaymentStatusAdapter,
     // DTJ-242 — идемпотентность/UoW/outbox вебхука (см. JSDoc блока providers выше).
     PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY_PROVIDER,
     PAYMENTS_UNIT_OF_WORK_DRIZZLE_PROVIDER,
@@ -480,7 +482,7 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
   // DTJ-350 (EP-15, admin) — `PAYMENTS_FACADE` был забинжен (DTJ-249), но не экспортирован:
   // ничто вне `payments` ещё не потребляло его. `admin.module.ts` — первый внешний потребитель
   // (`useExisting` на свой узкий `PAYMENTS_FACADE_PORT`), гостевая правка одной строки.
-  exports: [PaymentInvoiceAdapter, RefundFacadeAdapter, PAYMENTS_FACADE, COMMISSION_RATE_RESOLVER],
+  exports: [PaymentInvoiceAdapter, OrderPaymentStatusAdapter, RefundFacadeAdapter, PAYMENTS_FACADE, COMMISSION_RATE_RESOLVER],
 })
 export class PaymentsModule implements OnModuleDestroy {
   public constructor(@Inject(MOCK_BANK_AUTO_PAY_QUEUE) private readonly autoPayQueue: Queue<MockBankAutoPayJobData>) {}

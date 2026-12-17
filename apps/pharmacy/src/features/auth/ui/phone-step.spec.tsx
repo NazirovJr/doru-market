@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useT } from '@dorutj/i18n'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LocaleProvider } from '@/shared/config/locale-provider'
 import { PhoneStep, formatPhone, toE164 } from '@/features/auth/ui/phone-step'
@@ -12,12 +13,16 @@ import { PhoneStep, formatPhone, toE164 } from '@/features/auth/ui/phone-step'
  * `fireEvent` — тот же приём взаимодействия, что `apps/web/src/features/search/ui/search-bar.spec.tsx`.
  */
 
+const { t } = useT('tj')
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
 
 function renderPhoneStep(onSuccess = vi.fn()): { onSuccess: typeof onSuccess } {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
     <LocaleProvider>
       <QueryClientProvider client={queryClient}>
@@ -80,7 +85,9 @@ describe('<PhoneStep /> — валидация перед отправкой OTP
     const onSuccess = vi.fn()
     const fetchMock = vi.fn((_input: string, _init?: RequestInit) =>
       Promise.resolve(
-        new Response(JSON.stringify({ data: { otpRequestId: 'req-1', expiresInSeconds: 300 } }), { status: 202 }),
+        new Response(JSON.stringify({ data: { otpRequestId: 'req-1', expiresInSeconds: 300 } }), {
+          status: 202,
+        }),
       ),
     )
     vi.stubGlobal('fetch', fetchMock)
@@ -98,7 +105,9 @@ describe('<PhoneStep /> — валидация перед отправкой OTP
 
   it('INVALID_PHONE_FORMAT от сервера показывает подсказку по формату, форма не сбрасывается', async () => {
     const fetchMock = vi.fn(() =>
-      Promise.resolve(new Response(JSON.stringify({ error: { code: 'INVALID_PHONE_FORMAT' } }), { status: 400 })),
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'INVALID_PHONE_FORMAT' } }), { status: 400 }),
+      ),
     )
     vi.stubGlobal('fetch', fetchMock)
     renderPhoneStep()
@@ -111,5 +120,21 @@ describe('<PhoneStep /> — валидация перед отправкой OTP
       expect(screen.getByTestId('phone-step-error')).toBeInTheDocument()
     })
     expect(input).toHaveValue('93 700 11 22')
+  })
+
+  it('429 при запросе кода показывает сообщение о лимите запросов, а не про неверные попытки', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify({ error: { code: 'RATE_LIMITED' } }), { status: 429 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderPhoneStep()
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '937001122' } })
+    fireEvent.click(screen.getByRole('button'))
+
+    await waitFor(() => {
+      expect(screen.getByTestId('phone-step-error')).toHaveTextContent(t('ux.error.otp_request_rate_limited'))
+    })
+    expect(screen.getByTestId('phone-step-error')).not.toHaveTextContent(t('ux.error.otp_locked'))
   })
 })

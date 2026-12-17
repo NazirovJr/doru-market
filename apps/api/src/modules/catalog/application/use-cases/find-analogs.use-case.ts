@@ -31,15 +31,8 @@
  *      Если у референса нет офферов или `savingsDiram <= 0` → `savings: null`,
  *      список всё равно непустой при `items.length > 0` (TC-CAT-014).
  *   8. `limit` (опционально, дефолт — без ограничения) обрезает items ПОСЛЕ
- *      сортировки по цене (шаг 9 тикета). `GetMedicineDetailUseCase` (DTJ-095)
+ *      сортировки по цене (шаг 9 тикета). `GetMedicineDetailUseCase`
  *      вызывает с `limit: 1` для `hasAnalogs`.
- *
- * **Безопасный заглушечный режим.** Сейчас `NullAnalogOfferLookupAdapter`
- * возвращает пустой `Map` — поэтому ВСЕГДА `items: []`, `savings: null`.
- * Поведение консистентно с заглушкой `hasAnalogs: false` в
- * `GetMedicineDetailUseCase` и НЕ вводит внешнего наблюдателя в заблуждение.
- * Реальная реализация порта (см. `analog-offer-lookup.adapter.ts`) заменит
- * заглушку через DI-биндинг без правок этого файла.
  *
  * **Граница модуля.** Use case зависит ТОЛЬКО от:
  *   - `CatalogRepository` (DTJ-092, application-port, catalog-owned);

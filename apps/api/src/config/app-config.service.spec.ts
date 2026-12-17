@@ -22,6 +22,9 @@ const BASE_ENV: EnvConfig = {
   PORT: 3000,
   DATABASE_URL: 'postgres://user:pass@localhost:5432/dorutj',
   REDIS_URL: 'redis://localhost:6379',
+  JWT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\nTEST\n-----END PRIVATE KEY-----',
+  JWT_PUBLIC_KEY: '-----BEGIN PUBLIC KEY-----\nTEST\n-----END PUBLIC KEY-----',
+  JWT_KID: 'v1',
   CORS_STATIC_ORIGINS: 'https://dorutj.com, https://admin.dorutj.com ,',
   REQUEST_TIMEOUT_MS: 30_000,
   MOCK_SMS_EXPOSE_CODE_IN_RESPONSE: 'false',
@@ -49,6 +52,7 @@ const BASE_ENV: EnvConfig = {
   RATE_LIMIT_USER_PER_MIN: 300,
   RATE_LIMIT_1C_BATCH_PER_MIN: 20,
   COMMERCE_ML_PARSER_DRIVER: 'mock',
+  LOCAL_STORAGE_DIR: './var/local-storage',
 }
 
 describe('AppConfigService', () => {

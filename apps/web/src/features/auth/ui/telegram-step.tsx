@@ -24,7 +24,6 @@ import { useLocale } from '@/shared/config/locale-provider'
 import { useTelegramAuth } from '@/features/auth/api/use-telegram-auth'
 import { HttpError } from '@/shared/api/http-client'
 import {
-  TELEGRAM_BUTTON_MIN_HEIGHT_PX,
   getInitData,
   isTelegramWebApp,
 } from '@/features/auth/lib/telegram-webapp'
@@ -89,8 +88,8 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
   // Если страница открыта ВНЕ TWA — `disabled` + hint, чтобы пользователь
   // знал, что это НЕ баг, а фича. Стили — `opacity-50` + `cursor-not-allowed`.
   const buttonClasses = twaAvailable
-    ? 'rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
-    : 'rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white opacity-50 cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
+    ? 'min-h-12 rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
+    : 'min-h-12 rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white opacity-50 cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-2" data-testid="telegram-step">
@@ -99,7 +98,6 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
         onClick={handleClick}
         disabled={!twaAvailable || isSubmitting}
         className={buttonClasses}
-        style={{ minHeight: TELEGRAM_BUTTON_MIN_HEIGHT_PX }}
         data-testid="telegram-button"
       >
         {isSubmitting ? `${t('auth.login.telegram_button')}…` : t('auth.login.telegram_button')}

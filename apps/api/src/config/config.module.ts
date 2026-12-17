@@ -13,6 +13,9 @@ import { validateEnv } from './env.schema.js'
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
+      // .env подхватывает load-env-file.ts в main.ts (и не в тестах); здесь его повторное чтение
+      // протаскивало локальный .env разработчика (DEV_FIXED_OTP и т.п.) в интеграционные наборы.
+      ignoreEnvFile: true,
       validate: validateEnv,
     }),
   ],

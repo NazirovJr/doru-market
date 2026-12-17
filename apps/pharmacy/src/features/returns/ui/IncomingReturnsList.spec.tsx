@@ -18,7 +18,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderList(): QueryClient {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
     <LocaleProvider>
       <QueryClientProvider client={queryClient}>
@@ -55,7 +57,9 @@ describe('<IncomingReturnsList /> (DTJ-277)', () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: { items: [] } })))
     renderList()
 
-    await waitFor(() => { expect(screen.getByTestId('incoming-returns-list')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('incoming-returns-list')).toBeInTheDocument()
+    })
     expect(screen.getByText('Бозгашти дар роҳ нест')).toBeInTheDocument()
     expect(screen.getByText('Бозгашти радшуда нест')).toBeInTheDocument()
   })
@@ -68,23 +72,42 @@ describe('<IncomingReturnsList /> (DTJ-277)', () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: { items } })))
     renderList()
 
-    await waitFor(() => { expect(screen.getAllByTestId('return-card')).toHaveLength(2) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('return-card')).toHaveLength(2)
+    })
     const ctas = screen.getAllByTestId('return-card-confirm-cta')
     expect(ctas).toHaveLength(1)
+  })
+
+  it('показывает номер заказа, а не укороченный UUID', async () => {
+    const items = [
+      makeReturn({ orderId: '40000000-0000-4000-8000-000000000001', orderNumber: 'DTJ-261214-00001' }),
+    ]
+    stubFetch(() => Promise.resolve(jsonResponse({ data: { items } })))
+    renderList()
+
+    await waitFor(() => {
+      expect(screen.getByText('Фармоиши DTJ-261214-00001')).toBeInTheDocument()
+    })
+    expect(screen.queryByText(/40000000/)).not.toBeInTheDocument()
   })
 
   it('ошибка загрузки — показывает сообщение об ошибке', async () => {
     stubFetch(() => Promise.resolve(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
     renderList()
 
-    await waitFor(() => { expect(screen.getByTestId('incoming-returns-error')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('incoming-returns-error')).toBeInTheDocument()
+    })
   })
 
   it('«Принять возврат» открывает чек-лист приёмки этой карточки', async () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: { items: [makeReturn({})] } })))
     renderList()
 
-    await waitFor(() => { expect(screen.getByTestId('return-card-confirm-cta')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('return-card-confirm-cta')).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByTestId('return-card-confirm-cta'))
 
     expect(screen.getByTestId('return-checklist-form')).toBeInTheDocument()
@@ -94,7 +117,9 @@ describe('<IncomingReturnsList /> (DTJ-277)', () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: { items: [makeReturn({})] } })))
     renderList()
 
-    await waitFor(() => { expect(screen.getByTestId('return-card-reject-cta')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('return-card-reject-cta')).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByTestId('return-card-reject-cta'))
     fireEvent.click(screen.getByTestId('reject-submit'))
 
@@ -110,13 +135,19 @@ describe('<IncomingReturnsList /> (DTJ-277)', () => {
     })
     renderList()
 
-    await waitFor(() => { expect(screen.getByTestId('return-card-reject-cta')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('return-card-reject-cta')).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByTestId('return-card-reject-cta'))
     fireEvent.change(screen.getByTestId('reject-reason'), { target: { value: 'Заявлено ошибочно' } })
     fireEvent.click(screen.getByTestId('reject-submit'))
 
-    await waitFor(() => { expect(screen.queryByTestId('reject-panel')).not.toBeInTheDocument() })
-    const rejectCall = fetchMock.mock.calls.find(([url]) => typeof url === 'string' && url.includes('/reject'))
+    await waitFor(() => {
+      expect(screen.queryByTestId('reject-panel')).not.toBeInTheDocument()
+    })
+    const rejectCall = fetchMock.mock.calls.find(
+      ([url]) => typeof url === 'string' && url.includes('/reject'),
+    )
     expect(rejectCall).toBeDefined()
   })
 })

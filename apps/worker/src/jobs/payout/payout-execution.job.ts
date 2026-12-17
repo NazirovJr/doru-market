@@ -1,27 +1,17 @@
 /**
- * `PayoutExecutionJob` (EP-10, DTJ-250, `21-module-orders-payments-escrow.md` §6.3, SRS-PAY-033/
- * 034) — физическое исполнение выплаты аптеке, последний шаг денежного пути non-cash заказа.
- * `payout_schedule WHERE status='due'` (изоляция от `disputed` — SRS-PAY-032, сам `WHERE`, DTJ-249)
- * → батч → `BankPayoutTransferPort.transferBatch()` (через HTTP-мост, см. ниже) → `paid` ТОЛЬКО
- * подтверждённые строки, остальные остаются `due` для следующего прогона (SRS-PAY-034 — НЕ
- * оптимистичная пометка всего батча).
+ * `PayoutExecutionJob` (`21-module-orders-payments-escrow.md` §6.3, SRS-PAY-033/034) — физическое исполнение выплаты
+ * аптеке, последний шаг денежного пути non-cash заказа: `payout_schedule WHERE status='due'` (исключает `disputed`,
+ * SRS-PAY-032) → батч → `BankPayoutTransferPort.transferBatch()` → `paid` только для подтверждённых строк, остальные
+ * остаются `due` до следующего прогона (SRS-PAY-034).
  *
- * АРХИТЕКТУРНОЕ РЕШЕНИЕ, ОТЛИЧНОЕ ОТ `UnpaidOrderTimeoutJob`/`PickupSlaTimeoutJob` (DTJ-253/254):
- * ЭТА джоба сама и СКАНИРУЕТ, и МУТИРУЕТ `payout_schedule` через СОБСТВЕННЫЙ `pg.Pool`
- * (`PgPayoutExecutionAdapter`) — `payout_schedule` не несёт доменного агрегата/state machine
- * (в отличие от `Order`), переход `due→paid` НЕ требует прохождения через `apps/api`-домен, что
- * подтверждает СОСЕДНИЙ тикет DTJ-249 (`PayoutSchedulerJob`, `pending→due`), КОТОРЫЙ ТОЖЕ мутирует
- * ту же таблицу напрямую из `apps/worker`, без HTTP-моста. Единственное, что физически ДОСТИЖИМО
- * только из `apps/api` — САМ вызов `BankPayoutTransferPort` (тикет прямо требует регистрации
- * адаптера в `payments.module.ts`, `apps/worker` не зависит от `@dorutj/api`) — поэтому мост
- * МИНИМАЛЕН: ТОЛЬКО `requestPayoutTransferBatch` (`POST /api/v1/internal/payouts/transfer-batch`,
- * `payout-transfer-batch.client.ts`), скан и финальный `UPDATE` — целиком здесь. Полное
- * обоснование — JSDoc `transfer-payout-batch.use-case.ts` (apps/api).
+ * В отличие от `UnpaidOrderTimeoutJob`/`PickupSlaTimeoutJob`, джоба сама сканирует и мутирует `payout_schedule`
+ * через свой `pg.Pool` (`PgPayoutExecutionAdapter`): у таблицы нет доменного агрегата, `PayoutSchedulerJob`
+ * (`pending→due`) делает то же. Через HTTP-мост идёт только вызов банка — `requestPayoutTransferBatch`
+ * (`POST /api/v1/internal/payouts/transfer-batch`), поскольку `apps/worker` не зависит от `@dorutj/api`
+ * (см. `transfer-payout-batch.use-case.ts`).
  *
- * Один HTTP-вызов на ВЕСЬ батч (не `Promise.allSettled` по одной строке, в отличие от DTJ-253/254
- * — там КАЖДЫЙ заказ отменяется НЕЗАВИСИМЫМ вызовом; здесь провайдер сам батчирует перевод) —
- * сетевой сбой ЭТОГО единственного вызова перехвачен `try/catch`, не роняет джобу целиком
- * (ничего не помечается `paid`, весь батч остаётся `due` до следующего тика — безопасный исход).
+ * Один HTTP-вызов на весь батч (провайдер батчирует перевод сам); сетевой сбой перехватывается `try/catch`, ничего
+ * не помечается `paid`, батч остаётся `due` до следующего тика.
  */
 import { Inject, Injectable, Logger } from '@nestjs/common'
 import {

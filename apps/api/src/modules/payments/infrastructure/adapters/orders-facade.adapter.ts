@@ -120,7 +120,7 @@ export class OrdersFacadeAdapter implements PaymentsOrdersPort {
     }
   }
 
-  /** SRS-DOM-165 — см. JSDoc файла (ветка `tx` передан). */
+  /** SRS-DOM-165 — см. JSDoc файла (ветка `tx` передан). `FOR NO KEY UPDATE`: не конфликтует с `FOR KEY SHARE` от FK-проверки `payment_operations` с другого соединения (иначе deadlock при позднем платеже за отменённый заказ). */
   private async getOrderByIdLocking(tenantId: string, orderId: string, tx: PaymentsUnitOfWorkTx): Promise<PaymentsOrderSnapshot | null> {
     const client = resolveDrizzleClient(this.db, tx)
     const rows = await client
@@ -135,7 +135,7 @@ export class OrdersFacadeAdapter implements PaymentsOrdersPort {
       })
       .from(orders)
       .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId)))
-      .for('update')
+      .for('no key update')
       .limit(1)
     const row = rows[0]
     if (row === undefined) return null

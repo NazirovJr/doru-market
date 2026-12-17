@@ -6,7 +6,7 @@
  *   - `POST   /api/v1/orders` (без `Idempotency-Key`, частичный успех, дрейф цены на ВСЕ группы,
  *     повтор с тем же/другим телом, конкурентный дубль через `Promise.all`)
  *   - `POST   /api/v1/orders/:id/cancel` (чужой заказ того же тенанта → 403, ЧУЖОЙ ТЕНАНТ → 404)
- *   - `GET    /api/v1/orders/:id/payment-status` (заглушка → 501 NOT_IMPLEMENTED)
+ *   - `GET    /api/v1/orders/:id/payment-status` (владелец → 200, чужой заказ → 403/404)
  *
  * Все заказы — `paymentMethod: 'cash_courier'` (единственный включённый в R1 метод,
  * `TenancyFacadeAdapter.getEnabledPaymentMethods`, см. JSDoc `checkout-race-conditions.
@@ -18,6 +18,8 @@ import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { Pool } from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type Redis from 'ioredis'
+import { REDIS_CLIENT } from '@/infrastructure/redis/redis.token.js'
 import { JWT_SIGNER, type JwtSignerPort } from '@/modules/auth/index.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
@@ -47,7 +49,11 @@ interface SuccessBody<T> {
   readonly meta?: Record<string, unknown>
 }
 interface ErrorBody {
-  readonly error: { readonly code: string; readonly message?: string; readonly details?: Record<string, unknown> }
+  readonly error: {
+    readonly code: string
+    readonly message?: string
+    readonly details?: Record<string, unknown>
+  }
 }
 interface OrderResultBody {
   readonly orderId: string
@@ -59,7 +65,11 @@ interface OrderResultBody {
 }
 interface CheckoutDataBody {
   readonly orders: readonly OrderResultBody[]
-  readonly failedGroups: readonly { readonly pharmacyId: string; readonly reason: string; readonly details?: Record<string, unknown> }[]
+  readonly failedGroups: readonly {
+    readonly pharmacyId: string
+    readonly reason: string
+    readonly details?: Record<string, unknown>
+  }[]
 }
 
 /** Два ОТДЕЛЬНЫХ тенанта (не пересекаются с `GUEST_TENANT_ID`/DTJ-231's own — параллельные файлы
@@ -127,11 +137,17 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     return pharmacy.rows[0]?.id ?? ''
   }
 
-  async function seedInventory(input: { pharmacyId: string; medicineId: string; quantity: number; priceDiram: number }): Promise<void> {
+  async function seedInventory(input: {
+    pharmacyId: string
+    medicineId: string
+    quantity: number
+    priceDiram: number
+    expiresInDays?: number
+  }): Promise<void> {
     await pool.query(
       `INSERT INTO pharmacy_inventory (pharmacy_id, medicine_id, price, quantity, expires_at)
-       VALUES ($1, $2, $3, $4, CURRENT_DATE + INTERVAL '1 year')`,
-      [input.pharmacyId, input.medicineId, input.priceDiram, input.quantity],
+       VALUES ($1, $2, $3, $4, CURRENT_DATE + $5::int)`,
+      [input.pharmacyId, input.medicineId, input.priceDiram, input.quantity, input.expiresInDays ?? 365],
     )
   }
 
@@ -146,7 +162,14 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
   }
 
   function signCustomer(userId: string, tenantId: string): string {
-    return jwtSigner.sign({ sub: userId, role: 'customer', tenantId, pharmacyId: null, chainId: null, sessionId: randomUUID() })
+    return jwtSigner.sign({
+      sub: userId,
+      role: 'customer',
+      tenantId,
+      pharmacyId: null,
+      chainId: null,
+      sessionId: randomUUID(),
+    })
   }
 
   /** `UNIQUE(tenant_id, customer_id)` на `cart` — одна корзина на клиента, кэшируем id. */
@@ -154,7 +177,11 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     const cached = cartIdByCustomer.get(customerId)
     if (cached !== undefined) return cached
     const cartId = randomUUID()
-    await pool.query(`INSERT INTO cart (id, tenant_id, customer_id) VALUES ($1, $2, $3)`, [cartId, tenantId, customerId])
+    await pool.query(`INSERT INTO cart (id, tenant_id, customer_id) VALUES ($1, $2, $3)`, [
+      cartId,
+      tenantId,
+      customerId,
+    ])
     cartIdByCustomer.set(customerId, cartId)
     return cartId
   }
@@ -182,8 +209,14 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: TEST_DATABASE_URL })
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [TENANT_A_ID, 'test-orders-233-a'])
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [TENANT_B_ID, 'test-orders-233-b'])
+    await pool.query(
+      `INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+      [TENANT_A_ID, 'test-orders-233-a'],
+    )
+    await pool.query(
+      `INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+      [TENANT_B_ID, 'test-orders-233-b'],
+    )
     pharmacyA = await seedActivePharmacy('Test Pharmacy DTJ-233-A')
     pharmacyB = await seedActivePharmacy('Test Pharmacy DTJ-233-B')
 
@@ -198,10 +231,16 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
       await ctx.close()
     } finally {
       const tenantIds = [TENANT_A_ID, TENANT_B_ID]
-      await pool.query('DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE tenant_id = ANY($1))', [tenantIds])
+      await pool.query(
+        'DELETE FROM order_items WHERE order_id IN (SELECT id FROM orders WHERE tenant_id = ANY($1))',
+        [tenantIds],
+      )
       await pool.query('DELETE FROM orders WHERE tenant_id = ANY($1)', [tenantIds])
       await pool.query('DELETE FROM idempotency_keys WHERE user_id = ANY($1)', [createdUserIds])
-      await pool.query('DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM cart WHERE tenant_id = ANY($1))', [tenantIds])
+      await pool.query(
+        'DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM cart WHERE tenant_id = ANY($1))',
+        [tenantIds],
+      )
       await pool.query('DELETE FROM cart WHERE tenant_id = ANY($1)', [tenantIds])
       if (createdUserIds.length > 0) {
         await pool.query('DELETE FROM users WHERE id = ANY($1)', [createdUserIds])
@@ -239,7 +278,13 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 2 })
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 2,
+    })
 
     const res = await checkoutRequest(token, randomUUID()).send({
       cartItemIds: [itemId],
@@ -250,7 +295,12 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     expect(res.status).toBe(200)
     const body = res.body as SuccessBody<CheckoutDataBody>
     expect(body.data.orders).toHaveLength(1)
-    expect(body.data.orders[0]).toMatchObject({ pharmacyId: pharmacyA, status: 'confirmed', totalAmountDiram: 3_000, paymentPending: false })
+    expect(body.data.orders[0]).toMatchObject({
+      pharmacyId: pharmacyA,
+      status: 'confirmed',
+      totalAmountDiram: 3_000,
+      paymentPending: false,
+    })
     expect(body.data.failedGroups).toEqual([])
     expect(body.meta).toEqual({ excludedItems: [] })
   })
@@ -261,7 +311,13 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
     const rateId = randomUUID()
     await pool.query(
       `INSERT INTO platform_fee (id, tenant_id, chain_id, commission_category, commission_bps, effective_from, effective_to, created_by)
@@ -278,7 +334,10 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
 
       expect(res.status).toBe(200)
       const orderId = (res.body as SuccessBody<CheckoutDataBody>).data.orders[0]?.orderId
-      const itemRows = await pool.query<{ commission_bps: number }>('SELECT commission_bps FROM order_items WHERE order_id = $1', [orderId])
+      const itemRows = await pool.query<{ commission_bps: number }>(
+        'SELECT commission_bps FROM order_items WHERE order_id = $1',
+        [orderId],
+      )
       expect(itemRows.rows[0]?.commission_bps).toBe(750)
     } finally {
       await pool.query('DELETE FROM platform_fee WHERE id = $1', [rateId])
@@ -293,8 +352,20 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyB, medicineId: medOut, quantity: 0, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemOk = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: medOk, quantity: 1 })
-    const itemOut = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyB, medicineId: medOut, quantity: 1 })
+    const itemOk = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medOk,
+      quantity: 1,
+    })
+    const itemOut = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyB,
+      medicineId: medOut,
+      quantity: 1,
+    })
 
     const res = await checkoutRequest(token, randomUUID()).send({
       cartItemIds: [itemOk, itemOut],
@@ -310,13 +381,121 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     expect(body.data.failedGroups[0]).toMatchObject({ pharmacyId: pharmacyB, reason: 'INSUFFICIENT_STOCK' })
   })
 
+  it('корзина после оформления: заказанные позиции удалены, GET /cart пуст', async () => {
+    const med = await seedMedicine()
+    await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram: 1_500 })
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
+
+    const res = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemId],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+    })
+    expect(res.status).toBe(200)
+    expect((res.body as SuccessBody<CheckoutDataBody>).data.orders).toHaveLength(1)
+
+    const cartRes = await request(httpServer).get('/api/v1/cart').set('Authorization', `Bearer ${token}`)
+    expect(cartRes.status).toBe(200)
+    expect((cartRes.body as SuccessBody<{ items: readonly unknown[] }>).data.items).toEqual([])
+    const rows = await pool.query('SELECT id FROM cart_items WHERE id = $1', [itemId])
+    expect(rows.rowCount).toBe(0)
+  })
+
+  it('корзина при частичном успехе: остаётся только позиция неудавшейся группы', async () => {
+    const medOk = await seedMedicine()
+    const medOut = await seedMedicine()
+    await seedInventory({ pharmacyId: pharmacyA, medicineId: medOk, quantity: 10, priceDiram: 1_400 })
+    await seedInventory({ pharmacyId: pharmacyB, medicineId: medOut, quantity: 0, priceDiram: 1_400 })
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    const itemOk = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medOk,
+      quantity: 1,
+    })
+    const itemOut = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyB,
+      medicineId: medOut,
+      quantity: 1,
+    })
+
+    const res = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemOk, itemOut],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+    })
+    expect(res.status).toBe(200)
+    expect((res.body as SuccessBody<CheckoutDataBody>).data.failedGroups).toHaveLength(1)
+
+    const rows = await pool.query<{ id: string }>('SELECT id FROM cart_items WHERE id = ANY($1)', [
+      [itemOk, itemOut],
+    ])
+    expect(rows.rows.map((row) => row.id)).toEqual([itemOut])
+  })
+
+  it('Redis-счётчик номеров потерян (рестарт без персистентности) → новый заказ получает следующий свободный номер, не 500', async () => {
+    const redis = app.get<Redis>(REDIS_CLIENT)
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    async function placeOrder(): Promise<string> {
+      const med = await seedMedicine()
+      await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram: 1_500 })
+      const itemId = await seedCartItem({
+        customerId,
+        tenantId: TENANT_A_ID,
+        pharmacyId: pharmacyA,
+        medicineId: med,
+        quantity: 1,
+      })
+      const res = await checkoutRequest(token, randomUUID()).send({
+        cartItemIds: [itemId],
+        inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+        paymentMethod: 'cash_courier',
+      })
+      expect(res.status).toBe(200)
+      return (res.body as SuccessBody<CheckoutDataBody>).data.orders[0]?.orderNumber ?? ''
+    }
+
+    const first = await placeOrder()
+    const [, day, seq] = first.split('-')
+    await redis.del(`order_seq:${day ?? ''}`)
+
+    const dayMax = await pool.query<{ max: string }>(
+      'SELECT MAX(order_number) AS max FROM orders WHERE order_number LIKE $1',
+      [`DTJ-${day ?? ''}-%`],
+    )
+    const next = await placeOrder()
+
+    const expectedSeq = Number.parseInt(dayMax.rows[0]?.max.slice(-5) ?? '0', 10) + 1
+    expect(Number.parseInt(seq ?? '0', 10)).toBeGreaterThan(0)
+    expect(next).toBe(`DTJ-${day ?? ''}-${String(expectedSeq).padStart(5, '0')}`)
+  })
+
   it('AC4 — PriceOrStockChangedError для ВСЕХ групп запроса → HTTP-статус ответа ВСЁ РАВНО 200 (не 409), ошибка живёт в failedGroups', async () => {
     const priceDiram = 1_600
     const med = await seedMedicine()
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 }) // actual = 1_600
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    }) // actual = 1_600
 
     const res = await checkoutRequest(token, randomUUID()).send({
       cartItemIds: [itemId],
@@ -354,8 +533,20 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyB, medicineId: medB, quantity: 10, priceDiram: priceB })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemA = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: medA, quantity: 2 }) // 1_700 × 2 = 3_400
-    const itemB = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyB, medicineId: medB, quantity: 3 }) // 2_300 × 3 = 6_900
+    const itemA = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medA,
+      quantity: 2,
+    }) // 1_700 × 2 = 3_400
+    const itemB = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyB,
+      medicineId: medB,
+      quantity: 3,
+    }) // 2_300 × 3 = 6_900
 
     const res = await checkoutRequest(token, randomUUID()).send({
       cartItemIds: [itemA, itemB],
@@ -381,8 +572,20 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyB, medicineId: medB, quantity: 10, priceDiram: priceB })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemA = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: medA, quantity: 1 }) // 1_800, ожидание верно
-    const itemB = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyB, medicineId: medB, quantity: 1 }) // факт 2_500, клиент ждёт 2_000
+    const itemA = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medA,
+      quantity: 1,
+    }) // 1_800, ожидание верно
+    const itemB = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyB,
+      medicineId: medB,
+      quantity: 1,
+    }) // факт 2_500, клиент ждёт 2_000
 
     const res = await checkoutRequest(token, randomUUID()).send({
       cartItemIds: [itemA, itemB],
@@ -403,13 +606,82 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     })
   })
 
+  it('корзина → оформление: суммы групп из GET /cart (цена выбранной аптеки, FEFO-лот) проходят проверку цены без PRICE_OR_STOCK_CHANGED', async () => {
+    const med = await seedMedicine()
+    // Аптека А: ранний лот по 1_500 (его спишет FEFO) и поздний дешёвый по 1_400 (MIN по всем лотам/аптекам — ловушка).
+    await seedInventory({
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 10,
+      priceDiram: 1_500,
+      expiresInDays: 200,
+    })
+    await seedInventory({
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 10,
+      priceDiram: 1_400,
+      expiresInDays: 400,
+    })
+    await seedInventory({ pharmacyId: pharmacyB, medicineId: med, quantity: 10, priceDiram: 1_650 })
+    const customerId = await seedCustomer(TENANT_A_ID)
+    const token = signCustomer(customerId, TENANT_A_ID)
+    const itemA = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 2,
+    })
+    const itemB = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyB,
+      medicineId: med,
+      quantity: 1,
+    })
+
+    const cartRes = await request(httpServer).get('/api/v1/cart').set('Authorization', `Bearer ${token}`)
+    expect(cartRes.status).toBe(200)
+    const cart = (
+      cartRes.body as SuccessBody<{ items: readonly { pharmacyId: string; priceDiram: number }[] }>
+    ).data
+    const meta = (
+      cartRes.body as { meta: { pharmacyGroups: readonly { pharmacyId: string; subtotalDiram: number }[] } }
+    ).meta
+    expect(cart.items.find((item) => item.pharmacyId === pharmacyA)?.priceDiram).toBe(1_500)
+    expect(cart.items.find((item) => item.pharmacyId === pharmacyB)?.priceDiram).toBe(1_650)
+    const expectedTotalDiramByPharmacy = Object.fromEntries(
+      meta.pharmacyGroups.map((group) => [group.pharmacyId, group.subtotalDiram]),
+    )
+    expect(expectedTotalDiramByPharmacy).toEqual({ [pharmacyA]: 3_000, [pharmacyB]: 1_650 })
+
+    const res = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemA, itemB],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+      expectedTotalDiramByPharmacy,
+    })
+
+    expect(res.status).toBe(200)
+    const body = res.body as SuccessBody<CheckoutDataBody>
+    expect(body.data.failedGroups).toEqual([])
+    expect(body.data.orders).toHaveLength(2)
+  })
+
   it('повтор с ТЕМ ЖЕ Idempotency-Key и ТЕМ ЖЕ телом → возвращён СОХРАНЁННЫЙ 200 с тем же orderId, новый заказ не создан', async () => {
     const priceDiram = 1_100
     const med = await seedMedicine()
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
     const idempotencyKey = randomUUID()
     const requestBody = {
       cartItemIds: [itemId],
@@ -437,13 +709,33 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: medSecond, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemFirst = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: medFirst, quantity: 1 })
-    const itemSecond = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: medSecond, quantity: 1 })
+    const itemFirst = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medFirst,
+      quantity: 1,
+    })
+    const itemSecond = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: medSecond,
+      quantity: 1,
+    })
     const idempotencyKey = randomUUID()
     const address = { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 }
 
-    const first = await checkoutRequest(token, idempotencyKey).send({ cartItemIds: [itemFirst], inlineAddress: address, paymentMethod: 'cash_courier' })
-    const second = await checkoutRequest(token, idempotencyKey).send({ cartItemIds: [itemSecond], inlineAddress: address, paymentMethod: 'cash_courier' })
+    const first = await checkoutRequest(token, idempotencyKey).send({
+      cartItemIds: [itemFirst],
+      inlineAddress: address,
+      paymentMethod: 'cash_courier',
+    })
+    const second = await checkoutRequest(token, idempotencyKey).send({
+      cartItemIds: [itemSecond],
+      inlineAddress: address,
+      paymentMethod: 'cash_courier',
+    })
 
     expect(first.status).toBe(200)
     expect(second.status).toBe(409)
@@ -456,7 +748,13 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
     const idempotencyKey = randomUUID()
     const requestBody = {
       cartItemIds: [itemId],
@@ -483,7 +781,13 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const ownerCustomerId = await seedCustomer(TENANT_A_ID)
     const ownerToken = signCustomer(ownerCustomerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId: ownerCustomerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const itemId = await seedCartItem({
+      customerId: ownerCustomerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
     const checkoutRes = await checkoutRequest(ownerToken, randomUUID()).send({
       cartItemIds: [itemId],
       inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
@@ -508,7 +812,13 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const ownerCustomerId = await seedCustomer(TENANT_A_ID)
     const ownerToken = signCustomer(ownerCustomerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId: ownerCustomerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const itemId = await seedCartItem({
+      customerId: ownerCustomerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
     const checkoutRes = await checkoutRequest(ownerToken, randomUUID()).send({
       cartItemIds: [itemId],
       inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
@@ -533,7 +843,13 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
-    const itemId = await seedCartItem({ customerId, tenantId: TENANT_A_ID, pharmacyId: pharmacyA, medicineId: med, quantity: 1 })
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
     const checkoutRes = await checkoutRequest(token, randomUUID()).send({
       cartItemIds: [itemId],
       inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
@@ -550,15 +866,45 @@ describe.skipIf(!postgresAvailable)('CheckoutController — Supertest integratio
     expect(res.body).toEqual({ data: { orderId, status: 'cancelled', refundIssued: false } })
   })
 
-  it('GET /orders/:id/payment-status → 501 NOT_IMPLEMENTED (заглушка до EP-10)', async () => {
+  it('GET /orders/:id/payment-status: владелец наличного заказа → 200 not_required; чужой покупатель → 403; нет заказа → 404', async () => {
+    const med = await seedMedicine()
+    await seedInventory({ pharmacyId: pharmacyA, medicineId: med, quantity: 10, priceDiram: 1_400 })
     const customerId = await seedCustomer(TENANT_A_ID)
     const token = signCustomer(customerId, TENANT_A_ID)
+    const itemId = await seedCartItem({
+      customerId,
+      tenantId: TENANT_A_ID,
+      pharmacyId: pharmacyA,
+      medicineId: med,
+      quantity: 1,
+    })
+    const checkoutRes = await checkoutRequest(token, randomUUID()).send({
+      cartItemIds: [itemId],
+      inlineAddress: { addressText: 'Dushanbe, Rudaki 1', latitude: 38.5598, longitude: 68.787 },
+      paymentMethod: 'cash_courier',
+    })
+    const orderId = (checkoutRes.body as SuccessBody<CheckoutDataBody>).data.orders[0]?.orderId ?? ''
 
-    const res = await request(httpServer)
+    const own = await request(httpServer)
+      .get(`/api/v1/orders/${orderId}/payment-status`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(own.status).toBe(200)
+    expect((own.body as { data: Record<string, unknown> }).data).toMatchObject({
+      orderId,
+      paymentMethod: 'cash_courier',
+      paymentStatus: 'not_required',
+      invoice: null,
+    })
+
+    const strangerToken = signCustomer(await seedCustomer(TENANT_A_ID), TENANT_A_ID)
+    const foreign = await request(httpServer)
+      .get(`/api/v1/orders/${orderId}/payment-status`)
+      .set('Authorization', `Bearer ${strangerToken}`)
+    expect(foreign.status).toBe(403)
+
+    const missing = await request(httpServer)
       .get(`/api/v1/orders/${randomUUID()}/payment-status`)
       .set('Authorization', `Bearer ${token}`)
-
-    expect(res.status).toBe(501)
-    expect((res.body as ErrorBody).error.code).toBe('NOT_IMPLEMENTED')
+    expect(missing.status).toBe(404)
   })
 })

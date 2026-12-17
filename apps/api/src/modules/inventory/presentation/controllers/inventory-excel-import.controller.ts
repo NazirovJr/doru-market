@@ -1,65 +1,40 @@
 /**
- * `InventoryExcelImportController` (EP-05, DTJ-161, SRS-INV-014).
+ * `InventoryExcelImportController` (SRS-INV-014) — `POST /api/v1/inventory-excel-import`
+ * (`multipart/form-data`: файл `.xlsx`/`.csv` + поле `mode`).
  *
- * `POST /api/v1/inventory-excel-import` (`multipart/form-data`: файл `.xlsx`/`.csv` + поле
- * `mode`) — аптека без автоматизации загружает файл шаблона (DTJ-159) целиком, файл до
- * `EXCEL_IMPORT_MAX_ROWS` строк не помещается в лимит одного батча (1000, REQ-SYNC-4),
- * поэтому контроллер:
- *   1. Синхронно парсит файл (`ExcelInventoryParserPort`, DTJ-160) — быстро, чтение файла,
- *      не запись в БД.
- *   2. Если ВСЕ строки провалили парсинг (`rows.length===0`) — `400 VALIDATION_ERROR`,
- *      ни один батч не создаётся (пустой валидный импорт бессмыслен).
- *   3. Иначе — делит успешно распарсенные строки на чанки по 1000
- *      (`buildExcelImportBatchPlans`, чистая функция) и персистирует КАЖДЫЙ чанк ТЕМ ЖЕ
- *      путём, что REST-канал (`PersistInventorySyncBatchService`, DTJ-157/161 DoD) — свой
- *      `batch_id`, свои raw items, своё outbox-событие `queued`; ОБЪЕДИНЯЮТСЯ одним
- *      `sourceUploadId` (генерируется СЕРВЕРОМ, `uuidv4()`).
- *   4. Режим `full_replace` — ВСЕ N батчей получают ОДИН `fullSyncSessionId` (=
- *      `sourceUploadId`, см. JSDoc маппера); режим `append_update` — N независимых
- *      delta-батчей. Приоритет очереди (`excel_import`+`delta`=5, `full`=10, DTJ-153) —
- *      решается воркером по `channel`/`syncType` батча, не этим контроллером.
- *   5. `202` с `{ sourceUploadId, totalBatches, totalRows, rejectedByParser }` — фронт
- *      использует `sourceUploadId` для агрегированного опроса прогресса (DTJ-163/168).
+ * Файл может быть больше лимита одного батча (1000, REQ-SYNC-4), поэтому контроллер:
+ *   1. Синхронно парсит файл (`ExcelInventoryParserPort`); если все строки отклонены — `400 VALIDATION_ERROR`.
+ *   2. Делит валидные строки на чанки по 1000 (`buildExcelImportBatchPlans`) и персистирует каждый тем же
+ *      путём, что REST-канал (`PersistInventorySyncBatchService`): свой `batch_id`, raw items, outbox-событие
+ *      `queued`. Батчи одной загрузки связаны серверным `sourceUploadId`.
+ *   3. `full_replace` — все батчи делят один `fullSyncSessionId` (= `sourceUploadId`); `append_update` — независимые
+ *      delta-батчи. Приоритет очереди решает воркер по `channel`/`syncType`.
+ *   4. Отвечает `202 { sourceUploadId, totalBatches, totalRows, rejectedByParser }`.
  *
- * **Батчи ОБРАБАТЫВАЮТСЯ АСИНХРОННО воркером** (в отличие от REST-канала, который R1
- * дополнительно вызывает `execute()` синхронно в контроллере) — этот контроллер НЕ
- * вызывает use case напрямую, только публикует `queued`-события. **Известный
- * межтикетный пробел (зафиксировать для координатора, не решать тихо):** на момент
- * этого тикета НИ ОДИН BullMQ-воркер/процессор НЕ подписан на
- * `inventory.sync_batch.queued` (`bullmq-inventory-sync-queue.adapter.ts` — только
- * сторона постановки job'а, `apps/worker` потребителя не содержит) — тот же пробел,
- * что у REST-канала (DTJ-157 JSDoc: «R2 — через worker»), но там R1 маскируется
- * синхронным вызовом `execute()` в контроллере. Excel-батчи, поставленные ЭТИМ
- * контроллером, останутся в статусе `queued` до появления воркера — вне периметра
- * files_owned этого тикета, требует отдельного тикета (см. риски).
+ * Батчи обрабатываются асинхронно воркером; без него остаются в статусе `queued` (как и у REST-канала).
  *
- * **Атомарность (риски тикета «одна транзакция на N батчей»): НЕ реализована.**
- * `InventorySyncBatchRepository.createIfNotExists`/`appendRawItems` НЕ принимают
- * опциональный `tx` (в отличие от FSM-методов `findById`/`save`/`appendErrors` —
- * см. JSDoc порта) — оборачивание N вызовов в `UnitOfWorkPort.run(...)` потребовало бы
- * расширения ПОРТА (обе реализации, Drizzle И InMemory), что выходит за пределы этого
- * тикета. Каждый чанк персистируется независимо и последовательно; частичный сбой
- * посередине цикла оставит ПЕРВЫЕ K чанков персистированными, остальные — нет (риск
- * зафиксирован для координатора, не молчаливое упрощение).
+ * Атомарности «N батчей в одной транзакции» нет: `createIfNotExists`/`appendRawItems` не принимают `tx`.
+ * При сбое посреди цикла первые K чанков остаются сохранёнными.
  *
- * `pharmacyId` — из `claims.pharmacyId`, кроме сетевого `pharmacy_admin` (`pharmacyId===null`,
- * привязан к `chainId`): тот выбирает аптеку сети query-параметром `?pharmacyId=`,
- * принадлежность сети проверяется `findPharmacyChainId` — чужая сеть даёт `403` (не `404`,
- * сетевой admin и так знает, что аптека существует). `super_admin` без аптеки и без сети
- * получает `400 VALIDATION_ERROR` — известное ограничение схемы контракта, не обходится молча.
+ * `pharmacyId` — из `claims.pharmacyId`; сетевой `pharmacy_admin` (`pharmacyId===null`) выбирает аптеку
+ * query-параметром `?pharmacyId=`, чужая сеть — `403`. `super_admin` без аптеки и сети — `400 VALIDATION_ERROR`.
  *
- * **ДОПОЛНЕНО DTJ-164** (`persistParserErrorsContainerIfNeeded`, «Что сделать» п.1 того
- * тикета): если парсер отклонил хотя бы одну строку (`rejectedRows.length > 0`) — СВЕРХ N
- * обычных батчей создаётся ОДИН синтетический батч-контейнер (`channel='excel',
- * status='failed_validation', totalRows=0`, ТЕМ ЖЕ `sourceUploadId`), хранящий
- * ПАРСЕР-ошибки в `inventory_sync_errors`/`inventory_sync_raw_items` — так отчёт DTJ-164
- * (`GET .../error-report`) читает ОДИН источник (`findBySourceUploadId` + построчные ошибки
- * ПО ВСЕМ батчам загрузки), объединяющий ошибки парсинга и ошибки use case. НЕ через
- * `PersistInventorySyncBatchService` (не публикует `queued`-событие — синтетический
- * контейнер уже терминален при создании, публикация была бы семантической ложью и обвалила
- * бы гипотетического будущего воркера на `IllegalBatchStatusTransitionError`).
+ * Если парсер отклонил строки, создаётся один синтетический батч-контейнер (`channel='excel'`,
+ * `status='failed_validation'`, `totalRows=0`, тот же `sourceUploadId`) с ошибками парсинга, чтобы отчёт
+ * (`GET .../error-report`) читал единый источник. Он идёт мимо `PersistInventorySyncBatchService`: контейнер
+ * терминален, `queued`-событие для него было бы ложным.
  */
-import { Controller, HttpCode, HttpException, HttpStatus, Inject, Post, Query, Req, UseGuards } from '@nestjs/common'
+import {
+  Controller,
+  HttpCode,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common'
 import { randomUUID } from 'node:crypto'
 import type { FastifyRequest } from 'fastify'
 // Side-effect type import: регистрирует module augmentation FastifyRequest.parts() из @fastify/multipart
@@ -85,6 +60,7 @@ import {
   type InventorySyncBatchRepository,
 } from '@/modules/inventory/application/ports/inventory-sync-batch.repository.port.js'
 import { PersistInventorySyncBatchService } from '@/modules/inventory/application/services/persist-inventory-sync-batch.service.js'
+import { resolveActingPharmacyId } from '../http/resolve-acting-pharmacy-id.js'
 import { buildExcelImportBatchPlans } from '../mappers/excel-inventory-request-to-command.mapper.js'
 
 const DEFAULT_MIMETYPE = 'application/octet-stream'
@@ -223,22 +199,12 @@ export class InventoryExcelImportController {
     )
   }
 
-  /** См. JSDoc файла «pharmacyId». */
-  private async resolvePharmacyId(claims: JwtClaims, pharmacyIdRaw: string | undefined): Promise<string> {
-    if (claims.pharmacyId !== null) {
-      return claims.pharmacyId
-    }
-    if (claims.chainId === null) {
-      throw validationError('pharmacyId', 'acting user has no associated pharmacy to import into')
-    }
-    if (pharmacyIdRaw === undefined || pharmacyIdRaw.length === 0) {
-      throw validationError('pharmacyId', 'pharmacyId query parameter is required for chain-level pharmacy_admin')
-    }
-    const targetChainId = await this.syncBatchRepository.findPharmacyChainId(pharmacyIdRaw)
-    if (targetChainId !== claims.chainId) {
-      throw forbiddenError('pharmacy does not belong to the caller chain')
-    }
-    return pharmacyIdRaw
+  /** См. `resolveActingPharmacyId`: аптека из токена либо `?pharmacyId=` сетевого pharmacy_admin. */
+  private resolvePharmacyId(claims: JwtClaims, pharmacyIdRaw: string | undefined): Promise<string> {
+    return resolveActingPharmacyId(claims, pharmacyIdRaw, {
+      purpose: 'import into',
+      lookup: this.syncBatchRepository,
+    })
   }
 }
 
@@ -252,10 +218,6 @@ function parseMode(raw: string | null): InventoryExcelImportMode {
 
 function validationError(field: string, message: string): HttpException {
   return new HttpException(fail(ErrorCode.VALIDATION_ERROR, message, { field }), HttpStatus.BAD_REQUEST)
-}
-
-function forbiddenError(message: string): HttpException {
-  return new HttpException(fail(ErrorCode.FORBIDDEN, message), HttpStatus.FORBIDDEN)
 }
 
 /**

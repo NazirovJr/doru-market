@@ -112,4 +112,11 @@ export interface CartRepository {
 
   /** Возвращает `true`, если строка была удалена (найдена, принадлежала `cartId` этого `tenantId`). */
   deleteItem(tenantId: string, cartId: string, cartItemId: string): Promise<boolean>
+
+  /**
+   * Удаляет строки по списку id одним оператором (оформленные позиции после checkout).
+   * Тенант-скоуп — через родительскую `cart`; чужие/несуществующие id молча пропускаются.
+   * Возвращает число реально удалённых строк.
+   */
+  deleteItemsByIds(tenantId: string, cartItemIds: readonly string[]): Promise<number>
 }

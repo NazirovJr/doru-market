@@ -11,7 +11,7 @@
  *     │ markProcessing()
  *     ▼
  *   processing
- *     │ markCompletedFullSuccess()
+ *     │ markCompletedFullSuccess(acceptedRows, now)
  *     │ markCompletedPartialSuccess(acceptedRows, rejectedRows)
  *     │ markFailedValidation()
  *     ▼
@@ -36,11 +36,7 @@ import { IllegalBatchStatusTransitionError } from './errors/inventory.errors.js'
 
 /** Возможные статусы FSM. Литералы — нормативно (SRS-DOM-145..150). */
 export type BatchStatus =
-  | 'queued'
-  | 'processing'
-  | 'completed_full_success'
-  | 'completed_partial_success'
-  | 'failed_validation'
+  'queued' | 'processing' | 'completed_full_success' | 'completed_partial_success' | 'failed_validation'
 
 export type SyncType = 'delta' | 'full'
 
@@ -245,8 +241,20 @@ export class InventorySyncBatch {
     this.transitionTo('processing')
   }
 
-  /** `processing → completed_full_success` (терминальный). */
-  markCompletedFullSuccess(): void {
+  /**
+   * `processing → completed_full_success` (терминальный). Полный успех — все строки приняты
+   * (`acceptedRows === totalRows`), иначе отчёт показывал бы «принято 0 из N» у полностью успешной загрузки.
+   */
+  markCompletedFullSuccess(acceptedRows: number, now: Date): void {
+    assertNonNegativeInt('acceptedRows', acceptedRows)
+    if (acceptedRows !== this.totalRows) {
+      throw new Error(
+        `full success counters inconsistent: acceptedRows=${String(acceptedRows)} != totalRows=${String(this.totalRows)}`,
+      )
+    }
+    this._acceptedRows = acceptedRows
+    this._rejectedRows = 0
+    this._completedAt = now
     this.transitionTo('completed_full_success')
   }
 
@@ -270,7 +278,10 @@ export class InventorySyncBatch {
   }
 
   /** `processing → failed_validation` (терминальный). */
-  markFailedValidation(errors: readonly { readonly rowIndex: number; readonly reason: string }[], now: Date): void {
+  markFailedValidation(
+    errors: readonly { readonly rowIndex: number; readonly reason: string }[],
+    now: Date,
+  ): void {
     if (errors.length === 0) {
       throw new Error('failed_validation requires non-empty errors')
     }

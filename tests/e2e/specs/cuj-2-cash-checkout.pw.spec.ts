@@ -1,6 +1,6 @@
 // CUJ-2' — заказ с оплатой наличными (DTJ-419). Без `E2E_BASE_URL`/`E2E_WEB_URL` — `test.skip`.
 import { randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Response } from '@playwright/test'
 import { SEED_ANALOG_CLUSTER, SEED_PHARMACIES, E2E_FRESH_PHONE_PREFIX } from '@dorutj/testing-kit'
 import { loginViaApi } from '../helpers/login-via-api.js'
 import { getOtpFromMockSms } from '../helpers/get-otp-from-mock-sms.js'
@@ -47,6 +47,15 @@ async function fillOtpCode(page: Page, code: string): Promise<void> {
     await cells.nth(i).fill('')
     await cells.nth(i).fill(code[i]!)
   }
+}
+
+async function submitOtpAndWaitForVerify(page: Page, code: string): Promise<Response> {
+  const verified = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/v1/auth/otp/verify') && response.request().method() === 'POST',
+  )
+  await fillOtpCode(page, code)
+  return verified
 }
 
 test.describe('CUJ-2: заказ с оплатой наличными', () => {
@@ -112,7 +121,11 @@ test.describe('CUJ-2: заказ с оплатой наличными', () => {
       paymentMethod: 'cash_courier',
       inlineAddress: DUSHANBE_DEMO_ADDRESS,
     }
-    const result = await createOrderViaApi(request, { accessToken: session.accessToken, idempotencyKey: randomUUID(), input })
+    const result = await createOrderViaApi(request, {
+      accessToken: session.accessToken,
+      idempotencyKey: randomUUID(),
+      input,
+    })
 
     // Живой стенд: см. отчёт сдачи/коммит — 422 COD_LIMIT_EXCEEDED, вне периметра тикета.
     expect(result.status, JSON.stringify(result.body)).toBe(200)
@@ -132,13 +145,18 @@ test.describe('CUJ-2: заказ с оплатой наличными', () => {
 
     const correctCode = await getOtpFromMockSms(phone, { baseUrl: baseUrl() })
     const badCode = wrongOtpCode(correctCode)
+    // Ждём ответ сервера на КАЖДУЮ попытку: плашка ошибки остаётся видимой после первой, и без этого
+    // следующий ввод мог уйти, пока предыдущий запрос ещё летит, — до сервера доходило меньше 5 попыток.
     for (let attempt = 1; attempt <= 5; attempt += 1) {
-      await fillOtpCode(page, badCode)
+      // 400 — попытку засчитал сам api (а не отбросил прокси-лимит), иначе блокировка не наступит.
+      expect((await submitOtpAndWaitForVerify(page, badCode)).status(), `попытка ${String(attempt)}`).toBe(
+        400,
+      )
       await expect(page.getByTestId('code-step-error')).toBeVisible()
     }
 
     // 6-я — ПРАВИЛЬНЫЙ код: сервер считает лимит попыток исчерпанным ДО сравнения хэша.
-    await fillOtpCode(page, correctCode)
+    await submitOtpAndWaitForVerify(page, correctCode)
     await expect(page.getByTestId('locked-screen')).toBeVisible()
   })
 
@@ -159,7 +177,10 @@ test.describe('CUJ-2: заказ с оплатой наличными', () => {
     const call = { accessToken: session.accessToken, idempotencyKey: randomUUID(), input }
 
     // Серверный рубеж — напрямую, двумя одновременными запросами с одним ключом (см. `createOrderViaFetch`).
-    const [first, second] = await Promise.all([createOrderViaFetch(baseUrl(), call), createOrderViaFetch(baseUrl(), call)])
+    const [first, second] = await Promise.all([
+      createOrderViaFetch(baseUrl(), call),
+      createOrderViaFetch(baseUrl(), call),
+    ])
 
     const statuses = [first.status, second.status].sort((a, b) => a - b)
     const conflictCount = statuses.filter((status) => status === 409).length

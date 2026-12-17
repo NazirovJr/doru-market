@@ -30,9 +30,19 @@ const TAB_CONTENT_HEIGHT_PX = 32
 const TAB_PADDING_X_PX = MIN_HIT_AREA_PX / 2
 const TAB_PADDING_Y_PX = (MIN_HIT_AREA_PX - TAB_CONTENT_HEIGHT_PX) / 2
 
+// На узких экранах полоса прокручивается по горизонтали, а не раздвигает страницу; отрицательный
+// margin компенсирует padding, оставленный под box-shadow фокус-кольца (иначе overflow его срежет).
 const TABLIST_STYLE: CSSProperties = {
-  display: 'inline-flex',
+  display: 'flex',
   gap: 'var(--space-2)',
+  // Отрицательный margin уменьшает вклад полосы в ширину родителя на 8px; без `max-content` родитель, подогнанный
+  // по содержимому, обрезал бы последнюю вкладку. На узком экране ширина ограничена родителем плюс компенсация.
+  width: 'max-content',
+  maxWidth: 'calc(100% + 8px)',
+  overflowX: 'auto',
+  padding: '4px',
+  margin: '-4px',
+  scrollbarWidth: 'none',
 }
 
 interface TabButtonProps {
@@ -51,6 +61,8 @@ const TabButton = ({ tab, selected, onClick, onKeyDown, buttonRef }: TabButtonPr
     alignItems: 'center',
     justifyContent: 'center',
     boxSizing: 'content-box',
+    flexShrink: 0,
+    whiteSpace: 'nowrap',
     height: `${String(TAB_CONTENT_HEIGHT_PX)}px`,
     padding: `${String(TAB_PADDING_Y_PX)}px ${String(TAB_PADDING_X_PX)}px`,
     borderRadius: 'var(--radius-full)',
@@ -75,8 +87,12 @@ const TabButton = ({ tab, selected, onClick, onKeyDown, buttonRef }: TabButtonPr
       tabIndex={selected ? 0 : -1}
       onClick={onClick}
       onKeyDown={onKeyDown}
-      onFocus={() => { setIsFocused(true) }}
-      onBlur={() => { setIsFocused(false) }}
+      onFocus={() => {
+        setIsFocused(true)
+      }}
+      onBlur={() => {
+        setIsFocused(false)
+      }}
       style={style}
     >
       {tab.label}
@@ -129,9 +145,13 @@ export const Tabs = ({ tabs, activeId, onChange, 'aria-label': ariaLabel }: Tabs
           key={tab.id}
           tab={tab}
           selected={tab.id === activeId}
-          onClick={() => { onChange(tab.id) }}
+          onClick={() => {
+            onChange(tab.id)
+          }}
           onKeyDown={handleKeyDown}
-          buttonRef={(element) => { buttonRefs.current[tab.id] = element }}
+          buttonRef={(element) => {
+            buttonRefs.current[tab.id] = element
+          }}
         />
       ))}
     </div>

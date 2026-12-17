@@ -71,4 +71,16 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     fireEvent.click(screen.getByTestId('checkout-result-continue'))
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
+
+  it('6. onViewOrder → кнопка «Открыть заказ» зовёт его с id заказа', () => {
+    const onViewOrder = vi.fn()
+    const result: CreateOrderResponse = {
+      orders: [{ orderId: 'order-1', orderNumber: 'A-1001', pharmacyId: 'p1', status: 'confirmed', totalAmountDiram: 5000, paymentPending: false }],
+      failedGroups: [],
+      excludedItems: [],
+    }
+    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={vi.fn()} onViewOrder={onViewOrder} t={t} />)
+    fireEvent.click(screen.getByTestId('checkout-result-view-order'))
+    expect(onViewOrder).toHaveBeenCalledWith('order-1')
+  })
 })

@@ -4,6 +4,7 @@ import { Button, PhoneInput } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useRequestOtp } from '@/features/auth/api/use-request-otp'
 import { HttpError } from '@/shared/api/http-client'
+import { isOtpRequestRateLimited } from '@/features/auth/model/login-flow.model'
 
 const PHONE_PREFIX = '+992'
 const PHONE_DIGITS_REQUIRED = 9
@@ -74,8 +75,8 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
           if (err instanceof HttpError) {
             if (err.code === 'INVALID_PHONE_FORMAT') {
               setErrorMessage(t('auth.login.phone_hint'))
-            } else if (err.code === 'OTP_REQUEST_RATE_LIMITED') {
-              setErrorMessage(t('ux.error.otp_locked'))
+            } else if (isOtpRequestRateLimited(err)) {
+              setErrorMessage(t('ux.error.otp_request_rate_limited'))
             } else {
               setErrorMessage(t('ux.error.generic_500'))
             }
@@ -112,7 +113,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
         </p>
       ) : null}
       <Button type="submit" disabled={!isValid || isSubmitting} loading={isSubmitting}>
-        {t('auth.login.resend_code')}
+        {t('auth.login.send_code')}
       </Button>
     </form>
   )

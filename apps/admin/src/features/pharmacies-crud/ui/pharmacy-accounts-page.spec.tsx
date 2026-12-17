@@ -45,10 +45,15 @@ afterEach(() => {
 
 describe('PharmacyAccountsPage', () => {
   it('рендерит строки для ВСЕХ статусов сразу, включая terminated (АС1 DTJ-353)', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [ACTIVE_ACCOUNT, TERMINATED_ACCOUNT] })))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ data: [ACTIVE_ACCOUNT, TERMINATED_ACCOUNT] })),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('pharmacy-account-row')).toHaveLength(2) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('pharmacy-account-row')).toHaveLength(2)
+    })
     expect(screen.getByText('Salom Pharmacy #1')).toBeInTheDocument()
     expect(screen.getByText('Closed Pharmacy')).toBeInTheDocument()
   })
@@ -57,7 +62,9 @@ describe('PharmacyAccountsPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [TERMINATED_ACCOUNT] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('pharmacy-account-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('pharmacy-account-row')).toHaveLength(1)
+    })
     // Прочерк и в колонке "сеть", и в колонке "срок лицензии" (обе null у TERMINATED_ACCOUNT).
     expect(screen.getAllByText('—')).toHaveLength(2)
   })
@@ -66,22 +73,31 @@ describe('PharmacyAccountsPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.queryByRole('status')).not.toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Аптеки не найдены')).toBeInTheDocument()
+    })
     expect(screen.queryAllByTestId('pharmacy-account-row')).toHaveLength(0)
   })
 
   it('ошибка загрузки — показывает alert', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 
   it('строка ведёт на карточку заявки onboarding-queue', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [ACTIVE_ACCOUNT] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('pharmacy-account-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('pharmacy-account-row')).toHaveLength(1)
+    })
     const link = screen.getByText('Salom Pharmacy #1').closest('a')
     expect(link).toHaveAttribute('href', '/admin/onboarding-queue/pharmacy-accounts/pharmacy-1')
   })

@@ -10,8 +10,20 @@ afterEach(() => {
 })
 
 const STEPS: readonly OrderTimelineStep[] = [
-  { status: 'confirmed', label: 'Подтверждён', timestamp: new Date(2026, 0, 10, 9, 0), isCompleted: true, isCurrent: false },
-  { status: 'processing', label: 'Собирается', timestamp: new Date(2026, 0, 10, 9, 15), isCompleted: false, isCurrent: true },
+  {
+    status: 'confirmed',
+    label: 'Подтверждён',
+    timestamp: new Date(2026, 0, 10, 9, 0),
+    isCompleted: true,
+    isCurrent: false,
+  },
+  {
+    status: 'processing',
+    label: 'Собирается',
+    timestamp: new Date(2026, 0, 10, 9, 15),
+    isCompleted: false,
+    isCurrent: true,
+  },
   { status: 'delivered', label: 'Доставлен', timestamp: null, isCompleted: false, isCurrent: false },
 ]
 
@@ -45,6 +57,13 @@ describe('OrderTimeline — порядок шагов и текущий шаг (
     const times = screen.getAllByTestId('order-timeline-step-time')
     expect(times).toHaveLength(2)
     expect(times[0]).toHaveTextContent('10.01.2026 09:00')
+  })
+
+  it('соединитель между шагами — тонкая вертикальная линия 2px, не растягивается по горизонтали', () => {
+    render(<OrderTimeline steps={STEPS} />)
+    const connectors = screen.getAllByTestId('order-timeline-connector')
+    expect(connectors).toHaveLength(2)
+    expect(connectors[0]).toHaveStyle({ width: '2px', flex: '0 0 2px' })
   })
 
   it('рендерит пустой список без ошибок', () => {

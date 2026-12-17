@@ -1,29 +1,13 @@
 /**
- * NestJS-модуль `admin` (EP-15, DTJ-350). Barrel-файл (D-27): правится ТОЛЬКО добавлением строк,
- * перечитать перед правкой, конфликты слияния — за архитектором.
+ * NestJS-модуль `admin` (EP-15). Barrel-файл (D-27): правится только добавлением строк.
  *
- * `admin` не имеет собственного домена (`SRS-ADM-002`) — presentation+application-слой поверх
- * ЧЕТЫРЁХ узких портов, каждый связан с РЕАЛЬНЫМ фасадом чужого модуля через `useExisting`
- * (`docs/architecture/clean-architecture.md` §1.3):
- *   - `ONBOARDING_FACADE_PORT` → `OnboardingFacade` (`@/modules/onboarding`, реален, DTJ-070)
- *   - `ORDERS_FACADE_PORT` → `ORDERS_FACADE` (`@/modules/orders`, реален, DTJ-222)
- *   - `PAYMENTS_FACADE_PORT` → `PAYMENTS_FACADE` (`@/modules/payments`, реален, DTJ-249;
- *     экспорт добавлен ЭТИМ тикетом, см. JSDoc `payments.module.ts`)
- *   - `INVENTORY_FACADE_PORT` → `InventoryFacade` (`@/modules/inventory`, реален, публичный
- *     барабан модуля теперь экспортирует его).
+ * Собственного домена нет (SRS-ADM-002): presentation+application поверх узких портов, каждый связан с фасадом чужого
+ * модуля через `useExisting` (`docs/architecture/clean-architecture.md` §1.3): `ONBOARDING_FACADE_PORT` → `OnboardingFacade`,
+ * `ORDERS_FACADE_PORT` → `ORDERS_FACADE`, `PAYMENTS_FACADE_PORT` → `PAYMENTS_FACADE`, `INVENTORY_FACADE_PORT` → `InventoryFacade`.
+ * `TENANCY_FACADE_PORT` — через `useClass`: у `tenancy` нет класса-фасада.
  *
- * DTJ-352 (`feature_flags`) — ЕДИНСТВЕННАЯ таблица этого модуля с СОБСТВЕННЫМ доменом
- * (`domain/feature-flag.entity.ts`, `SRS-ADM-028`) — не фасад чужого модуля, поэтому не идёт
- * через паттерн портов выше. `imports: [AuthModule]` — ДОБАВЛЕНО: `FeatureFlagsController` —
- * первый контроллер этого модуля, использующий `AuthGuard`/`RolesGuard` (тот же приём, что
- * `imports: [AuthModule]` в `support.module.ts`).
- *
- * `tenants` — `TENANCY_FACADE_PORT` через `useClass` (не `useExisting`): у `tenancy` нет своего класса-фасада.
- *
- * `controllers`/`providers` (use case'ы) пополняются СЛЕДУЮЩИМИ тикетами (DTJ-351..367) —
- * СТРОГО добавлением элементов в существующие массивы, не переписывая файл. Если после
- * `DTJ-360` файл превысит C2 (300 строк) — разбиение на суб-модули (`TenantsAdminModule`/
- * `FinanceAdminModule`/…) заводится отдельным рефакторинг-тикетом (см. «Риски» DTJ-350).
+ * Исключение — `feature_flags` с собственным доменом (`domain/feature-flag.entity.ts`, SRS-ADM-028). `imports: [AuthModule]`
+ * нужен контроллерам с `AuthGuard`/`RolesGuard`. Если файл превысит C2 (300 строк), его разбивают на суб-модули.
  */
 import { Module } from '@nestjs/common'
 import { OnboardingModule } from '@/modules/onboarding/onboarding.module.js'

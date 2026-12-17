@@ -52,8 +52,20 @@ const LIST_STYLE: CSSProperties = {
 }
 
 const CheckIcon = (): ReactElement => (
-  <svg aria-hidden="true" width={CHECK_ICON_SIZE_PX} height={CHECK_ICON_SIZE_PX} viewBox="0 0 14 14" fill="none">
-    <path d="M2.5 7.3 5.6 10.5 11.5 3.5" stroke="var(--brand-surface)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+  <svg
+    aria-hidden="true"
+    width={CHECK_ICON_SIZE_PX}
+    height={CHECK_ICON_SIZE_PX}
+    viewBox="0 0 14 14"
+    fill="none"
+  >
+    <path
+      d="M2.5 7.3 5.6 10.5 11.5 3.5"
+      stroke="var(--brand-surface)"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 )
 
@@ -79,7 +91,12 @@ const StepMarker = ({ isCompleted, isCurrent }: StepMarkerProps): ReactElement =
       <span
         aria-hidden="true"
         data-testid="order-timeline-marker-completed"
-        style={{ ...baseStyle, borderRadius: 'var(--radius-full)', background: 'var(--brand-primary)', border: '1px solid transparent' }}
+        style={{
+          ...baseStyle,
+          borderRadius: 'var(--radius-full)',
+          background: 'var(--brand-primary)',
+          border: '1px solid transparent',
+        }}
       >
         <CheckIcon />
       </span>
@@ -106,7 +123,12 @@ const StepMarker = ({ isCompleted, isCurrent }: StepMarkerProps): ReactElement =
     <span
       aria-hidden="true"
       data-testid="order-timeline-marker-upcoming"
-      style={{ ...baseStyle, borderRadius: 'var(--radius-full)', background: 'var(--brand-surface)', border: '1px solid var(--brand-border)' }}
+      style={{
+        ...baseStyle,
+        borderRadius: 'var(--radius-full)',
+        background: 'var(--brand-surface)',
+        border: '1px solid var(--brand-border)',
+      }}
     />
   )
 }
@@ -118,7 +140,7 @@ interface StepRowProps {
 
 const CONNECTOR_STYLE = (filled: boolean): CSSProperties => ({
   width: '2px',
-  flex: '1 1 auto',
+  flex: '0 0 2px',
   minHeight: 'var(--space-4)',
   marginLeft: `${String(MARKER_SIZE_PX / 2 - 1)}px`,
   background: filled ? 'var(--brand-primary)' : 'var(--brand-border)',
@@ -143,7 +165,10 @@ const StepRow = ({ step, isLast }: StepRowProps): ReactElement => (
           {step.label}
         </span>
         {step.timestamp !== null && (
-          <span data-testid="order-timeline-step-time" style={{ fontSize: 'var(--font-size-xs)', color: 'var(--brand-text-muted)' }}>
+          <span
+            data-testid="order-timeline-step-time"
+            style={{ fontSize: 'var(--font-size-xs)', color: 'var(--brand-text-muted)' }}
+          >
             {formatDate(step.timestamp)} {formatTime(step.timestamp)}
           </span>
         )}
@@ -151,7 +176,7 @@ const StepRow = ({ step, isLast }: StepRowProps): ReactElement => (
     </div>
     {!isLast && (
       <div style={{ display: 'flex' }}>
-        <div style={CONNECTOR_STYLE(step.isCompleted)} />
+        <div data-testid="order-timeline-connector" style={CONNECTOR_STYLE(step.isCompleted)} />
       </div>
     )}
   </li>

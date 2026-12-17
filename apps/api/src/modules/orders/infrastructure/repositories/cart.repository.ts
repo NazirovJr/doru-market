@@ -177,6 +177,27 @@ export class DrizzleCartRepository implements CartRepository {
     `)
     return extractRowCount(result) > 0
   }
+
+  async deleteItemsByIds(tenantId: string, cartItemIds: readonly string[]): Promise<number> {
+    if (cartItemIds.length === 0) {
+      return 0
+    }
+    const result = await this.db.execute(sql`
+      WITH deleted AS (
+        DELETE FROM cart_items
+         WHERE id IN (${sql.join(
+           cartItemIds.map((id) => sql`${id}::uuid`),
+           sql`, `,
+         )})
+           AND cart_id IN (SELECT id FROM cart WHERE tenant_id = ${tenantId})
+        RETURNING cart_id
+      ), touched AS (
+        UPDATE cart SET updated_at = NOW() WHERE id IN (SELECT cart_id FROM deleted) RETURNING id
+      )
+      SELECT COUNT(*)::int AS "count" FROM deleted
+    `)
+    return extractCount(result)
+  }
 }
 
 function rowToCartRecord(row: CartRow): CartRecord {
@@ -224,6 +245,15 @@ function extractCartItemRows(result: unknown): readonly CartItemRawRow[] {
 }
 
 /** `deleteItem` не нуждается в форме строки — только в количестве затронутых (`rowCount` pg). */
+function extractCount(result: unknown): number {
+  const rows = (result as { rows?: unknown }).rows
+  if (Array.isArray(rows) && rows.length > 0) {
+    const count = Number((rows[0] as Record<string, unknown>).count)
+    return Number.isFinite(count) ? count : 0
+  }
+  return 0
+}
+
 function extractRowCount(result: unknown): number {
   if (result !== null && typeof result === 'object' && 'rowCount' in result) {
     const count = (result as Record<string, unknown>).rowCount

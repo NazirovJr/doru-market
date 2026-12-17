@@ -14,7 +14,9 @@ import type { WorkerEnv } from '../../config/env.schema.js'
 import { GenerateReportExportJob } from './generate-report-export.job.js'
 import { REPORT_EXPORT_DATA_BUILDER, REPORT_EXPORT_DB_POOL, REPORT_EXPORT_STORE } from './report-export.constants.js'
 import { PgReportExportStoreAdapter } from './pg-report-export-store.adapter.js'
-import { NullReportExportDataBuilder } from './null-report-export-data-builder.adapter.js'
+import { RegistryReportExportDataBuilder } from './registry-report-export-data-builder.adapter.js'
+import { TopAnalogsReportBuilder } from './top-analogs-report.builder.js'
+import { OnboardingFunnelReportBuilder } from './onboarding-funnel-report.builder.js'
 
 @Injectable()
 class ReportExportWorkerRunner implements OnModuleInit, OnModuleDestroy {
@@ -51,7 +53,9 @@ class ReportExportWorkerRunner implements OnModuleInit, OnModuleDestroy {
       inject: [ConfigService],
     },
     { provide: REPORT_EXPORT_STORE, useClass: PgReportExportStoreAdapter },
-    { provide: REPORT_EXPORT_DATA_BUILDER, useClass: NullReportExportDataBuilder },
+    { provide: REPORT_EXPORT_DATA_BUILDER, useClass: RegistryReportExportDataBuilder },
+    TopAnalogsReportBuilder,
+    OnboardingFunnelReportBuilder,
     GenerateReportExportJob,
     ReportExportWorkerRunner,
   ],
