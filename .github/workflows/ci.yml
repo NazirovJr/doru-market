@@ -362,6 +362,9 @@ jobs:
           fi
 
       # На чистом раннере браузер Playwright не установлен.
+      # Спеки импортируют @dorutj/testing-kit из dist: собрать workspace-зависимости e2e.
+      - run: pnpm exec turbo run build --filter=@dorutj/e2e^...
+
       - name: Install Playwright Chromium
         run: pnpm --filter @dorutj/e2e exec playwright install --with-deps chromium
 

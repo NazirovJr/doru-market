@@ -7,9 +7,10 @@
  * Таймауты выше дефолтов Playwright (30s/5s) — запас под медленную мобильную сеть.
  *
  * `executablePath`: окружение предустанавливает Chromium фиксированной ревизии (`PLAYWRIGHT_BROWSERS_PATH=/opt/pw-browsers`,
- * `chromium-1194`), а `playwright-core` по умолчанию ищет другую. При смене версии `@playwright/test` обновить ревизию
- * в пути (`ls $PLAYWRIGHT_BROWSERS_PATH`).
+ * ревизия зависит от образа), а `playwright-core` по умолчанию ищет другую; берём установленный `chromium-*`.
  */
+import { existsSync, readdirSync } from 'node:fs'
+
 import { defineConfig, devices } from '@playwright/test'
 
 const DEFAULT_BASE_URL = 'http://localhost:3000'
@@ -19,9 +20,17 @@ const CI_RETRIES = 1
 const LOCAL_RETRIES = 0
 
 const PLAYWRIGHT_BROWSERS_PATH = process.env.PLAYWRIGHT_BROWSERS_PATH
+// Ревизия предустановленного Chromium меняется вместе с образом окружения, поэтому берём ту, что есть.
 const CHROMIUM_EXECUTABLE_PATH =
-  PLAYWRIGHT_BROWSERS_PATH !== undefined
-    ? `${PLAYWRIGHT_BROWSERS_PATH}/chromium-1194/chrome-linux/chrome`
+  PLAYWRIGHT_BROWSERS_PATH !== undefined && existsSync(PLAYWRIGHT_BROWSERS_PATH)
+    ? readdirSync(PLAYWRIGHT_BROWSERS_PATH)
+        .filter((dir) => /^chromium-\d+$/u.test(dir))
+        .map((dir) => [
+          `${PLAYWRIGHT_BROWSERS_PATH}/${dir}/chrome-linux/chrome`,
+          `${PLAYWRIGHT_BROWSERS_PATH}/${dir}/chrome-linux64/chrome`,
+        ])
+        .flat()
+        .find((candidate) => existsSync(candidate))
     : undefined
 
 export default defineConfig({
