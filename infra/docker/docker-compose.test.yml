@@ -1,11 +1,11 @@
 # DoruTJ — эфемерный оверлей для integration/e2e (SRS-NFR-048), поверх docker-compose.yml:
 #   docker compose -p test-run-1 -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml \
-#     up -d --build postgres redis redis-test minio migrate seed api worker
+#     up -d --build postgres redis redis-test minio migrate seed api worker web admin pharmacy nginx
 #   docker compose -p test-run-1 -f ... down -v
 # Данные в tmpfs, хост-порты postgres/redis/minio эфемерные (параллельные прогоны с разными `-p`
-# не конфликтуют). Тестам нужны только эти сервисы: фронты и nginx перечислять не нужно, а голый
-# `up -d` без списка соберёт и их тоже. `redis-test` — на фиксированном порту 6380 (его ждёт
-# docs/guides/integration-tests.md), порт 6379 тестам запрещён.
+# не конфликтуют). Тестам нужны эти сервисы плюс web/admin/pharmacy/nginx для UI-спеков Playwright
+# (web :80, admin :8081, pharmacy :8082); certbot не нужен. `redis-test` — на фиксированном порту 6380
+# (его ждёт docs/guides/integration-tests.md), порт 6379 тестам запрещён.
 # Barrel-файл: правится добавлением строк.
 
 services:
@@ -63,3 +63,13 @@ services:
   api:
     environment:
       E2E_TEST_ENDPOINTS: 'true' # GET /api/v1/_test/last-otp для Playwright-хелпера getOtpFromMockSms
+      # Весь e2e-набор идёт с одного IP и логинится одними и теми же сидовыми номерами; прод-лимиты OTP
+      # (20/час на IP, 10/сутки и 3/10 мин на номер) исчерпываются на середине прогона (429 OTP_REQUEST_RATE_LIMITED).
+      OTP_REQUEST_MAX_PER_IP_PER_HOUR: '10000'
+      OTP_REQUEST_MAX_PER_DAY: '10000'
+      OTP_REQUEST_MAX_PER_10MIN: '10000'
+      OTP_REQUEST_COOLDOWN_SECONDS: '1' # спеки логинятся одним сидовым номером подряд; прод-кулдаун 60 с даёт 429 phone_cooldown
+      # Глобальный лимит запросов с IP (100/мин анонимам): параллельные воркеры Playwright и SPA с их
+      # polling-запросами с одного адреса упираются в него и получают 429 на случайных эндпоинтах.
+      RATE_LIMIT_ANON_PER_MIN: '100000'
+      RATE_LIMIT_USER_PER_MIN: '100000'
