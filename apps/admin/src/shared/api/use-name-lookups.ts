@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { PharmacyAccountAdminSummaryDto, TenantSummaryDto } from '@dorutj/contracts'
 import { adminRequest } from '@/shared/api/admin-client'
 import { httpGetJsonWithMeta } from '@/shared/api/http-client'
+import { getCurrentRole } from '@/shared/auth/current-role'
 
 // Те же эндпоинты, что у списков тенантов и аптек; shared не импортирует features (fe-shared-is-lowest).
 const TENANTS_PATH = '/tenants'
@@ -38,13 +39,19 @@ export function useTenantNames(): NameLookup {
   }, [data])
 }
 
+// pharmacy_admin не может читать общий список (403): ему отдаётся scope=own, как на странице «Мои точки».
+// Остальным ролям запрос не отправляется вовсе.
 export function usePharmacyNames(): NameLookup {
+  const role = getCurrentRole()
+  const scope = role === 'pharmacy_admin' ? 'own' : undefined
   const { data } = useQuery({
-    queryKey: ['admin', 'name-lookup', 'pharmacies'],
+    queryKey: ['admin', 'name-lookup', 'pharmacies', scope ?? 'all'],
     queryFn: () =>
       httpGetJsonWithMeta<readonly PharmacyAccountAdminSummaryDto[]>(PHARMACY_ACCOUNTS_PATH, {
         limit: String(LOOKUP_LIMIT),
+        scope,
       }).then((result) => ({ items: result.data })),
+    enabled: role === 'super_admin' || role === 'pharmacy_admin',
     staleTime: LOOKUP_STALE_MS,
     retry: false,
   })
