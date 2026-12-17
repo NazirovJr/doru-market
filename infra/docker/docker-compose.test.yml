@@ -73,3 +73,12 @@ services:
       # polling-запросами с одного адреса упираются в него и получают 429 на случайных эндпоинтах.
       RATE_LIMIT_ANON_PER_MIN: '100000'
       RATE_LIMIT_USER_PER_MIN: '100000'
+
+  nginx:
+    # Те же монтирования, что в базовом файле, но limits.e2e.conf вместо limits.dev.conf (см. его шапку).
+    volumes: !override
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/limits.e2e.conf:/etc/nginx/limits.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - certbot-webroot:/var/www/certbot:ro

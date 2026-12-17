@@ -1,6 +1,6 @@
 // CUJ-2' — заказ с оплатой наличными (DTJ-419). Без `E2E_BASE_URL`/`E2E_WEB_URL` — `test.skip`.
 import { randomUUID } from 'node:crypto'
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Response } from '@playwright/test'
 import { SEED_ANALOG_CLUSTER, SEED_PHARMACIES, E2E_FRESH_PHONE_PREFIX } from '@dorutj/testing-kit'
 import { loginViaApi } from '../helpers/login-via-api.js'
 import { getOtpFromMockSms } from '../helpers/get-otp-from-mock-sms.js'
@@ -49,13 +49,13 @@ async function fillOtpCode(page: Page, code: string): Promise<void> {
   }
 }
 
-async function submitOtpAndWaitForVerify(page: Page, code: string): Promise<void> {
+async function submitOtpAndWaitForVerify(page: Page, code: string): Promise<Response> {
   const verified = page.waitForResponse(
     (response) =>
       response.url().endsWith('/api/v1/auth/otp/verify') && response.request().method() === 'POST',
   )
   await fillOtpCode(page, code)
-  await verified
+  return verified
 }
 
 test.describe('CUJ-2: заказ с оплатой наличными', () => {
@@ -148,7 +148,10 @@ test.describe('CUJ-2: заказ с оплатой наличными', () => {
     // Ждём ответ сервера на КАЖДУЮ попытку: плашка ошибки остаётся видимой после первой, и без этого
     // следующий ввод мог уйти, пока предыдущий запрос ещё летит, — до сервера доходило меньше 5 попыток.
     for (let attempt = 1; attempt <= 5; attempt += 1) {
-      await submitOtpAndWaitForVerify(page, badCode)
+      // 400 — попытку засчитал сам api (а не отбросил прокси-лимит), иначе блокировка не наступит.
+      expect((await submitOtpAndWaitForVerify(page, badCode)).status(), `попытка ${String(attempt)}`).toBe(
+        400,
+      )
       await expect(page.getByTestId('code-step-error')).toBeVisible()
     }
 
