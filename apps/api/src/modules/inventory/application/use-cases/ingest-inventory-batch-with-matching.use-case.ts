@@ -9,7 +9,7 @@
  *      ошибки валидации — построчно в `inventory_sync_errors`.
  *   4. Для `unmatched` — `OutboxPort.append(event)` + `inventory_sync_errors`.
  *   5. Если `isLastPage && syncType=full` — `FullSyncCompletionPort.zeroOutMissing`.
- *   6. `markCompletedFullSuccess()` (0 ошибок) или `markCompletedPartialSuccess(accepted, rejected)`.
+ *   6. `markCompletedFullSuccess(accepted, now)` (0 ошибок) или `markCompletedPartialSuccess(accepted, rejected)`.
  *
  * Границы транзакции: матчинг (шаг 1) идёт ДО `unitOfWork.run` — он обращается к межмодульному `CatalogFacade`,
  * а держать соединение в `tx` и просить у пула второе исчерпывает пул (self-deadlock при ≥ `DEFAULT_POOL_MAX`
@@ -36,10 +36,7 @@ import {
   type InventorySyncBatchRepository,
   type InventorySyncRowError,
 } from '../ports/inventory-sync-batch.repository.port.js'
-import {
-  FULL_SYNC_COMPLETION,
-  type FullSyncCompletionPort,
-} from '../ports/full-sync-completion.port.js'
+import { FULL_SYNC_COMPLETION, type FullSyncCompletionPort } from '../ports/full-sync-completion.port.js'
 import {
   CompositeInventoryMatcherService,
   type NeedsFuzzyRow,
@@ -203,10 +200,7 @@ export class IngestInventoryBatchWithMatchingUseCase {
   }): Promise<ReadonlyMap<number, { medicineId: string } | { reason: 'no_candidate' | 'ambiguous' }>> {
     const { batchId, pharmacyId, stillFuzzy, errors } = input
     const fuzzyResults = await this.matcher.resolveFuzzyCandidates(pharmacyId, stillFuzzy)
-    const fuzzyByIndex = new Map<
-      number,
-      { medicineId: string } | { reason: 'no_candidate' | 'ambiguous' }
-    >()
+    const fuzzyByIndex = new Map<number, { medicineId: string } | { reason: 'no_candidate' | 'ambiguous' }>()
     for (const r of fuzzyResults as readonly (
       | { row: NeedsFuzzyRow; outcome: 'matched'; medicineId: string }
       | { row: NeedsFuzzyRow; outcome: 'unmatched'; reason: 'no_candidate' | 'ambiguous' }
@@ -262,10 +256,13 @@ export class IngestInventoryBatchWithMatchingUseCase {
     const medicineIds = Array.from(
       new Set(rows.map((row) => row.resolvedMedicineId).filter((id): id is string => id !== null)),
     )
-    const aggregatesByMedicineId = await this.inventoryRepository.findOrCreateManyByMedicineIds({
-      pharmacyId,
-      medicineIds,
-    }, tx)
+    const aggregatesByMedicineId = await this.inventoryRepository.findOrCreateManyByMedicineIds(
+      {
+        pharmacyId,
+        medicineIds,
+      },
+      tx,
+    )
     const now = this.clock.now()
     let accepted = 0
     for (const row of rows) {
@@ -290,13 +287,25 @@ export class IngestInventoryBatchWithMatchingUseCase {
     const aggregate = aggregatesByMedicineId.get(row.resolvedMedicineId)
     if (aggregate === undefined) {
       errors.push(
-        buildRowError({ batchId, rowIndex: row.rowIndex, errorCode: 'medicine_not_found', reason: 'aggregate not found' }),
+        buildRowError({
+          batchId,
+          rowIndex: row.rowIndex,
+          errorCode: 'medicine_not_found',
+          reason: 'aggregate not found',
+        }),
       )
       return false
     }
     const validation = validateRowForDelta(row)
     if (validation !== null) {
-      errors.push(buildRowError({ batchId, rowIndex: row.rowIndex, errorCode: validation.code, reason: validation.reason }))
+      errors.push(
+        buildRowError({
+          batchId,
+          rowIndex: row.rowIndex,
+          errorCode: validation.code,
+          reason: validation.reason,
+        }),
+      )
       return false
     }
     const applyResult = aggregate.applyDelta({
@@ -310,7 +319,12 @@ export class IngestInventoryBatchWithMatchingUseCase {
       return true
     }
     errors.push(
-      buildRowError({ batchId, rowIndex: row.rowIndex, errorCode: 'duplicate_in_batch', reason: 'stale delta (race with newer batch)' }),
+      buildRowError({
+        batchId,
+        rowIndex: row.rowIndex,
+        errorCode: 'duplicate_in_batch',
+        reason: 'stale delta (race with newer batch)',
+      }),
     )
     return false
   }
@@ -336,13 +350,9 @@ export class IngestInventoryBatchWithMatchingUseCase {
     })
   }
 
-  private finalizeBatchStatus(
-    batch: InventorySyncBatch,
-    acceptedRows: number,
-    rejectedRows: number,
-  ): void {
+  private finalizeBatchStatus(batch: InventorySyncBatch, acceptedRows: number, rejectedRows: number): void {
     if (rejectedRows === 0) {
-      batch.markCompletedFullSuccess()
+      batch.markCompletedFullSuccess(acceptedRows, this.clock.now())
       return
     }
     batch.markCompletedPartialSuccess(acceptedRows, rejectedRows, this.clock.now())
