@@ -403,6 +403,12 @@
       "when": 1700000700000,
       "tag": "0066_neutral_palette_bg_surface",
       "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "when": 1700000710000,
+      "tag": "0067_design_palette",
+      "breakpoints": true
     }
   ]
 }

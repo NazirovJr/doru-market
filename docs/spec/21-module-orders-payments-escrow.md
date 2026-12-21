@@ -713,6 +713,10 @@ SQL) — блокирующее нарушение на код-ревью, де�
 Обязательный заголовок `X-Payment-Provider: alif_mobi | dc_next | mock_bank` — определяет, какой
 `BankWebhookVerifierPort`-адаптер обрабатывает тело. Given значение заголовка не зарегистрировано ни
 одним адаптером, Then `400 WEBHOOK_PROVIDER_UNKNOWN` (новый код) — тело НЕ обрабатывается вовсе.
+Заголовок приходит от клиента и провайдера НЕ выбирает: он обязан совпасть с активным `PAYMENT_DRIVER`
+(SRS-PAY-009), иначе тот же `400` (аудит безопасности 2026-12-16, H4). Следствие: при смене банка
+вебхуки по счетам прежнего банка отклоняются, поэтому перед сменой `PAYMENT_DRIVER` нужно дождаться
+закрытия выставленных счетов.
 
 **SRS-PAY-020** [R1] [REQ-PAY-2] Порядок обработки — HMAC-проверка ВСЕГДА ДО десериализации бизнес-
 полей тела (парсинг JSON бизнес-схемой Zod происходит ПОСЛЕ подтверждения подписи, не до):
@@ -803,6 +807,13 @@ paid_escrow`, кроме как из `pending_payment`; `cancelled` термин
 эффективно нет. Записывается `escrow_ledger.hold_created` + немедленно `refunded_to_customer` (обе
 записи — для сохранения аудиторского следа, что деньги прошли через контур, а не «потерялись»), и
 `support_tickets(category='payment_issue', is_escrow_blocking=false)` для видимости оператору.
+
+Given `payment_confirmed` пришёл на заказ в `pending_payment`, но `amountDiram` не равна
+`orders.total_amount_tjs` (недоплата или переплата, аудит безопасности 2026-12-16, H4), Then заказ НЕ
+переводится в `paid_escrow` и `escrow_ledger` не меняется; событие сохраняется в `payment_operations` со
+`status='failed'`, пишутся `audit_log` (`action='payment_amount_mismatch_webhook'`, обе суммы) и
+`support_tickets(category='payment_issue')`; ответ банку — `200 OK`. Решает оператор: возврат через банк
+или `AdminPaymentOverrideUseCase`.
 
 ### 5.6 Неизвестный платёж
 

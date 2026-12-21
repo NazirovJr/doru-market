@@ -52,7 +52,11 @@ describe.skipIf(!postgresAvailable)('ReportExportController — Supertest integr
     jwtSigner = app.get<JwtSignerPort>(JWT_SIGNER)
 
     userId = randomUUID()
-    await pool.query('INSERT INTO users (id, tenant_id, role) VALUES ($1, $2, $3)', [userId, TEST_TENANT_ID, 'super_admin'])
+    await pool.query('INSERT INTO users (id, tenant_id, role) VALUES ($1, $2, $3)', [
+      userId,
+      TEST_TENANT_ID,
+      'super_admin',
+    ])
     createdUserIds.push(userId)
     token = jwtSigner.sign({
       sub: userId,
@@ -80,7 +84,12 @@ describe.skipIf(!postgresAvailable)('ReportExportController — Supertest integr
     const res = await request(httpServer)
       .post('/api/v1/reports/top-analogs/export?format=csv')
       .set('Authorization', `Bearer ${token}`)
-      .send({ periodDays: 20, params: {}, rows: [{ name: 'Панадол' }], columns: [{ key: 'name', header: 'Название' }] })
+      .send({
+        periodDays: 20,
+        params: {},
+        rows: [{ name: 'Панадол' }],
+        columns: [{ key: 'name', header: 'Название' }],
+      })
 
     expect(res.status).toBe(200)
     expect(res.headers['content-disposition']).toContain('attachment')
@@ -104,15 +113,75 @@ describe.skipIf(!postgresAvailable)('ReportExportController — Supertest integr
     expect(row.rows).toHaveLength(1)
     expect((row.rows[0] as { status: string }).status).toBe('processing')
 
-    const statusRes = await request(httpServer).get(`/api/v1/reports/export-jobs/${exportJobId}`).set('Authorization', `Bearer ${token}`)
+    const statusRes = await request(httpServer)
+      .get(`/api/v1/reports/export-jobs/${exportJobId}`)
+      .set('Authorization', `Bearer ${token}`)
     expect(statusRes.status).toBe(200)
     expect((statusRes.body as SuccessBody<{ status: string }>).data.status).toBe('processing')
   })
 
   it('AC4: GET export-jobs/:id для несуществующего id → 404 NOT_FOUND', async () => {
-    const res = await request(httpServer).get(`/api/v1/reports/export-jobs/${randomUUID()}`).set('Authorization', `Bearer ${token}`)
+    const res = await request(httpServer)
+      .get(`/api/v1/reports/export-jobs/${randomUUID()}`)
+      .set('Authorization', `Bearer ${token}`)
 
     expect(res.status).toBe(404)
     expect((res.body as ErrorBody).error.code).toBe('NOT_FOUND')
+  })
+
+  /** Тенант стенда — `null`: с другим тенантом `pharmacy_admin` отсекает AuthGuard, и до проверяемого правила не доходит. */
+  function signAs(role: 'super_admin' | 'pharmacy_admin'): string {
+    return jwtSigner.sign({
+      sub: randomUUID(),
+      role,
+      tenantId: null,
+      pharmacyId: null,
+      chainId: null,
+      sessionId: randomUUID(),
+    })
+  }
+
+  it('чужая выгрузка не видна: 404 даже другому super_admin, свой статус доступен', async () => {
+    const created = await request(httpServer)
+      .post('/api/v1/reports/pharmacy-sales/export?format=csv')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ periodDays: 45, params: {} })
+    const path = `/api/v1/reports/export-jobs/${(created.body as SuccessBody<{ exportJobId: string }>).data.exportJobId}`
+
+    expect(
+      (
+        await request(httpServer)
+          .get(path)
+          .set('Authorization', `Bearer ${signAs('super_admin')}`)
+      ).status,
+    ).toBe(404)
+    expect(
+      (
+        await request(httpServer)
+          .get(path)
+          .set('Authorization', `Bearer ${signAs('pharmacy_admin')}`)
+      ).status,
+    ).toBe(404)
+    expect((await request(httpServer).get(path).set('Authorization', `Bearer ${token}`)).status).toBe(200)
+  })
+
+  it('GET export-jobs/:id с не-UUID → 400', async () => {
+    const res = await request(httpServer)
+      .get('/api/v1/reports/export-jobs/not-a-uuid')
+      .set('Authorization', `Bearer ${token}`)
+    expect(res.status).toBe(400)
+  })
+
+  it('фоновая выгрузка доступна только super_admin: pharmacy_admin → 403, задача не создаётся', async () => {
+    const countJobs = async (): Promise<number> =>
+      (await pool.query('SELECT id FROM export_jobs')).rows.length
+    const before = await countJobs()
+    const res = await request(httpServer)
+      .post('/api/v1/reports/top-analogs/export?format=csv')
+      .set('Authorization', `Bearer ${signAs('pharmacy_admin')}`)
+      .send({ periodDays: 45, params: {} })
+    expect(res.status).toBe(403)
+    expect((res.body as ErrorBody).error.code).toBe('FORBIDDEN')
+    expect(await countJobs()).toBe(before)
   })
 })

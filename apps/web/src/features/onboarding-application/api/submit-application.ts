@@ -1,4 +1,5 @@
 import {
+  APPLICATION_TOKEN_HEADER,
   SubmitChainApplicationRequestSchema,
   SubmitPharmacyApplicationRequestSchema,
   type SubmitChainApplicationRequest,
@@ -19,10 +20,13 @@ export type SubmitResult =
 
 type ApiResult<T> = { readonly ok: true; readonly value: T } | { readonly ok: false }
 
-async function postJson<T>(path: string, payload: unknown): Promise<ApiResult<T>> {
+async function postJson<T>(path: string, payload: unknown, applicationToken?: string): Promise<ApiResult<T>> {
   const res = await httpRequest(path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(applicationToken === undefined ? {} : { [APPLICATION_TOKEN_HEADER]: applicationToken }),
+    },
     body: JSON.stringify(payload),
   })
   if (!res.ok) {
@@ -43,7 +47,10 @@ function buildChainPayload(state: ApplicationFormState): SubmitChainApplicationR
   }
 }
 
-function buildPharmacyPayload(state: ApplicationFormState, chainId: string): SubmitPharmacyApplicationRequest {
+function buildPharmacyPayload(
+  state: ApplicationFormState,
+  chainId: string,
+): SubmitPharmacyApplicationRequest {
   return {
     chainId,
     name: state.name.trim(),
@@ -58,19 +65,25 @@ function buildPharmacyPayload(state: ApplicationFormState, chainId: string): Sub
   }
 }
 
+/** Созданная сеть и токен, которым заявитель доказывает право менять свою заявку. */
+export interface CreatedChain {
+  readonly id: string
+  readonly applicationToken: string
+}
+
 /** Уже созданные на сервере сущности: повторная отправка после сбоя не плодит дубликаты. */
 export interface SubmissionProgress {
-  readonly chainId: string | null
+  readonly chain: CreatedChain | null
   readonly pharmacyId: string | null
 }
 
-export const EMPTY_PROGRESS: SubmissionProgress = { chainId: null, pharmacyId: null }
+export const EMPTY_PROGRESS: SubmissionProgress = { chain: null, pharmacyId: null }
 
 async function ensureChain(
   state: ApplicationFormState,
-  known: string | null,
-  remember: (chainId: string) => void,
-): Promise<string | null> {
+  known: CreatedChain | null,
+  remember: (chain: CreatedChain) => void,
+): Promise<CreatedChain | null> {
   if (known !== null) {
     return known
   }
@@ -78,30 +91,39 @@ async function ensureChain(
   if (!parsed.success) {
     return null
   }
-  const chain = await postJson<{ id: string }>('/api/v1/pharmacy-chains', parsed.data)
+  const chain = await postJson<CreatedChain>('/api/v1/pharmacy-chains', parsed.data)
   if (!chain.ok) {
     return null
   }
-  remember(chain.value.id)
-  return chain.value.id
+  remember(chain.value)
+  return chain.value
 }
 
 interface EnsurePharmacyInput {
   readonly state: ApplicationFormState
-  readonly chainId: string
+  readonly chain: CreatedChain
   readonly known: string | null
   readonly remember: (pharmacyId: string) => void
 }
 
-async function ensurePharmacy({ state, chainId, known, remember }: EnsurePharmacyInput): Promise<string | null> {
+async function ensurePharmacy({
+  state,
+  chain,
+  known,
+  remember,
+}: EnsurePharmacyInput): Promise<string | null> {
   if (known !== null) {
     return known
   }
-  const parsed = SubmitPharmacyApplicationRequestSchema.safeParse(buildPharmacyPayload(state, chainId))
+  const parsed = SubmitPharmacyApplicationRequestSchema.safeParse(buildPharmacyPayload(state, chain.id))
   if (!parsed.success) {
     return null
   }
-  const pharmacy = await postJson<{ id: string }>('/api/v1/pharmacy-accounts', parsed.data)
+  const pharmacy = await postJson<{ id: string }>(
+    '/api/v1/pharmacy-accounts',
+    parsed.data,
+    chain.applicationToken,
+  )
   if (!pharmacy.ok) {
     return null
   }
@@ -110,7 +132,7 @@ async function ensurePharmacy({ state, chainId, known, remember }: EnsurePharmac
 }
 
 export interface SubmitCallbacks {
-  readonly onChainCreated: (chainId: string) => void
+  readonly onChainCreated: (chain: CreatedChain) => void
   readonly onPharmacyCreated: (pharmacyId: string) => void
 }
 
@@ -119,19 +141,23 @@ export async function submitApplication(
   progress: SubmissionProgress,
   callbacks: SubmitCallbacks,
 ): Promise<SubmitResult> {
-  const chainId = await ensureChain(state, progress.chainId, callbacks.onChainCreated)
-  if (chainId === null) {
+  const chain = await ensureChain(state, progress.chain, callbacks.onChainCreated)
+  if (chain === null) {
     return { kind: 'error', stage: 'chain' }
   }
   const pharmacyId = await ensurePharmacy({
     state,
-    chainId,
+    chain,
     known: progress.pharmacyId,
     remember: callbacks.onPharmacyCreated,
   })
   if (pharmacyId === null) {
     return { kind: 'error', stage: 'pharmacy' }
   }
-  const submit = await postJson<unknown>(`/api/v1/pharmacy-accounts/${pharmacyId}/submit`, {})
+  const submit = await postJson<unknown>(
+    `/api/v1/pharmacy-accounts/${pharmacyId}/submit`,
+    {},
+    chain.applicationToken,
+  )
   return submit.ok ? { kind: 'ok', pharmacyId } : { kind: 'error', stage: 'submit' }
 }

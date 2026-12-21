@@ -1,5 +1,5 @@
 // Res() без passthrough — сырой бинарный CSV/XLSX в обход глобального ResponseInterceptor; async-ветка (202) строит конверт вручную тем же методом.
-import { Controller, Get, HttpCode, Inject, Param, Post, Res, UseGuards } from '@nestjs/common'
+import { Controller, Get, HttpCode, Inject, Param, ParseUUIDPipe, Post, Res, UseGuards } from '@nestjs/common'
 import type { FastifyReply } from 'fastify'
 import { ok, type ExportJobStatusDto, type ReportExportFormat, type SuccessEnvelope } from '@dorutj/contracts'
 import { AuthGuard, CurrentUser, Roles, RolesGuard, type JwtClaims } from '@/modules/auth/index.js'
@@ -7,6 +7,7 @@ import { RequestReportExportUseCase } from '../application/use-cases/request-rep
 import { GetExportJobStatusUseCase } from '../application/use-cases/get-export-job-status.use-case.js'
 import { ReportExportRequest, type ReportExportRequestParams } from './report-export-request.decorator.js'
 
+const ID_PARSE_UUID = new ParseUUIDPipe()
 const HTTP_STATUS_OK = 200
 const HTTP_STATUS_ACCEPTED = 202
 
@@ -32,7 +33,8 @@ export function scopeParamsToActorTenant(
 @Roles('super_admin', 'pharmacy_admin')
 export class ReportExportController {
   public constructor(
-    @Inject(RequestReportExportUseCase) private readonly requestReportExportUseCase: RequestReportExportUseCase,
+    @Inject(RequestReportExportUseCase)
+    private readonly requestReportExportUseCase: RequestReportExportUseCase,
     @Inject(GetExportJobStatusUseCase) private readonly getExportJobStatusUseCase: GetExportJobStatusUseCase,
   ) {}
 
@@ -50,6 +52,7 @@ export class ReportExportController {
       periodDays: body.periodDays,
       params: scopeParamsToActorTenant(body.params, claims),
       actorUserId: claims.sub,
+      actorRole: claims.role,
       ...(body.rows !== undefined && { rows: body.rows }),
       ...(body.columns !== undefined && { columns: body.columns }),
     })
@@ -64,8 +67,11 @@ export class ReportExportController {
   }
 
   @Get('export-jobs/:exportJobId')
-  public async getExportJobStatus(@Param('exportJobId') exportJobId: string): Promise<SuccessEnvelope<ExportJobStatusDto>> {
-    const job = await this.getExportJobStatusUseCase.execute({ exportJobId })
+  public async getExportJobStatus(
+    @Param('exportJobId', ID_PARSE_UUID) exportJobId: string,
+    @CurrentUser() claims: JwtClaims,
+  ): Promise<SuccessEnvelope<ExportJobStatusDto>> {
+    const job = await this.getExportJobStatusUseCase.execute({ exportJobId, actorUserId: claims.sub })
     return ok({ status: job.status, ...(job.downloadUrl !== null && { downloadUrl: job.downloadUrl }) })
   }
 }

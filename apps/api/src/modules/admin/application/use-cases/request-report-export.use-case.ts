@@ -1,6 +1,12 @@
 // export_jobs создаётся ДО постановки в очередь — запись видна немедленно, не после завершения джобы (AC2).
 import { Inject, Injectable } from '@nestjs/common'
-import { ValidationError, isSyncExportPeriod, type ReportExportFormat } from '@dorutj/contracts'
+import {
+  ForbiddenError,
+  ValidationError,
+  isSyncExportPeriod,
+  type ReportExportFormat,
+  type UserRole,
+} from '@dorutj/contracts'
 import { CLOCK, ID_GENERATOR, type Clock, type IdGenerator } from '@/shared-kernel/index.js'
 import {
   EXPORT_JOBS_REPOSITORY,
@@ -20,6 +26,7 @@ export interface RequestReportExportCommand {
   readonly rows?: readonly Record<string, unknown>[]
   readonly columns?: readonly ColumnDef[]
   readonly actorUserId: string | null
+  readonly actorRole: UserRole
 }
 
 export type RequestReportExportResult =
@@ -69,7 +76,13 @@ export class RequestReportExportUseCase {
     return { kind: 'sync', buffer }
   }
 
+  // Данные асинхронного отчёта собирает сервер, и это платформенные отчёты: на экране они тоже только у super_admin.
   private async executeAsync(command: RequestReportExportCommand): Promise<RequestReportExportResult> {
+    if (command.actorRole !== 'super_admin') {
+      throw new ForbiddenError('Only super_admin can export platform reports', {
+        reportType: command.reportType,
+      })
+    }
     const exportJobId = this.idGenerator.next()
     await this.jobsRepository.create({
       id: exportJobId,

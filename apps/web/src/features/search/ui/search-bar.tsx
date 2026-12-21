@@ -122,10 +122,22 @@ export const SearchBar = ({ initialQuery = '' }: SearchBarProps = {}): ReactElem
     }
   }
 
-  const activeOptionId = activeIndex === NO_ACTIVE_OPTION ? undefined : `${listboxId}-option-${String(activeIndex)}`
+  const activeOptionId =
+    activeIndex === NO_ACTIVE_OPTION ? undefined : `${listboxId}-option-${String(activeIndex)}`
 
   return (
     <div className="relative" data-testid="search-bar">
+      <svg
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-ink-muted"
+        width={22}
+        height={22}
+        viewBox="0 0 24 24"
+        fill="none"
+      >
+        <circle cx="11" cy="11" r="7" stroke="currentColor" strokeWidth={2} />
+        <path d="M20 20l-3.5-3.5" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
+      </svg>
       <input
         type="text"
         role="combobox"
@@ -137,7 +149,7 @@ export const SearchBar = ({ initialQuery = '' }: SearchBarProps = {}): ReactElem
         placeholder={t('search.placeholder')}
         value={rawQuery}
         data-testid="search-bar-input"
-        className="w-full rounded-md border border-line bg-surface px-3 py-2 text-sm text-ink"
+        className="h-14 w-full rounded-2xl border-[1.5px] border-line bg-surface pr-4 pl-12 text-base text-ink shadow-sm placeholder:text-ink-muted"
         onChange={(event) => {
           setRawQuery(event.target.value)
           setIsOpen(true)

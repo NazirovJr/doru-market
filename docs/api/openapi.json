@@ -1934,28 +1934,6 @@
         ]
       }
     },
-    "/api/v1/pharmacy-accounts/{id}/request-reactivation": {
-      "post": {
-        "tags": [
-          "PharmacyAccountsPublicController"
-        ],
-        "responses": {
-          "200": {
-            "description": "OK"
-          }
-        },
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ]
-      }
-    },
     "/api/v1/pharmacy-chains": {
       "post": {
         "tags": [
@@ -2016,6 +1994,28 @@
       "post": {
         "tags": [
           "PharmacyChainsPublicController"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/pharmacy-accounts/{id}/request-reactivation": {
+      "post": {
+        "tags": [
+          "PharmacyReactivationController"
         ],
         "responses": {
           "200": {

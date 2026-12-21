@@ -38,15 +38,17 @@ const PharmacyGroupRow = ({
   readonly t: TranslateFunction
 }): ReactElement => (
   <div
-    className="flex items-center justify-between gap-3 rounded-md border border-line p-3"
+    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-line bg-canvas p-3"
     data-testid="checkout-summary-group"
     data-pharmacy-id={group.pharmacyId}
   >
     <div className="min-w-0">
-      <p className="truncate text-sm font-semibold text-ink" data-testid="checkout-summary-group-name">
+      <p className="text-[15px] font-semibold text-ink" data-testid="checkout-summary-group-name">
         {group.pharmacyName ?? t('cart.pharmacy_unknown_name')}
       </p>
-      <p className="text-xs text-ink-muted">{t('checkout.summary.pharmacy_items', { count: group.items.length })}</p>
+      <p className="text-xs text-ink-muted">
+        {t('checkout.summary.pharmacy_items', { count: group.items.length })}
+      </p>
     </div>
     <p className="flex-shrink-0 text-sm font-semibold text-ink" data-testid="checkout-summary-group-subtotal">
       {t('cart.pharmacy_subtotal', { amount: formatCheckoutMoney(group.subtotalDiram, locale) })}
@@ -54,11 +56,18 @@ const PharmacyGroupRow = ({
   </div>
 )
 
-export const OrderSummarySection = ({ pharmacyGroups, locale, t }: OrderSummarySectionProps): ReactElement => {
+export const OrderSummarySection = ({
+  pharmacyGroups,
+  locale,
+  t,
+}: OrderSummarySectionProps): ReactElement => {
   const itemsTotalDiram = sumItemsTotalDiram(pharmacyGroups)
   return (
-    <section data-testid="checkout-order-summary-section">
-      <h2 className="mb-2 text-sm font-semibold text-ink">{t('checkout.summary.title')}</h2>
+    <section
+      data-testid="checkout-order-summary-section"
+      className="rounded-card border border-line bg-surface p-4 shadow-sm"
+    >
+      <h2 className="mb-3 text-base font-bold text-ink">{t('checkout.summary.title')}</h2>
       <div className="flex flex-col gap-2">
         {pharmacyGroups.map((group) => (
           <PharmacyGroupRow key={group.pharmacyId} group={group} locale={locale} t={t} />

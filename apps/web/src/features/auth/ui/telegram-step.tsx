@@ -91,8 +91,8 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
   // Если страница открыта ВНЕ TWA — `disabled` + hint, чтобы пользователь
   // знал, что это НЕ баг, а фича. Стили — `opacity-50` + `cursor-not-allowed`.
   const buttonClasses = twaAvailable
-    ? 'min-h-12 rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
-    : 'min-h-12 rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white opacity-50 cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
+    ? 'min-h-12 py-3.5 rounded-2xl bg-[#229ED9] px-4 py-2 font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
+    : 'min-h-12 py-3.5 cursor-not-allowed rounded-2xl border border-line bg-canvas px-4 py-2 font-semibold text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-primary'
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-2" data-testid="telegram-step">
@@ -111,7 +111,7 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
         <p className="text-xs text-ink-muted">{t('auth.login.telegram_unavailable')}</p>
       )}
       {errorMessage.length > 0 ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="telegram-step-error">
+        <p role="alert" className="text-sm text-brand-danger" data-testid="telegram-step-error">
           {errorMessage}
         </p>
       ) : null}

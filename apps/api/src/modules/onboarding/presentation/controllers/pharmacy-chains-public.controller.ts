@@ -1,6 +1,6 @@
 /**
- * `PharmacyChainsPublicController` (DTJ-064) — публичный (без JWT, `@Public()`)
- * контроллер заявки сети.
+ * `PharmacyChainsPublicController` (DTJ-064) — контроллер заявки сети, вход не обязателен.
+ * Менять уже созданную заявку может только её владелец (`ApplicationAccessService`).
  *
  * Маршруты:
  * - `POST /api/v1/pharmacy-chains` — `SubmitChainApplicationUseCase`
@@ -9,8 +9,18 @@
  *
  * DTJ-066: `POST /:id/submit` добавляется в этот же контроллер.
  */
-import { Body, Controller, HttpCode, HttpStatus, Inject, Ip, Param, ParseUUIDPipe, Post } from '@nestjs/common'
-import { Public } from '@/common/decorators/public.decorator.js'
+import {
+  Body,
+  Controller,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Ip,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from '@nestjs/common'
 import { TenantContext } from '@/common/context/tenant-context.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
 import {
@@ -31,13 +41,19 @@ import {
 import { VerifyChainContactPhoneUseCase } from '@/modules/onboarding/application/use-cases/verify-chain-contact-phone.use-case.js'
 import { SubmitChainForReviewUseCase } from '@/modules/onboarding/application/use-cases/submit-chain-for-review.use-case.js'
 import { OTP_PORT, type OtpPort } from '@/modules/onboarding/application/ports/otp.port.js'
-import { PHARMACY_CHAIN_REPOSITORY, type PharmacyChainRepositoryPort } from '@/modules/onboarding/application/ports/pharmacy-chain.repository.port.js'
+import {
+  PHARMACY_CHAIN_REPOSITORY,
+  type PharmacyChainRepositoryPort,
+} from '@/modules/onboarding/application/ports/pharmacy-chain.repository.port.js'
+import type { ApplicationAccess } from '@/modules/onboarding/application/services/application-access.service.js'
+import { CurrentApplicationAccess } from '../decorators/application-access.decorator.js'
+import { ApplicationAccessGuard } from '../guards/application-access.guard.js'
 
 /** UUID-валидатор для path-параметра (UUID v4 — `crypto.randomUUID()` ниже). */
 const ID_PARSE_UUID = new ParseUUIDPipe({ version: '4' })
 
 @Controller({ path: 'pharmacy-chains', version: '1' })
-@Public()
+@UseGuards(ApplicationAccessGuard)
 export class PharmacyChainsPublicController {
   /* eslint-disable max-params -- NestJS DI: 4 провайдера в конструкторе — стандартная практика фреймворка */
   constructor(
@@ -64,6 +80,7 @@ export class PharmacyChainsPublicController {
   @Post()
   async submit(
     @Body(new ZodValidationPipe(SubmitChainApplicationRequestSchema)) body: SubmitChainApplicationRequest,
+    @CurrentApplicationAccess() access: ApplicationAccess,
   ): Promise<unknown> {
     const input: SubmitChainApplicationInput = {
       id: globalThis.crypto.randomUUID(),
@@ -73,6 +90,7 @@ export class PharmacyChainsPublicController {
       contactPhone: body.contactPhone,
       legalAddress: body.legalAddress,
       isWhitelabelRequested: body.isWhitelabelRequested,
+      access,
     }
     const result = await this.submitChainApplication.execute(input)
     return ok(result)
@@ -118,8 +136,9 @@ export class PharmacyChainsPublicController {
   async submitForReview(
     @Param('id', ID_PARSE_UUID) id: string,
     @Body(new ZodValidationPipe(SubmitChainForReviewRequestSchema)) _body: SubmitChainForReviewRequest,
+    @CurrentApplicationAccess() access: ApplicationAccess,
   ): Promise<unknown> {
-    const result = await this.submitChainForReview.execute({ chainId: id })
+    const result = await this.submitChainForReview.execute({ chainId: id, access })
     return ok(result)
   }
 }
@@ -128,7 +147,9 @@ export class PharmacyChainsPublicController {
 function resolveTenantId(): string {
   const tenantId = TenantContext.get()?.tenantId ?? null
   if (tenantId === null) {
-    throw new Error('PharmacyChainsPublicController: TenantContext не резолвлен, TenantResolutionMiddleware не подключён')
+    throw new Error(
+      'PharmacyChainsPublicController: TenantContext не резолвлен, TenantResolutionMiddleware не подключён',
+    )
   }
   return tenantId
 }

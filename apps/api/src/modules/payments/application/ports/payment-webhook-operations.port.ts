@@ -20,7 +20,9 @@
  */
 import type { PaymentsUnitOfWorkTx } from './orders-facade.port.js'
 
-export const PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY = Symbol.for('@dorutj/payments/payment-webhook-operations-repository')
+export const PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY = Symbol.for(
+  '@dorutj/payments/payment-webhook-operations-repository',
+)
 
 export type { PaymentsUnitOfWorkTx }
 
@@ -30,7 +32,8 @@ export interface OriginalPaymentOperationRef {
 }
 
 /** 1:1 `VerifiedWebhookPayload.type` (`bank-webhook-verifier.port.ts`). */
-export type WebhookOperationType = 'payment_confirmed' | 'payment_failed' | 'refund_confirmed' | 'refund_failed'
+export type WebhookOperationType =
+  'payment_confirmed' | 'payment_failed' | 'refund_confirmed' | 'refund_failed'
 
 /** Объект-параметр (C5, `max-params` ≤3) — поля одной строки `payment_operations`. */
 export interface RecordWebhookEventInput {
@@ -46,11 +49,20 @@ export interface RecordWebhookEventInput {
 
 export interface PaymentWebhookOperationsPort {
   /** Чужой/несуществующий `providerRef` ИЛИ `orders.deleted_at IS NOT NULL` (DTJ-243, SRS-PAY-040)
-   * ⇒ `null` — soft-deleted заказ трактуется КАК неизвестный платёж, той же веткой. */
-  findOrderByProviderRef(providerRef: string, tx?: PaymentsUnitOfWorkTx): Promise<OriginalPaymentOperationRef | null>
+   * ⇒ `null` — soft-deleted заказ трактуется КАК неизвестный платёж, той же веткой. `provider` — банк,
+   * приславший вебхук: счёт, выставленный другим банком, для него тоже неизвестен (аудит H4). */
+  findOrderByProviderRef(
+    providerRef: string,
+    provider: string,
+    tx?: PaymentsUnitOfWorkTx,
+  ): Promise<OriginalPaymentOperationRef | null>
 
   /** `true` — строка ВПЕРВЫЕ создана этим вызовом (обработать бизнес-логику); `false` — `idempotency_key` уже существовал (SKIP). */
   recordEventIfNew(input: RecordWebhookEventInput, tx: PaymentsUnitOfWorkTx): Promise<boolean>
+
+  /** Помечает уже записанное событие как `failed`: банк подтвердил платёж, но мы его не приняли
+   * (сумма не совпала с заказом). Иначе `OrderPaymentStatusAdapter` показал бы покупателю «оплачено». */
+  markEventFailed(bankEventId: string, tx: PaymentsUnitOfWorkTx): Promise<void>
 
   /**
    * (DTJ-243, SRS-PAY-025) — Given `refund_confirmed`/`refund_failed`, ищет РАНЕЕ созданную
@@ -70,5 +82,9 @@ export interface PaymentWebhookOperationsPort {
    * поиском по `(operation_type, provider_ref)` независимо от статуса. См. отчёт сдачи DTJ-243,
    * раздел `disputed`.
    */
-  findRefundOperationRef(providerRef: string, tx?: PaymentsUnitOfWorkTx): Promise<OriginalPaymentOperationRef | null>
+  findRefundOperationRef(
+    providerRef: string,
+    provider: string,
+    tx?: PaymentsUnitOfWorkTx,
+  ): Promise<OriginalPaymentOperationRef | null>
 }

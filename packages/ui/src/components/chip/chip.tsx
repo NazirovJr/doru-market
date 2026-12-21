@@ -23,8 +23,9 @@ const CHIP_PADDING_X_PX = MIN_HIT_AREA_PX / 2 // 24px — см. JSDoc модул
 const CHIP_PADDING_Y_PX = (MIN_HIT_AREA_PX - CHIP_CONTENT_HEIGHT_PX) / 2 // 8px
 const CHIP_FONT_SIZE_PX = 14
 
+// Новый дизайн: выбранный фильтр — тёмный (цвет текста), чтобы не спорить с главной кнопкой бренда.
 const SELECTED_PALETTE: CSSProperties = {
-  background: 'var(--brand-primary)',
+  background: 'var(--brand-text)',
   color: 'var(--brand-surface)',
   border: '1px solid transparent',
 }
@@ -46,8 +47,12 @@ export const Chip = ({ selected, onToggle, children }: ChipProps): ReactElement 
       type="button"
       aria-pressed={selected}
       onClick={onToggle}
-      onFocus={() => { setIsFocused(true) }}
-      onBlur={() => { setIsFocused(false) }}
+      onFocus={() => {
+        setIsFocused(true)
+      }}
+      onBlur={() => {
+        setIsFocused(false)
+      }}
       style={{
         display: 'inline-flex',
         alignItems: 'center',

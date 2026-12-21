@@ -78,7 +78,9 @@ describe('PharmacyApplicationForm (DTJ-436)', () => {
     fireEvent.click(screen.getByTestId('pharmacy-application-submit'))
 
     expect(screen.getAllByText(t('web.pharmacy_application.error.required'))).toHaveLength(9)
-    expect(screen.getByTestId('pharmacy-application-error')).toHaveTextContent(t('web.pharmacy_application.error.summary'))
+    expect(screen.getByTestId('pharmacy-application-error')).toHaveTextContent(
+      t('web.pharmacy_application.error.summary'),
+    )
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -94,7 +96,13 @@ describe('PharmacyApplicationForm (DTJ-436)', () => {
 
   it('успешная отправка: сеть → аптека → submit, затем экран успеха с номером заявки', async () => {
     const fetchMock = stubFetch((url) => {
-      if (url.endsWith('/pharmacy-chains')) return Promise.resolve(json({ data: { id: '11111111-1111-4111-8111-111111111111' } }, 201))
+      if (url.endsWith('/pharmacy-chains'))
+        return Promise.resolve(
+          json(
+            { data: { id: '11111111-1111-4111-8111-111111111111', applicationToken: 'owner-token' } },
+            201,
+          ),
+        )
       if (url.endsWith('/pharmacy-accounts')) return Promise.resolve(json({ data: { id: 'pharm-1' } }, 201))
       return Promise.resolve(json({ data: {} }))
     })
@@ -106,6 +114,10 @@ describe('PharmacyApplicationForm (DTJ-436)', () => {
     expect(await screen.findByTestId('pharmacy-application-success')).toHaveTextContent('pharm-1')
     expect(fetchMock).toHaveBeenCalledTimes(3)
     expect(fetchMock.mock.calls[2]?.[0]).toContain('/pharmacy-accounts/pharm-1/submit')
+    const sentTokens = fetchMock.mock.calls.map(([, init]) =>
+      new Headers(init?.headers).get('x-application-token'),
+    )
+    expect(sentTokens).toEqual([null, 'owner-token', 'owner-token'])
     fireEvent.click(screen.getByRole('button', { name: t('web.pharmacy_application.success.cta') }))
     expect(screen.getByTestId('home')).toBeInTheDocument()
   })
@@ -115,7 +127,12 @@ describe('PharmacyApplicationForm (DTJ-436)', () => {
     stubFetch((url) => {
       if (url.endsWith('/pharmacy-chains')) {
         chainCalls += 1
-        return Promise.resolve(json({ data: { id: '11111111-1111-4111-8111-111111111111' } }, 201))
+        return Promise.resolve(
+          json(
+            { data: { id: '11111111-1111-4111-8111-111111111111', applicationToken: 'owner-token' } },
+            201,
+          ),
+        )
       }
       return Promise.resolve(json({ error: { code: 'X' } }, 500))
     })
@@ -124,7 +141,9 @@ describe('PharmacyApplicationForm (DTJ-436)', () => {
 
     fireEvent.click(screen.getByTestId('pharmacy-application-submit'))
     await waitFor(() => {
-      expect(screen.getByTestId('pharmacy-application-error')).toHaveTextContent(t('web.pharmacy_application.error.submit'))
+      expect(screen.getByTestId('pharmacy-application-error')).toHaveTextContent(
+        t('web.pharmacy_application.error.submit'),
+      )
     })
     fireEvent.click(screen.getByTestId('pharmacy-application-submit'))
     await waitFor(() => {

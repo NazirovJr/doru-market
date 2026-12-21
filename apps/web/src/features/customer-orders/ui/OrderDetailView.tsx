@@ -15,7 +15,10 @@ export interface OrderDetailViewProps {
   readonly supportSlot?: ReactNode
 }
 
-function buildTimelineSteps(order: CustomerOrderDetailDto, t: TranslateFunction): readonly OrderTimelineStep[] {
+function buildTimelineSteps(
+  order: CustomerOrderDetailDto,
+  t: TranslateFunction,
+): readonly OrderTimelineStep[] {
   const last = order.statusHistory.length - 1
   return order.statusHistory.map((entry, index) => ({
     status: entry.status,
@@ -26,7 +29,15 @@ function buildTimelineSteps(order: CustomerOrderDetailDto, t: TranslateFunction)
   }))
 }
 
-const Section = ({ title, children, testId }: { readonly title: string; readonly children: ReactNode; readonly testId: string }): ReactElement => (
+const Section = ({
+  title,
+  children,
+  testId,
+}: {
+  readonly title: string
+  readonly children: ReactNode
+  readonly testId: string
+}): ReactElement => (
   <Card>
     <section className="flex flex-col gap-2" data-testid={testId}>
       <h2 className="m-0 text-base font-semibold text-ink">{title}</h2>
@@ -35,42 +46,84 @@ const Section = ({ title, children, testId }: { readonly title: string; readonly
   </Card>
 )
 
-const Row = ({ label, value, strong = false }: { readonly label: string; readonly value: string; readonly strong?: boolean }): ReactElement => (
-  <div className={`flex items-baseline justify-between gap-3 text-sm ${strong ? 'font-semibold text-ink' : 'text-ink-muted'}`}>
+const Row = ({
+  label,
+  value,
+  strong = false,
+}: {
+  readonly label: string
+  readonly value: string
+  readonly strong?: boolean
+}): ReactElement => (
+  <div
+    className={`flex items-baseline justify-between gap-3 text-sm ${strong ? 'font-semibold text-ink' : 'text-ink-muted'}`}
+  >
     <span>{label}</span>
     <span className="text-right text-ink">{value}</span>
   </div>
 )
 
-const ItemsSection = ({ order, locale, t }: { readonly order: CustomerOrderDetailDto; readonly locale: Locale; readonly t: TranslateFunction }): ReactElement => (
+const ItemsSection = ({
+  order,
+  locale,
+  t,
+}: {
+  readonly order: CustomerOrderDetailDto
+  readonly locale: Locale
+  readonly t: TranslateFunction
+}): ReactElement => (
   <Section title={t('customer.orders.detail.items_title')} testId="order-items">
     <ul className="m-0 flex list-none flex-col gap-2 p-0">
       {order.items.map((item) => (
-        <li key={item.id} className="flex items-baseline justify-between gap-3 text-sm" data-testid="order-item-row">
+        <li
+          key={item.id}
+          className="flex items-baseline justify-between gap-3 text-sm"
+          data-testid="order-item-row"
+        >
           <span className="min-w-0 flex-1 break-words text-ink">{item.medicineName}</span>
           <span className="shrink-0 text-ink-muted">
-            {t('customer.orders.detail.item_line', { quantity: item.quantity, price: formatMoney(item.unitPriceDiram, locale) })}
+            {t('customer.orders.detail.item_line', {
+              quantity: item.quantity,
+              price: formatMoney(item.unitPriceDiram, locale),
+            })}
           </span>
         </li>
       ))}
     </ul>
     <Row label={t('customer.orders.detail.subtotal')} value={formatMoney(order.itemsTotalDiram, locale)} />
-    <Row label={t('customer.orders.detail.delivery_fee')} value={formatMoney(order.deliveryFeeDiram, locale)} />
-    <Row label={t('customer.orders.detail.total')} value={formatMoney(order.totalAmountDiram, locale)} strong />
+    <Row
+      label={t('customer.orders.detail.delivery_fee')}
+      value={formatMoney(order.deliveryFeeDiram, locale)}
+    />
+    <Row
+      label={t('customer.orders.detail.total')}
+      value={formatMoney(order.totalAmountDiram, locale)}
+      strong
+    />
   </Section>
 )
 
-const DetailContent = ({ order, supportSlot }: { readonly order: CustomerOrderDetailDto; readonly supportSlot: ReactNode }): ReactElement => {
+const DetailContent = ({
+  order,
+  supportSlot,
+}: {
+  readonly order: CustomerOrderDetailDto
+  readonly supportSlot: ReactNode
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   return (
     <div className="flex flex-col gap-4" data-testid="order-detail">
       <header className="flex flex-col gap-1">
         <div className="flex items-start justify-between gap-2">
-          <h1 className="m-0 text-lg font-semibold text-ink">{t('customer.orders.detail.title', { orderNumber: order.orderNumber })}</h1>
+          <h1 className="m-0 text-[22px] leading-tight font-extrabold tracking-tight text-ink">
+            {t('customer.orders.detail.title', { orderNumber: order.orderNumber })}
+          </h1>
           <OrderStatusBadge status={order.status} />
         </div>
-        <span className="text-sm text-ink-muted">{t('customer.orders.detail.created_at', { date: formatDate(new Date(order.createdAt)) })}</span>
+        <span className="text-sm text-ink-muted">
+          {t('customer.orders.detail.created_at', { date: formatDate(new Date(order.createdAt)) })}
+        </span>
       </header>
       <OrderActions orderId={order.id} actions={order.actions} supportSlot={supportSlot} />
       <Section title={t('customer.orders.detail.timeline_title')} testId="order-timeline">
@@ -81,7 +134,9 @@ const DetailContent = ({ order, supportSlot }: { readonly order: CustomerOrderDe
         <Section title={t('customer.orders.detail.pharmacy_title')} testId="order-pharmacy">
           <p className="m-0 text-sm font-semibold text-ink">{order.pharmacy.name}</p>
           <p className="m-0 text-sm text-ink-muted">{order.pharmacy.address}</p>
-          <a href={`tel:${order.pharmacy.phone}`} className="text-sm text-brand-primary">{order.pharmacy.phone}</a>
+          <a href={`tel:${order.pharmacy.phone}`} className="text-sm text-brand-primary">
+            {order.pharmacy.phone}
+          </a>
         </Section>
       )}
       <Section title={t('customer.orders.detail.delivery_address')} testId="order-delivery">
@@ -113,13 +168,21 @@ export const OrderDetailView = ({ orderId, supportSlot }: OrderDetailViewProps):
       return (
         <div data-testid="order-detail-not-found">
           <EmptyState t={t} titleKey="customer.orders.detail.not_found" />
-          <Link to="/orders" className="block text-center text-sm text-brand-primary">{t('customer.orders.detail.back')}</Link>
+          <Link to="/orders" className="block text-center text-sm text-brand-primary">
+            {t('customer.orders.detail.back')}
+          </Link>
         </div>
       )
     }
     return (
       <div data-testid="order-detail-error">
-        <ErrorState t={t} titleKey="ux.error.generic_500" onRetry={() => { void query.refetch() }} />
+        <ErrorState
+          t={t}
+          titleKey="ux.error.generic_500"
+          onRetry={() => {
+            void query.refetch()
+          }}
+        />
       </div>
     )
   }

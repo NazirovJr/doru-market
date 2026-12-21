@@ -49,7 +49,7 @@ describe('AppLayout (smoke)', () => {
     expect(within(nav).getByRole('link', { name: 'Ҷустуҷӯ' })).toHaveAttribute('href', '/search')
     expect(within(nav).getByRole('link', { name: 'Харита' })).toHaveAttribute('href', '/map')
     expect(within(nav).getByRole('link', { name: 'Дастгирӣ' })).toHaveAttribute('href', '/support')
-    expect(within(nav).getByTestId('header-login-link')).toHaveAttribute('href', '/login')
+    expect(screen.getByTestId('header-login-link')).toHaveAttribute('href', '/login')
   })
 
   it('смена языка обновляет подписи и <html lang>', () => {
@@ -59,12 +59,23 @@ describe('AppLayout (smoke)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'RU' }))
 
     expect(document.documentElement.lang).toBe('ru')
-    expect(screen.getByRole('link', { name: 'Поиск' })).toBeInTheDocument()
+    expect(within(screen.getByTestId('main-nav')).getByRole('link', { name: 'Поиск' })).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('bottom-tabbar')).getByRole('link', { name: 'Поиск' }),
+    ).toBeInTheDocument()
   })
 
   it('в шапке есть ссылка на корзину', () => {
     renderLayout()
 
     expect(screen.getByTestId('header-cart-link')).toHaveAttribute('href', '/cart')
+  })
+
+  it('нижнее меню: Главная, Поиск, Корзина, Мои заказы', () => {
+    renderLayout()
+
+    const links = within(screen.getByTestId('bottom-tabbar')).getAllByRole('link')
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/', '/search', '/cart', '/orders'])
+    expect(links[0]).toHaveTextContent('Асосӣ')
   })
 })
