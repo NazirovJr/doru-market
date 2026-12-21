@@ -6,6 +6,7 @@ import {
   downloadImportErrorReport,
   progressFromBatches,
   useImportBatchesPolling,
+  useRefreshInventoryOnImportComplete,
 } from '@/features/inventory-bulk/api/use-excel-import'
 
 export interface ImportProgressBarProps {
@@ -20,13 +21,16 @@ export const ImportProgressBar = ({ sourceUploadId }: ImportProgressBarProps): R
   const batchesQuery = useImportBatchesPolling(sourceUploadId)
   const batches = batchesQuery.data
   const progress = progressFromBatches(batches)
+  useRefreshInventoryOnImportComplete(progress.isComplete)
   const acceptedRows = (batches ?? []).reduce((sum, batch) => sum + batch.acceptedRows, 0)
   const totalRows = (batches ?? []).reduce((sum, batch) => sum + batch.totalRows, 0)
   const rejectedRows = (batches ?? []).reduce((sum, batch) => sum + batch.rejectedRows, 0)
 
   function handleDownloadErrorReport(): void {
     setReportError(false)
-    downloadImportErrorReport(sourceUploadId).catch(() => { setReportError(true) })
+    downloadImportErrorReport(sourceUploadId).catch(() => {
+      setReportError(true)
+    })
   }
 
   return (
@@ -51,7 +55,12 @@ export const ImportProgressBar = ({ sourceUploadId }: ImportProgressBarProps): R
           </p>
           {progress.hasErrors ? (
             <div>
-              <Button type="button" variant="ghost" onClick={handleDownloadErrorReport} data-testid="import-download-error-report">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={handleDownloadErrorReport}
+                data-testid="import-download-error-report"
+              >
                 {t('pharmacy.inventory.bulk_edit.progress_download_error_report')}
               </Button>
               {reportError ? (
