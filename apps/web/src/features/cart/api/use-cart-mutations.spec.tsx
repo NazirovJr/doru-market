@@ -44,6 +44,7 @@ const BASE_CART: CartView = {
       quantity: 2,
       priceDiram: 500,
       availableQuantity: 5,
+      isPrescriptionRequired: false,
       addedAt: 'x',
     },
   ],

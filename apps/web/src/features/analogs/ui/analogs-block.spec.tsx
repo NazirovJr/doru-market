@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { formatMoney } from '@dorutj/i18n'
+import * as productEvents from '@/shared/analytics/product-events'
 import { LocaleProvider } from '@/shared/config/locale-provider'
 import { AnalogsBlock } from './analogs-block'
 import type { AnalogsDataDto } from '../api/use-analogs-query'
@@ -73,14 +74,24 @@ describe('AnalogsBlock (DTJ-104)', () => {
     const data = buildData({
       titleKey: 'catalog.analogs.title_savings',
       savingsDiram: 6500,
-      items: [{ medicineId: 'a1', tradeName: 'Аналог', manufacturerName: 'Завод', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'Аналог',
+          manufacturerName: 'Завод',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
     renderBlock()
 
     await waitFor(() => {
-      expect(screen.getByTestId('analogs-savings-banner')).toHaveTextContent(`${formatMoney(6500, 'tj')} сарфа кунед`)
+      expect(screen.getByTestId('analogs-savings-banner')).toHaveTextContent(
+        `${formatMoney(6500, 'tj')} сарфа кунед`,
+      )
     })
   })
 
@@ -88,7 +99,15 @@ describe('AnalogsBlock (DTJ-104)', () => {
     const data = buildData({
       titleKey: 'catalog.analogs.title_neutral',
       savingsDiram: null,
-      items: [{ medicineId: 'a1', tradeName: 'Аналог', manufacturerName: 'Завод', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'Аналог',
+          manufacturerName: 'Завод',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
@@ -107,7 +126,15 @@ describe('AnalogsBlock (DTJ-104)', () => {
       titleKey: 'catalog.analogs.title_savings',
       savingsDiram: 6500,
       disclaimer: 'ДИСКЛЕЙМЕР-А',
-      items: [{ medicineId: 'a1', tradeName: 'X', manufacturerName: 'Y', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'X',
+          manufacturerName: 'Y',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
@@ -124,7 +151,15 @@ describe('AnalogsBlock (DTJ-104)', () => {
       titleKey: 'catalog.analogs.title_neutral',
       savingsDiram: null,
       disclaimer: 'ДИСКЛЕЙМЕР-Б',
-      items: [{ medicineId: 'a1', tradeName: 'X', manufacturerName: 'Y', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'X',
+          manufacturerName: 'Y',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
@@ -137,7 +172,12 @@ describe('AnalogsBlock (DTJ-104)', () => {
   })
 
   it('3c. TC-CAT-015 (расширено указанием CTO): дисклеймер в DOM даже при ПУСТОМ items — блок не скрывается целиком', async () => {
-    const data = buildData({ titleKey: 'catalog.analogs.title_neutral', savingsDiram: null, disclaimer: 'ДИСКЛЕЙМЕР-В', items: [] })
+    const data = buildData({
+      titleKey: 'catalog.analogs.title_neutral',
+      savingsDiram: null,
+      disclaimer: 'ДИСКЛЕЙМЕР-В',
+      items: [],
+    })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
     renderBlock()
@@ -154,8 +194,20 @@ describe('AnalogsBlock (DTJ-104)', () => {
       titleKey: 'catalog.analogs.title_neutral',
       savingsDiram: null,
       items: [
-        { medicineId: 'otc-1', tradeName: 'OTC-товар', manufacturerName: 'Завод А', cheapestOffer: rxOffer, isPrescriptionRequired: false },
-        { medicineId: 'rx-1', tradeName: 'Rx-товар', manufacturerName: 'Завод Б', cheapestOffer: rxOffer, isPrescriptionRequired: true },
+        {
+          medicineId: 'otc-1',
+          tradeName: 'OTC-товар',
+          manufacturerName: 'Завод А',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+        {
+          medicineId: 'rx-1',
+          tradeName: 'Rx-товар',
+          manufacturerName: 'Завод Б',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: true,
+        },
       ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
@@ -204,5 +256,32 @@ describe('AnalogsBlock (DTJ-104)', () => {
       expect(screen.queryByTestId('analogs-block-skeleton')).not.toBeInTheDocument()
     })
     expect(screen.queryByTestId('analogs-block')).not.toBeInTheDocument()
+  })
+
+  it('воронка: показ каждой карточки — один раз, клик и «В корзину» — клик по аналогу', async () => {
+    const track = vi.spyOn(productEvents, 'trackProductEvent').mockImplementation(() => undefined)
+    const data = buildData({
+      items: ['a1', 'a2'].map((medicineId) => ({
+        medicineId,
+        tradeName: `Аналог ${medicineId}`,
+        manufacturerName: 'Завод',
+        cheapestOffer: rxOffer,
+        isPrescriptionRequired: false,
+      })),
+    })
+    stubFetch(() => Promise.resolve(jsonResponse({ data })))
+    renderBlock()
+    fireEvent.click(await screen.findByText('Аналог a1'))
+    fireEvent.click(screen.getAllByRole('button')[1]!)
+
+    const base = { referenceMedicineId: MEDICINE_ID }
+    expect(track.mock.calls.map(([event]) => event)).toEqual([
+      { eventType: 'analog_shown', medicineId: 'a1', ...base },
+      { eventType: 'analog_shown', medicineId: 'a2', ...base },
+      { eventType: 'analog_clicked', medicineId: 'a1', ...base },
+      { eventType: 'analog_clicked', medicineId: 'a2', ...base },
+    ])
+    expect(onAddToCart).toHaveBeenLastCalledWith('a2', rxOffer.pharmacyId)
+    track.mockRestore()
   })
 })

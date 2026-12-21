@@ -29,6 +29,11 @@ function stubFetch(impl: FetchImpl): ReturnType<typeof vi.fn<FetchImpl>> {
   return fetchMock
 }
 
+/** Без событий аналитики: они уходят в ту же `fetch` своей пачкой. */
+function countSearchCalls(fetchMock: ReturnType<typeof vi.fn<FetchImpl>>): number {
+  return fetchMock.mock.calls.filter(([url]) => url.startsWith(searchUrl)).length
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status })
 }
@@ -125,26 +130,30 @@ describe('SearchResultsPage (DTJ-193)', () => {
   })
 
   it('4. сетевая ошибка — баннер + кнопка "Повторить" запускает повторный fetch', async () => {
-    const fetchMock = stubFetch(() => Promise.resolve(jsonResponse({ error: { code: 'UNKNOWN_ERROR' } }, 500)))
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(jsonResponse({ error: { code: 'UNKNOWN_ERROR' } }, 500)),
+    )
 
     renderSearchPage('/search?text=аспирин')
 
     await waitFor(() => {
       expect(screen.getByTestId('search-results-error')).toBeInTheDocument()
     })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(countSearchCalls(fetchMock)).toBe(1)
 
     fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ data: [] })))
     fireEvent.click(screen.getByTestId('search-results-retry'))
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(countSearchCalls(fetchMock)).toBe(2)
     })
   })
 
   it('5. деградация поиска (SRS-CAT-075/TC-CAT-025) — HTTP 503 показывает ОТДЕЛЬНЫЙ баннер, не generic-ошибку', async () => {
     stubFetch(() =>
-      Promise.resolve(jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 503)),
+      Promise.resolve(
+        jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 503),
+      ),
     )
 
     renderSearchPage('/search?text=аспирин')
@@ -173,7 +182,10 @@ describe('SearchResultsPage (DTJ-193)', () => {
         return Promise.resolve(jsonResponse({ data: [resultItem('page2-item')] }))
       }
       return Promise.resolve(
-        jsonResponse({ data: [resultItem('page1-item')], meta: { pagination: { nextCursor: 'c2', hasMore: true, limit: 20 } } }),
+        jsonResponse({
+          data: [resultItem('page1-item')],
+          meta: { pagination: { nextCursor: 'c2', hasMore: true, limit: 20 } },
+        }),
       )
     })
 
@@ -189,7 +201,9 @@ describe('SearchResultsPage (DTJ-193)', () => {
     await waitFor(() => {
       expect(screen.getAllByTestId('search-result-card')).toHaveLength(2)
     })
-    expect(fetchMock.mock.calls.some(([url]) => url.startsWith(`${searchUrl}?`) && url.includes('cursor=c2'))).toBe(true)
+    expect(
+      fetchMock.mock.calls.some(([url]) => url.startsWith(`${searchUrl}?`) && url.includes('cursor=c2')),
+    ).toBe(true)
     expect(screen.queryByTestId('search-results-load-more')).not.toBeInTheDocument()
   })
 
@@ -234,7 +248,19 @@ describe('SearchResultsPage — путь покупки (DTJ-440)', () => {
     const fetchMock = stubFetch((url) =>
       Promise.resolve(
         url.includes('/cart/items')
-          ? jsonResponse({ data: { id: 'ci1', cartId: 'c1', medicineId: 'otc', pharmacyId: 'ph1', quantity: 1, addedAt: 'x' } }, 201)
+          ? jsonResponse(
+              {
+                data: {
+                  id: 'ci1',
+                  cartId: 'c1',
+                  medicineId: 'otc',
+                  pharmacyId: 'ph1',
+                  quantity: 1,
+                  addedAt: 'x',
+                },
+              },
+              201,
+            )
           : jsonResponse({ data: [resultItem('otc')] }),
       ),
     )
@@ -246,7 +272,11 @@ describe('SearchResultsPage — путь покупки (DTJ-440)', () => {
       expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/api/v1/cart/items'))).toBe(true)
     })
     const addCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/api/v1/cart/items'))
-    expect(JSON.parse(addCall?.[1]?.body as string)).toEqual({ medicineId: 'otc', pharmacyId: 'ph1', quantity: 1 })
+    expect(JSON.parse(addCall?.[1]?.body as string)).toEqual({
+      medicineId: 'otc',
+      pharmacyId: 'ph1',
+      quantity: 1,
+    })
     expect(await screen.findByText(t('cart.added_toast'))).toBeInTheDocument()
     expect(screen.queryByTestId('medicine-route')).not.toBeInTheDocument()
   })
@@ -259,19 +289,25 @@ describe('SearchResultsPage — путь покупки (DTJ-440)', () => {
         },
       },
     })
-    const fetchMock = stubFetch(() => Promise.resolve(jsonResponse({ data: [resultItem('otc'), resultItem('no-offer')] })))
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(jsonResponse({ data: [resultItem('otc'), resultItem('no-offer')] })),
+    )
 
     renderSearchPage('/search?text=аспирин')
     fireEvent.click(await screen.findByRole('button', { name: t('catalog.geo.request_cta') }))
 
     await waitFor(() => {
-      expect(fetchMock.mock.calls.some(([url]) => url.includes('lat=38.56') && url.includes('lon=68.787'))).toBe(true)
+      expect(
+        fetchMock.mock.calls.some(([url]) => url.includes('lat=38.56') && url.includes('lon=68.787')),
+      ).toBe(true)
     })
     await waitFor(() => {
       const cards = screen.getAllByTestId('search-result-card')
       expect(cards.find((card) => card.dataset.medicineId === 'no-offer')).toHaveClass('opacity-60')
     })
-    expect(screen.getAllByTestId('search-result-card').find((card) => card.dataset.medicineId === 'otc')).not.toHaveClass('opacity-60')
+    expect(
+      screen.getAllByTestId('search-result-card').find((card) => card.dataset.medicineId === 'otc'),
+    ).not.toHaveClass('opacity-60')
   })
 
   it('13. геолокация запрещена — понятное сообщение, поиск работает без координат', async () => {
@@ -289,5 +325,35 @@ describe('SearchResultsPage — путь покупки (DTJ-440)', () => {
 
     expect(await screen.findByText(t('catalog.geo.denied'))).toBeInTheDocument()
     expect(fetchMock.mock.calls.every(([url]) => !url.includes('lat='))).toBe(true)
+  })
+
+  it('?categoryId= — запрос уходит фильтром без текста, в заголовке имя вложенной категории', async () => {
+    const tree = [
+      {
+        id: 1,
+        slug: 'root',
+        name: { tj: 'Реша', ru: 'Корень', en: 'Root' },
+        children: [{ id: 7, slug: 'pain', name: { tj: 'Дард', ru: 'Боль', en: 'Pain' }, children: [] }],
+      },
+    ]
+    const fetchMock = stubFetch((url) =>
+      Promise.resolve(jsonResponse({ data: url.includes('/categories') ? tree : [resultItem('m1')] })),
+    )
+    renderSearchPage('/search?categoryId=7')
+
+    expect(await screen.findByTestId('search-results-list')).toBeInTheDocument()
+    expect(await screen.findByTestId('search-results-category')).toHaveTextContent('Дард')
+    const url = new URL(
+      fetchMock.mock.calls.map(([input]) => input).find((input) => input.startsWith(searchUrl))!,
+    )
+    expect(url.searchParams.get('filters.categoryId')).toBe('7')
+    expect(url.searchParams.get('text')).toBe('')
+  })
+
+  it('мусор в ?categoryId= — то же, что пустой запрос, сеть не трогаем', () => {
+    const fetchMock = stubFetch(() => Promise.resolve(jsonResponse({ data: [] })))
+    renderSearchPage('/search?categoryId=abc')
+    expect(screen.getByTestId('search-results-no-query')).toBeInTheDocument()
+    expect(countSearchCalls(fetchMock)).toBe(0)
   })
 })

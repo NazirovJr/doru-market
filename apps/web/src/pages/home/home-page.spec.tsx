@@ -60,7 +60,9 @@ describe('HomePage (DTJ-192, SRS-CAT-001)', () => {
     expect(home.querySelector('h1')).not.toBeNull()
     const quick = screen.getByTestId('home-quick-map')
     expect(searchBar.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(home.querySelector('h1')?.compareDocumentPosition(searchBar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(home.querySelector('h1')?.compareDocumentPosition(searchBar)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('быстрые ссылки ведут на карту, поддержку и заявку аптеки', () => {
@@ -78,6 +80,8 @@ describe('HomePage (DTJ-192, SRS-CAT-001)', () => {
 
     const items = await screen.findAllByTestId('home-category')
     expect(items.map((item) => item.textContent)).toEqual(['Дард', 'Шамолхӯрӣ'])
+    // Поиск по названию категории ничего не находит — плитка ведёт на фильтр по id.
+    expect(items[0]?.getAttribute('href')).toMatch(/^\/search\?categoryId=\d+$/)
   })
 
   it('пустой или недоступный список категорий не ломает экран и не рисует блок', async () => {

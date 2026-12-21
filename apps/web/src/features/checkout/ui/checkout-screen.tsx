@@ -1,14 +1,17 @@
-import { useCallback, type ReactElement } from 'react'
+import { useCallback, useMemo, type ReactElement } from 'react'
 import { useNavigate, type NavigateFunction } from 'react-router'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
-import type { CartPharmacyGroupDto } from '@dorutj/contracts'
+import { ErrorCode, type CartPharmacyGroupDto } from '@dorutj/contracts'
+import { PrescriptionNotice, splitByPrescription, type CartSplit } from '@/entities/cart'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useAuthStore } from '@/shared/api/auth-store'
 import type { HttpError } from '@/shared/api/http-client'
+import type { CheckoutCartSummary } from '../api/checkout-cart.api'
 import { useCheckoutCart } from '../api/use-checkout-cart'
 import { useCreateOrder } from '../api/use-create-order'
 import { useCheckoutForm } from '../model/use-checkout-form'
 import { buildCreateOrderInput } from '../model/build-create-order-input'
+import { listExcludedCartItems } from '../model/list-excluded-cart-items'
 import { OrderSummarySection } from './order-summary-section'
 import { AddressPickerSection, type SavedAddressOption } from './address-picker-section'
 import { PaymentMethodSection } from './payment-method-section'
@@ -39,6 +42,14 @@ const SAVED_ADDRESSES: readonly SavedAddressOption[] = [] // см. JSDoc address
 
 function buildPharmacyNameById(groups: readonly CartPharmacyGroupDto[]): ReadonlyMap<string, string | null> {
   return new Map(groups.map((group) => [group.pharmacyId, group.pharmacyName]))
+}
+
+function splitCart(cart: CheckoutCartSummary | undefined): CartSplit {
+  return splitByPrescription(cart?.items ?? [], cart?.pharmacyGroups ?? [])
+}
+
+function isReadyToSubmit(form: ReturnType<typeof useCheckoutForm>, orderableCount: number): boolean {
+  return form.isValid && !form.isSubmitting && orderableCount > 0
 }
 
 const CheckoutUnauthenticated = ({
@@ -120,7 +131,11 @@ const SubmitErrorBanner = ({
 }): ReactElement | null =>
   error === null ? null : (
     <p role="alert" data-testid="checkout-submit-error" className="text-sm text-brand-danger">
-      {t('ux.error.generic_500')}
+      {t(
+        error.code === (ErrorCode.NO_ORDERABLE_ITEMS as string)
+          ? 'checkout.error.no_orderable_items'
+          : 'ux.error.generic_500',
+      )}
     </p>
   )
 
@@ -155,12 +170,17 @@ export const CheckoutScreen = (): ReactElement => {
   const createOrder = useCreateOrder()
   const form = useCheckoutForm(createOrder.invalidateIdempotencyKey)
 
+  const cart = cartQuery.data
+  const { orderableItems, orderableGroups, prescriptionItems } = useMemo(() => splitCart(cart), [cart])
+
   const handleRetry = useCallback(() => {
     void cartQuery.refetch()
   }, [cartQuery])
 
+  const canSubmit = isReadyToSubmit(form, orderableItems.length)
+
   const handleSubmit = useCallback(() => {
-    if (!form.isValid || cartQuery.data === undefined) {
+    if (!canSubmit) {
       return
     }
     // SRS-UX-050/AC1: мьютекс синхронный — второй быстрый клик видит `false` и не доходит до
@@ -168,9 +188,9 @@ export const CheckoutScreen = (): ReactElement => {
     if (!form.trySubmit()) {
       return
     }
-    const cartItemIds = cartQuery.data.items.map((item) => item.id)
+    const cartItemIds = orderableItems.map((item) => item.id)
     const input = buildCreateOrderInput(
-      { state: form.state, cartItemIds, pharmacyGroups: cartQuery.data.pharmacyGroups },
+      { state: form.state, cartItemIds, pharmacyGroups: orderableGroups },
       t,
     )
     if (input === null) {
@@ -178,7 +198,7 @@ export const CheckoutScreen = (): ReactElement => {
       return
     }
     createOrder.submit(input, { onSettled: form.finishSubmit })
-  }, [form, cartQuery.data, createOrder, t])
+  }, [canSubmit, form, orderableItems, orderableGroups, createOrder, t])
 
   if (!isAuthenticated) {
     return <CheckoutUnauthenticated t={t} onLogin={goLogin} />
@@ -196,6 +216,7 @@ export const CheckoutScreen = (): ReactElement => {
     return (
       <CheckoutResultSection
         result={createOrder.data}
+        excludedItems={listExcludedCartItems(cartQuery.data.items, createOrder.data.excludedItems)}
         pharmacyNameById={buildPharmacyNameById(cartQuery.data.pharmacyGroups)}
         locale={locale}
         onContinue={goHome}
@@ -210,7 +231,8 @@ export const CheckoutScreen = (): ReactElement => {
       <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-ink">
         {t('checkout.title')}
       </h1>
-      <OrderSummarySection pharmacyGroups={cartQuery.data.pharmacyGroups} locale={locale} t={t} />
+      <PrescriptionNotice items={prescriptionItems} hasOrderableItems={orderableItems.length > 0} t={t} />
+      <OrderSummarySection pharmacyGroups={orderableGroups} locale={locale} t={t} />
       <AddressPickerSection
         state={form.state}
         validation={form.validation}
@@ -230,7 +252,7 @@ export const CheckoutScreen = (): ReactElement => {
       <button
         type="button"
         data-testid="checkout-submit-cta"
-        disabled={!form.isValid || form.isSubmitting}
+        disabled={!canSubmit}
         onClick={handleSubmit}
         className="inline-flex min-h-12 py-3.5 items-center justify-center gap-2 rounded-2xl bg-brand-primary px-6 text-base font-bold text-white shadow-sm hover:bg-brand-primary-hover disabled:opacity-40"
       >

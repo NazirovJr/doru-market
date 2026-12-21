@@ -35,6 +35,7 @@
  * @see tickets/ep05-search-map/DTJ-185.md
  */
 import { sql, type SQL } from 'drizzle-orm'
+import { categories } from '@/db/schema/categories.js'
 import { medicines } from '@/db/schema/medicines.js'
 import { pharmacyInventory } from '@/db/schema/pharmacy-inventory.js'
 import { pharmacies } from '@/db/schema/pharmacies.js'
@@ -84,8 +85,7 @@ export interface SearchFiltersParams {
 }
 
 export type SearchCandidatesMode =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'browsing' }
+  { readonly kind: 'text'; readonly text: string } | { readonly kind: 'browsing' }
 
 export interface SearchQueryParams {
   readonly tenantId: string
@@ -126,11 +126,23 @@ export function isBarcodeShaped(text: string): boolean {
 
 // ─── Фрагменты: видимость, tenant-скоуп, гео, время работы ────────────────────────────
 
+/**
+ * Категория вместе со всеми вложенными: препараты привязаны и к корневым, и к дочерним категориям, а
+ * плитка на главной ведёт на корневую. `UNION` без `ALL` не зациклится на ошибочном `parent_id`.
+ */
+function categorySubtreeQuery(categoryId: number): SQL {
+  return sql`WITH RECURSIVE subtree AS (
+    SELECT id FROM ${categories} WHERE id = ${categoryId}
+    UNION
+    SELECT child.id FROM ${categories} child JOIN subtree ON child.parent_id = subtree.id
+  ) SELECT id FROM subtree`
+}
+
 /** SRS-CAT-055 первый рубеж + доп. фильтры candidates. Переиспользует `postgres-suggest.sql.ts` (Ж12). */
 function buildCandidatesFilterFragment(filters: SearchFiltersParams, tenantId: string): SQL {
   return sql`${buildMedicinesVisibilityCondition()}
     AND ${hardOfferVisibilityCondition(tenantId)}
-    ${filters.categoryId === undefined ? sql`` : sql`AND ${medicines.categoryId} = ${filters.categoryId}`}
+    ${filters.categoryId === undefined ? sql`` : sql`AND ${medicines.categoryId} IN (${categorySubtreeQuery(filters.categoryId)})`}
     ${
       filters.isPrescriptionRequired === undefined
         ? sql``
@@ -225,7 +237,10 @@ function buildOffersFilterFragment(params: SearchQueryParams): SQL {
 // ─── Текстовая релевантность (SRS-CAT-019) ─────────────────────────────────────────────
 
 /** `clamp((similarity - floor) / range, 0, 1)` — SRS-CAT-019 п.3. */
-function trigramRelevanceExpr(column: typeof medicines.tradeName | typeof medicines.innName, text: string): SQL {
+function trigramRelevanceExpr(
+  column: typeof medicines.tradeName | typeof medicines.innName,
+  text: string,
+): SQL {
   return sql`LEAST(GREATEST((similarity(${column}, ${text}) - ${TRIGRAM_SIMILARITY_FLOOR}::real) / ${TRIGRAM_SIMILARITY_RANGE}::real, ${RELEVANCE_FLOOR}::real), ${RELEVANCE_CEILING}::real)`
 }
 
@@ -368,7 +383,10 @@ export function buildSearchQuery(mode: SearchCandidatesMode, params: SearchQuery
 }
 
 /** `searchByBarcode()` — точное совпадение, максимум одна запись (`barcode` уникален), без пагинации. */
-export function buildBarcodeSearchQuery(barcode: string, params: Omit<SearchQueryParams, 'sort' | 'limit' | 'offset'>): SQL {
+export function buildBarcodeSearchQuery(
+  barcode: string,
+  params: Omit<SearchQueryParams, 'sort' | 'limit' | 'offset'>,
+): SQL {
   return sql`
     WITH candidates AS (${buildBarcodeCandidatesQuery(barcode)}),
     ${buildOffersCte({ ...params, sort: 'relevance', limit: BARCODE_RESULT_LIMIT, offset: 0 })},

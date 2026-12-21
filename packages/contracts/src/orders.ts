@@ -199,6 +199,8 @@ export interface CartItemResponseDto {
   readonly quantity: number
   readonly priceDiram: number
   readonly availableQuantity: number
+  /** SRS-ORD-014/015: рецептурную позицию клиент не включает в заказ и в ожидаемую сумму группы. */
+  readonly isPrescriptionRequired: boolean
   readonly addedAt: string
 }
 

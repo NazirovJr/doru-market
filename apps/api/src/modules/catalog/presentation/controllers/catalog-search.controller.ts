@@ -86,10 +86,20 @@ import { TenantId } from '@/modules/tenancy/index.js'
 import { GeoPoint } from '@/shared-kernel/index.js'
 import { SearchMedicinesUseCase } from '@/modules/catalog/application/use-cases/search-medicines.use-case.js'
 import { SuggestMedicinesUseCase } from '@/modules/catalog/application/use-cases/suggest-medicines.use-case.js'
-import type { SearchFilters, SearchQuery } from '@/modules/catalog/application/search/ports/search-provider.port.js'
-import { toSearchResultPageItems, toSuggestResponseDto, type SuggestResponseItemDto } from '../mappers/search-result.mapper.js'
+import type {
+  SearchFilters,
+  SearchQuery,
+} from '@/modules/catalog/application/search/ports/search-provider.port.js'
+import {
+  toSearchResultPageItems,
+  toSuggestResponseDto,
+  type SuggestResponseItemDto,
+} from '../mappers/search-result.mapper.js'
 import { SearchServiceUnavailableError } from '../errors/search-service-unavailable.error.js'
-import { MedicineSuggestQuerySchema, type MedicineSuggestQueryDto } from '../dto/medicine-suggest-query.dto.js'
+import {
+  MedicineSuggestQuerySchema,
+  type MedicineSuggestQueryDto,
+} from '../dto/medicine-suggest-query.dto.js'
 
 /** `SRS-CAT-008`/`MedicinesController.getById` — тот же дефолт локали для всего каталога. */
 const SUPPORTED_LOCALE_VALUES = ['tj', 'ru', 'en'] as const
@@ -142,7 +152,9 @@ export class CatalogSearchController {
   }
 
   @Get('suggest')
-  async suggest(@Query() rawQuery: Record<string, unknown>): Promise<SuccessEnvelope<readonly SuggestResponseItemDto[]>> {
+  async suggest(
+    @Query() rawQuery: Record<string, unknown>,
+  ): Promise<SuccessEnvelope<readonly SuggestResponseItemDto[]>> {
     const query = parseSuggestQuery(rawQuery)
     const tenantId = resolveTenantId()
     const items = await this.suggestMedicines.execute({
@@ -154,6 +166,24 @@ export class CatalogSearchController {
   }
 }
 
+const FILTER_PARAM_PREFIX = 'filters.'
+
+/**
+ * `?filters.categoryId=7` приходит от Fastify плоским ключом `'filters.categoryId'`, а схема ждёт
+ * вложенный объект — без этого шага zod молча отбрасывал ВСЕ фильтры поиска.
+ */
+function nestFilterParams(rawQuery: Record<string, unknown>): Record<string, unknown> {
+  const entries = Object.entries(rawQuery)
+  const filters = entries
+    .filter(([key]) => key.startsWith(FILTER_PARAM_PREFIX))
+    .map(([key, value]) => [key.slice(FILTER_PARAM_PREFIX.length), value] as const)
+  if (filters.length === 0) {
+    return rawQuery
+  }
+  const rest = entries.filter(([key]) => !key.startsWith(FILTER_PARAM_PREFIX))
+  return { ...Object.fromEntries(rest), filters: Object.fromEntries(filters) }
+}
+
 /**
  * `SearchQuerySchema.safeParse` + перевод ПЕРВОЙ ошибки в `ValidationError` брошенный НАПРЯМУЮ
  * (не `BadRequestException` — см. JSDoc файла). `radiusMeters` — отдельная ветка ПЕРВОЙ
@@ -161,7 +191,7 @@ export class CatalogSearchController {
  * generic ветка с `field` из пути первого issue (напр. `limit`, `text`, `filters.categoryId`).
  */
 function parseSearchQuery(rawQuery: Record<string, unknown>): SearchQueryDto {
-  const parsed = SearchQuerySchema.safeParse(rawQuery)
+  const parsed = SearchQuerySchema.safeParse(nestFilterParams(rawQuery))
   if (parsed.success) {
     assertSortRequiresGeo(parsed.data)
     return parsed.data
@@ -211,7 +241,9 @@ function toPortSearchFilters(filters: SearchQueryDto['filters']): SearchFilters 
     ...(filters.priceMinDiram === undefined ? {} : { priceMinDiram: filters.priceMinDiram }),
     ...(filters.priceMaxDiram === undefined ? {} : { priceMaxDiram: filters.priceMaxDiram }),
     ...(filters.manufacturerName === undefined ? {} : { manufacturerName: filters.manufacturerName }),
-    ...(filters.isPrescriptionRequired === undefined ? {} : { isPrescriptionRequired: filters.isPrescriptionRequired }),
+    ...(filters.isPrescriptionRequired === undefined
+      ? {}
+      : { isPrescriptionRequired: filters.isPrescriptionRequired }),
   }
 }
 

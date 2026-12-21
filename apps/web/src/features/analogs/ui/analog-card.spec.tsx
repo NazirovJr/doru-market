@@ -28,7 +28,14 @@ function renderCards(items: readonly AnalogItemDto[], onAddToCart = vi.fn()): Re
   return render(
     <MemoryRouter>
       {items.map((item) => (
-        <AnalogCard key={item.medicineId} item={item} locale="tj" t={t} onAddToCart={onAddToCart} />
+        <AnalogCard
+          key={item.medicineId}
+          item={item}
+          locale="tj"
+          t={t}
+          onOpen={vi.fn()}
+          onAddToCart={onAddToCart}
+        />
       ))}
     </MemoryRouter>,
   )
@@ -47,7 +54,11 @@ describe('AnalogCard (DTJ-104)', () => {
 
   it('3. TC-CAT-016: смешанный список — Rx-бейдж присутствует ТОЛЬКО у Rx-карточки, не у обеих', () => {
     const otcItem = buildItem({ medicineId: 'otc-id', isPrescriptionRequired: false })
-    const rxItem = buildItem({ medicineId: 'rx-id', isPrescriptionRequired: true, manufacturerName: 'Завод №2' })
+    const rxItem = buildItem({
+      medicineId: 'rx-id',
+      isPrescriptionRequired: true,
+      manufacturerName: 'Завод №2',
+    })
 
     renderCards([otcItem, rxItem])
 

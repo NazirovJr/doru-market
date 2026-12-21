@@ -18,6 +18,8 @@ export interface MapViewProps {
   readonly zoom?: number
   readonly bbox?: BBox
   readonly onSelect?: (pointId: string) => void
+  /** Нажатие в любое место карты — для выбора точки (адрес доставки). */
+  readonly onMapClick?: (point: GeoPoint) => void
   readonly mode: MapViewMode
   readonly tileStyleUrl?: string | undefined
   readonly emptyStateSlot?: ReactNode
@@ -64,7 +66,12 @@ function bboxToBounds(bbox: BBox): MapLibreGL.LngLatBoundsLike {
 
 function extractBbox(map: MapLibreGL.Map): BBox {
   const bounds = map.getBounds()
-  return { west: bounds.getWest(), south: bounds.getSouth(), east: bounds.getEast(), north: bounds.getNorth() }
+  return {
+    west: bounds.getWest(),
+    south: bounds.getSouth(),
+    east: bounds.getEast(),
+    north: bounds.getNorth(),
+  }
 }
 
 interface InitialView {
@@ -108,12 +115,26 @@ function subscribeViewportChange(
   }
 }
 
+function subscribeMapClick(
+  map: MapLibreGL.Map,
+  onMapClickRef: { current: ((point: GeoPoint) => void) | undefined },
+): () => void {
+  const handleClick = (event: MapLibreGL.MapMouseEvent): void => {
+    onMapClickRef.current?.({ lat: event.lngLat.lat, lng: event.lngLat.lng })
+  }
+  map.on('click', handleClick)
+  return () => {
+    map.off('click', handleClick)
+  }
+}
+
 export const MapView = ({
   points,
   center = DEFAULT_CENTER,
   zoom = DEFAULT_ZOOM,
   bbox,
   onSelect,
+  onMapClick,
   mode,
   tileStyleUrl,
   emptyStateSlot,
@@ -126,8 +147,14 @@ export const MapView = ({
   const initialViewRef = useRef<InitialView>({ mode, center, zoom, bbox, tileStyleUrl })
   const onViewportChangeRef = useRef(onViewportChange ?? NOOP_VIEWPORT_CHANGE)
   onViewportChangeRef.current = onViewportChange ?? NOOP_VIEWPORT_CHANGE
+  const onMapClickRef = useRef(onMapClick)
+  onMapClickRef.current = onMapClick
   const [status, setStatus] = useState<MapStatus>('loading')
   const [readyMap, setReadyMap] = useState<MapLibreGL.Map | null>(null)
+
+  // До эффекта с картой: при размонтировании React чистит эффекты по порядку, и слои маркеров нужно снять
+  // раньше, чем `map.remove()` уничтожит стиль, — иначе страница падает.
+  useMapMarkers({ map: readyMap, points, onSelect })
 
   useEffect(() => {
     const container = containerRef.current
@@ -140,6 +167,7 @@ export const MapView = ({
     let cancelled = false
     let hasLoadedOnce = false
     let unsubscribeViewport: (() => void) | undefined
+    let unsubscribeClick: (() => void) | undefined
 
     loadMapLibre()
       .then((maplibregl) => {
@@ -154,6 +182,7 @@ export const MapView = ({
           }
           mapRef.current = map
           unsubscribeViewport = subscribeViewportChange(map, onViewportChangeRef)
+          unsubscribeClick = subscribeMapClick(map, onMapClickRef)
           setReadyMap(map)
           setStatus('ready')
         })
@@ -172,14 +201,13 @@ export const MapView = ({
     return () => {
       cancelled = true
       unsubscribeViewport?.()
+      unsubscribeClick?.()
       mapRef.current?.remove()
       mapRef.current = null
       setReadyMap(null)
     }
     // deps: [] — карта не пересоздаётся при смене пропсов родителя, стартовый вид берётся из initialViewRef
   }, [])
-
-  useMapMarkers({ map: readyMap, points, onSelect })
 
   const isEmpty = points.length === 0
 

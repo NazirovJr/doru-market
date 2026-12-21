@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { ToastProvider } from '@dorutj/ui'
 import { formatMoney, useT } from '@dorutj/i18n'
 import { LocaleProvider } from '@/shared/config/locale-provider'
 import { getClientEnv } from '@/shared/config/env'
+import * as productEvents from '@/shared/analytics/product-events'
 import { useGeoStore } from '@/shared/geo/geo-store'
 import MedicinePage from './medicine-page'
-
 
 const MEDICINE_ID = '11111111-1111-1111-1111-111111111111'
 const PHARMACY_ID = '33333333-3333-3333-3333-333333333333'
@@ -40,8 +40,24 @@ const detail = {
 }
 
 const pins = [
-  { pharmacyId: 'far', name: 'Дорогая аптека', lat: 1, lon: 1, isOpenNow: true, is24x7: false, offer: { priceDiram: 9000, stockQuantity: 5, lastSyncedAt: '2026-09-01T00:00:00Z', isStale: false } },
-  { pharmacyId: PHARMACY_ID, name: 'Дешёвая аптека', lat: 1, lon: 1, isOpenNow: true, is24x7: false, offer: { priceDiram: 7000, stockQuantity: 5, lastSyncedAt: '2026-09-01T00:00:00Z', isStale: true } },
+  {
+    pharmacyId: 'far',
+    name: 'Дорогая аптека',
+    lat: 1,
+    lon: 1,
+    isOpenNow: true,
+    is24x7: false,
+    offer: { priceDiram: 9000, stockQuantity: 5, lastSyncedAt: '2026-09-01T00:00:00Z', isStale: false },
+  },
+  {
+    pharmacyId: PHARMACY_ID,
+    name: 'Дешёвая аптека',
+    lat: 1,
+    lon: 1,
+    isOpenNow: true,
+    is24x7: false,
+    offer: { priceDiram: 7000, stockQuantity: 5, lastSyncedAt: '2026-09-01T00:00:00Z', isStale: true },
+  },
   { pharmacyId: 'none', name: 'Без остатка', lat: 1, lon: 1, isOpenNow: true, is24x7: false, offer: null },
 ]
 
@@ -97,7 +113,9 @@ describe('MedicinePage (DTJ-440)', () => {
     const urls = fetchMock.mock.calls.map(([url]) => url)
     expect(urls).toContain(`${baseUrl}/api/v1/medicines/${MEDICINE_ID}/analogs`)
     expect(urls.some((url) => url.startsWith(`${baseUrl}/api/v1/medicines/${MEDICINE_ID}?`))).toBe(true)
-    expect(urls.some((url) => url.includes('/pharmacies/map') && url.includes(`medicineId=${MEDICINE_ID}`))).toBe(true)
+    expect(
+      urls.some((url) => url.includes('/pharmacies/map') && url.includes(`medicineId=${MEDICINE_ID}`)),
+    ).toBe(true)
   })
 
   it('2. предложения аптек отсортированы по цене, аптеки без предложения не показаны', async () => {
@@ -123,7 +141,11 @@ describe('MedicinePage (DTJ-440)', () => {
       expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/api/v1/cart/items'))).toBe(true)
     })
     const addCall = fetchMock.mock.calls.find(([url]) => url.endsWith('/api/v1/cart/items'))
-    expect(JSON.parse(addCall?.[1]?.body as string)).toEqual({ medicineId: MEDICINE_ID, pharmacyId: PHARMACY_ID, quantity: 1 })
+    expect(JSON.parse(addCall?.[1]?.body as string)).toEqual({
+      medicineId: MEDICINE_ID,
+      pharmacyId: PHARMACY_ID,
+      quantity: 1,
+    })
     expect(await screen.findByText(t('cart.added_toast'))).toBeInTheDocument()
   })
 
@@ -140,6 +162,42 @@ describe('MedicinePage (DTJ-440)', () => {
 
     renderPage(MEDICINE_ID)
 
-    expect(await screen.findByTestId('medicine-page-error')).toHaveTextContent(t('catalog.medicine.not_found'))
+    expect(await screen.findByTestId('medicine-page-error')).toHaveTextContent(
+      t('catalog.medicine.not_found'),
+    )
+  })
+
+  it('аналог в корзину — событие added_to_cart несёт препарат, вместо которого он выбран', async () => {
+    const track = vi.spyOn(productEvents, 'trackProductEvent').mockImplementation(() => undefined)
+    const analog = {
+      medicineId: 'analog-1',
+      tradeName: 'Аналог',
+      manufacturerName: 'Завод',
+      isPrescriptionRequired: false,
+      cheapestOffer: {
+        pharmacyId: PHARMACY_ID,
+        priceDiram: 100,
+        distanceMeters: null,
+        isStale: false,
+        lastSyncedAt: null,
+      },
+    }
+    stubFetch((url) =>
+      Promise.resolve(
+        url.includes('/analogs') ? jsonResponse({ data: { ...analogs, items: [analog] } }) : respond(url),
+      ),
+    )
+    renderPage(MEDICINE_ID)
+    fireEvent.click(within(await screen.findByTestId('analog-card')).getByRole('button'))
+
+    await waitFor(() => {
+      expect(track).toHaveBeenCalledWith({
+        eventType: 'added_to_cart',
+        medicineId: 'analog-1',
+        pharmacyId: PHARMACY_ID,
+        referenceMedicineId: MEDICINE_ID,
+      })
+    })
+    track.mockRestore()
   })
 })

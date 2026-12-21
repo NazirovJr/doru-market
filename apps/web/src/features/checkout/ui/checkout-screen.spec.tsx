@@ -38,6 +38,7 @@ const CART_RESPONSE = {
         quantity: 2,
         priceDiram: 500,
         availableQuantity: 5,
+        isPrescriptionRequired: false,
         addedAt: 'x',
       },
     ],
@@ -47,10 +48,41 @@ const CART_RESPONSE = {
   },
 }
 
-function stubFetchRouter(orderResponder: () => Response): ReturnType<typeof vi.fn<FetchImpl>> {
+const RX_ITEM = {
+  id: 'item-rx',
+  cartId: 'cart-1',
+  medicineId: 'm-rx',
+  medicineTradeName: 'Амоксициллин',
+  pharmacyId: 'p1',
+  pharmacyName: 'Аптека Салом',
+  quantity: 1,
+  priceDiram: 2200,
+  availableQuantity: 5,
+  isPrescriptionRequired: true,
+  addedAt: 'x',
+}
+
+const CART_WITH_RX = {
+  data: { items: [...CART_RESPONSE.data.items, RX_ITEM] },
+  meta: {
+    pharmacyGroups: [{ pharmacyId: 'p1', pharmacyName: 'Аптека Салом', items: [], subtotalDiram: 3200 }],
+  },
+}
+
+const RX_ONLY_CART = {
+  data: { items: [RX_ITEM] },
+  meta: {
+    pharmacyGroups: [{ pharmacyId: 'p1', pharmacyName: 'Аптека Салом', items: [], subtotalDiram: 2200 }],
+  },
+}
+
+function stubFetchRouter(
+  orderResponder: () => Response,
+  cart: unknown = CART_RESPONSE,
+): ReturnType<typeof vi.fn<FetchImpl>> {
   const fetchMock = vi.fn<FetchImpl>((url, init) => {
     if (url === CART_URL) {
-      return Promise.resolve(jsonResponse(CART_RESPONSE))
+      return Promise.resolve(jsonResponse(cart))
     }
     if (url === ORDERS_URL && init?.method === 'POST') {
       return Promise.resolve(orderResponder())
@@ -113,13 +145,16 @@ function renderCheckoutWithLocaleSwitcher(): ReturnType<typeof render> {
 
 async function fillValidAddress(): Promise<void> {
   fireEvent.change(screen.getByTestId('checkout-address-text-input'), { target: { value: 'ул. Рудаки, 12' } })
-  fireEvent.click(screen.getByTestId('checkout-address-map-picker-button'))
+  fireEvent.change(screen.getByTestId('checkout-address-coordinates-input'), {
+    target: { value: '40.2833, 69.6222' },
+  })
   await waitFor(() => {
     expect(screen.getByTestId('checkout-submit-cta')).not.toBeDisabled()
   })
 }
 
 beforeEach(() => {
+  vi.stubEnv('VITE_TILESERVER_URL', '')
   window.localStorage.clear()
   useAuthStore.setState({
     accessToken: 'test-access-token',
@@ -129,6 +164,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   useAuthStore.setState({ accessToken: null, user: null })
 })
 
@@ -291,5 +327,62 @@ describe('CheckoutScreen (DTJ-235)', () => {
 
     expect(fetchMock.mock.calls.filter(([url]) => url === ORDERS_URL)).toHaveLength(0)
     expect(screen.getByTestId('checkout-payment-method-cash_courier')).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('рецептурная позиция: в запрос не попадает ни строкой, ни суммой, и остаётся на экране результата', async () => {
+    const fetchMock = stubFetchRouter(
+      () =>
+        jsonResponse({
+          data: {
+            orders: [
+              {
+                orderId: 'o1',
+                orderNumber: 'A-1',
+                pharmacyId: 'p1',
+                status: 'confirmed',
+                totalAmountDiram: 1000,
+                paymentPending: false,
+              },
+            ],
+            failedGroups: [],
+          },
+        }),
+      CART_WITH_RX,
+    )
+    renderCheckout()
+    expect(await screen.findByTestId('cart-prescription-notice')).toHaveTextContent('Амоксициллин')
+    await fillValidAddress()
+    fireEvent.click(screen.getByTestId('checkout-submit-cta'))
+
+    expect(await screen.findByTestId('checkout-result-excluded-item')).toHaveTextContent('Амоксициллин')
+    const [, init] = fetchMock.mock.calls.find(([url, i]) => url === ORDERS_URL && i?.method === 'POST') ?? []
+    expect(JSON.parse(init?.body as string)).toMatchObject({
+      cartItemIds: ['item-1'],
+      expectedTotalDiramByPharmacy: { p1: 1000 },
+      inlineAddress: { latitude: 40.2833, longitude: 69.6222 },
+    })
+  })
+
+  it('в корзине только рецептурное — причина на экране, кнопка заказа неактивна', async () => {
+    stubFetchRouter(() => jsonResponse({ data: { orders: [], failedGroups: [] } }), RX_ONLY_CART)
+    renderCheckout()
+    expect(await screen.findByTestId('cart-prescription-notice')).toBeInTheDocument()
+    fireEvent.change(screen.getByTestId('checkout-address-text-input'), {
+      target: { value: 'ул. Рудаки, 12' },
+    })
+    fireEvent.change(screen.getByTestId('checkout-address-coordinates-input'), {
+      target: { value: '40.2833, 69.6222' },
+    })
+    expect(screen.getByTestId('checkout-submit-cta')).toBeDisabled()
+  })
+
+  it('422 NO_ORDERABLE_ITEMS — понятная причина вместо «что-то пошло не так»', async () => {
+    window.localStorage.setItem('dorutj.locale', 'ru')
+    stubFetchRouter(() => jsonResponse({ error: { code: 'NO_ORDERABLE_ITEMS' } }, 422))
+    renderCheckout()
+    await screen.findByTestId('checkout-screen')
+    await fillValidAddress()
+    fireEvent.click(screen.getByTestId('checkout-submit-cta'))
+    expect(await screen.findByTestId('checkout-submit-error')).toHaveTextContent('нечего оформить')
   })
 })

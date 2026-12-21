@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useT } from '@dorutj/i18n'
 import { createInitialCheckoutFormState, validateCheckoutForm } from '../model/checkout-form.model'
@@ -25,6 +25,14 @@ function baseProps(overrides: Partial<Parameters<typeof AddressPickerSection>[0]
   }
 }
 
+beforeEach(() => {
+  vi.stubEnv('VITE_TILESERVER_URL', '')
+})
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+})
+
 describe('AddressPickerSection (DTJ-235)', () => {
   it('1. пустой savedAddresses — секция «сохранённые адреса» не рендерится, форма инлайн-ввода видна', () => {
     render(<AddressPickerSection {...baseProps()} />)
@@ -46,15 +54,19 @@ describe('AddressPickerSection (DTJ-235)', () => {
   it('3. ввод текста адреса вызывает onAddressTextChange', () => {
     const onAddressTextChange = vi.fn()
     render(<AddressPickerSection {...baseProps({ onAddressTextChange })} />)
-    fireEvent.change(screen.getByTestId('checkout-address-text-input'), { target: { value: 'ул. Рудаки, 12' } })
+    fireEvent.change(screen.getByTestId('checkout-address-text-input'), {
+      target: { value: 'ул. Рудаки, 12' },
+    })
     expect(onAddressTextChange).toHaveBeenCalledWith('ул. Рудаки, 12')
   })
 
-  it('4. клик по карте-пикеру вызывает onCoordinatesPick с координатами демо-точки', () => {
+  it('4. точка доставки: выбор координат доходит до onCoordinatesPick', () => {
     const onCoordinatesPick = vi.fn()
     render(<AddressPickerSection {...baseProps({ onCoordinatesPick })} />)
-    fireEvent.click(screen.getByTestId('checkout-address-map-picker-button'))
-    expect(onCoordinatesPick).toHaveBeenCalledWith(38.5598, 68.787)
+    fireEvent.change(screen.getByTestId('checkout-address-coordinates-input'), {
+      target: { value: '40.2833, 69.6222' },
+    })
+    expect(onCoordinatesPick).toHaveBeenCalledWith(40.2833, 69.6222)
   })
 
   it('5. координаты не выбраны — показывает checkout.address.map_picker_not_selected', () => {

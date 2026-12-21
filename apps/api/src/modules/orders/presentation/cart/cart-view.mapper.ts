@@ -45,11 +45,14 @@ function toCartItemResponseDto(item: CartItemViewDto): CartItemResponseDto {
     quantity: item.quantity,
     priceDiram: Number(item.priceDiram),
     availableQuantity: item.availableQuantity,
+    isPrescriptionRequired: item.isPrescriptionRequired,
     addedAt: item.addedAt.toISOString(),
   }
 }
 
-function toInsufficientStockWarningDto(warning: CartInsufficientStockWarning): CartInsufficientStockWarningDto {
+function toInsufficientStockWarningDto(
+  warning: CartInsufficientStockWarning,
+): CartInsufficientStockWarningDto {
   // `warning.type` — литеральный тип `'insufficient_stock'`, структурно совпадающий с
   // `CartInsufficientStockWarningDto['type']` (обе стороны — `'x' as const`), каста не нужно.
   return { cartItemId: warning.cartItemId, type: warning.type, availableQuantity: warning.availableQuantity }

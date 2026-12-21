@@ -48,16 +48,29 @@ export interface UseSearchResultsResult {
   readonly refetch: () => void
 }
 
-/** Непустой `text` — обязательное условие запроса: пустой ввод в этом тикете не браузит каталог (см. JSDoc `search-results.api.ts`). */
-export function useSearchResults(text: string, geo: GeoCoords | null = null): UseSearchResultsResult {
+export interface UseSearchResultsInput {
+  readonly text: string
+  readonly categoryId?: number | null
+  readonly geo?: GeoCoords | null
+}
+
+/** Запрос уходит, только если задан текст или категория: весь каталог без условий не листаем. */
+export function useSearchResults({
+  text,
+  categoryId = null,
+  geo = null,
+}: UseSearchResultsInput): UseSearchResultsResult {
   const trimmed = text.trim()
+  const isEnabled = trimmed.length > 0 || categoryId !== null
 
   const query: UseInfiniteQueryResult<{ pages: SearchResultsPage[] }, HttpError> = useInfiniteQuery({
-    queryKey: ['search', 'results', trimmed, geo],
-    queryFn: ({ pageParam, signal }) => fetchSearchResults({ text: trimmed, cursor: pageParam, geo, signal }),
+    queryKey: ['search', 'results', trimmed, categoryId, geo],
+    queryFn: ({ pageParam, signal }) =>
+      fetchSearchResults({ text: trimmed, categoryId, cursor: pageParam, geo, signal }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage: SearchResultsPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
-    enabled: trimmed.length > 0,
+    getNextPageParam: (lastPage: SearchResultsPage) =>
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
+    enabled: isEnabled,
     retry: 0,
   })
 
@@ -65,7 +78,7 @@ export function useSearchResults(text: string, geo: GeoCoords | null = null): Us
 
   return {
     items: query.data?.pages.flatMap((page) => page.items) ?? [],
-    isInitialLoading: query.isPending && trimmed.length > 0,
+    isInitialLoading: query.isPending && isEnabled,
     isFetchingNextPage: query.isFetchingNextPage,
     hasNextPage: query.hasNextPage,
     error,

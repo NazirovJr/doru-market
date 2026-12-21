@@ -42,12 +42,20 @@ const OffersSection = ({ medicineId, locale, t, onAddToCart }: OffersSectionProp
         />
       ) : null}
       {pins.isSuccess ? (
-        <MedicineOffers medicineId={medicineId} pins={pins.data} locale={locale} t={t} onAddToCart={onAddToCart} />
+        <MedicineOffers
+          medicineId={medicineId}
+          pins={pins.data}
+          locale={locale}
+          t={t}
+          onAddToCart={onAddToCart}
+        />
       ) : null}
       <AnalogsBlock
         medicineId={medicineId}
         geo={geo.coords ?? undefined}
-        onAddToCart={onAddToCart}
+        onAddToCart={(analogMedicineId, pharmacyId) => {
+          onAddToCart(analogMedicineId, pharmacyId, medicineId)
+        }}
       />
     </div>
   )

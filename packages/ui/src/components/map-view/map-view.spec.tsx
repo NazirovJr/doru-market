@@ -8,13 +8,7 @@ import { MapView, type MapPoint } from './map-view'
 
 type GenericHandler = (...args: unknown[]) => void
 
-const {
-  MockMap,
-  createdMaps,
-  addSourceCalls,
-  addLayerCalls,
-  setDataCalls,
-} = vi.hoisted(() => {
+const { MockMap, createdMaps, addSourceCalls, addLayerCalls, setDataCalls } = vi.hoisted(() => {
   interface MockSource {
     readonly options: { readonly cluster?: boolean }
     setData: (data: unknown) => void
@@ -32,6 +26,7 @@ const {
     private readonly sources = new Map<string, MockSource>()
     private readonly layers = new Set<string>()
     private readonly canvas = { style: { cursor: '' } }
+    private isRemoved = false
 
     constructor(options: Record<string, unknown>) {
       this.options = options
@@ -75,7 +70,12 @@ const {
       })
     }
 
-    getBounds(): { getWest: () => number; getSouth: () => number; getEast: () => number; getNorth: () => number } {
+    getBounds(): {
+      getWest: () => number
+      getSouth: () => number
+      getEast: () => number
+      getNorth: () => number
+    } {
       return { getWest: () => 68.5, getSouth: () => 38.5, getEast: () => 68.9, getNorth: () => 38.9 }
     }
 
@@ -104,7 +104,11 @@ const {
       this.layers.add(layer.id)
     }
 
+    // Как в настоящем MapLibre: после remove() стиля уже нет, обращение к слоям бросает.
     getLayer(id: string): true | undefined {
+      if (this.isRemoved) {
+        throw new TypeError('style is undefined')
+      }
       return this.layers.has(id) ? true : undefined
     }
 
@@ -113,7 +117,7 @@ const {
     }
 
     remove(): void {
-      // мок
+      this.isRemoved = true
     }
   }
 
@@ -331,7 +335,12 @@ describe('MapView (DTJ-409)', () => {
     vi.useFakeTimers()
     const onViewportChange = vi.fn()
     render(
-      <MapView points={[]} mode="full" tileStyleUrl={TEST_TILE_STYLE_URL} onViewportChange={onViewportChange} />,
+      <MapView
+        points={[]}
+        mode="full"
+        tileStyleUrl={TEST_TILE_STYLE_URL}
+        onViewportChange={onViewportChange}
+      />,
     )
 
     await vi.waitFor(() => {
@@ -357,12 +366,31 @@ describe('MapView (DTJ-409)', () => {
 
   it('6. tileStyleUrl не передан — фолбэк через unavailableSlot, без падения UI', async () => {
     render(
-      <MapView points={[]} mode="full" unavailableSlot={<p data-testid="unavailable-slot-content">Недоступно</p>} />,
+      <MapView
+        points={[]}
+        mode="full"
+        unavailableSlot={<p data-testid="unavailable-slot-content">Недоступно</p>}
+      />,
     )
 
     await waitFor(() => {
       expect(screen.getByTestId('unavailable-slot-content')).toBeInTheDocument()
     })
     expect(createdMaps).toHaveLength(0)
+  })
+
+  it('onMapClick — нажатие в любом месте карты отдаёт координаты, после размонтирования молчит', async () => {
+    const onMapClick = vi.fn()
+    const { unmount } = render(
+      <MapView points={[]} mode="full" tileStyleUrl={TEST_TILE_STYLE_URL} onMapClick={onMapClick} />,
+    )
+    const map = await waitForMapLoaded()
+
+    map.fire('click', { lngLat: { lat: 40.28, lng: 69.62 } })
+    expect(onMapClick).toHaveBeenCalledWith({ lat: 40.28, lng: 69.62 })
+
+    unmount()
+    map.fire('click', { lngLat: { lat: 1, lng: 1 } })
+    expect(onMapClick).toHaveBeenCalledTimes(1)
   })
 })

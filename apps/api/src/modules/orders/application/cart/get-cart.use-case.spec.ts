@@ -124,6 +124,22 @@ describe('GetCartUseCase', () => {
     expect(view.meta.pharmacyGroups[0]?.subtotalDiram).toBe(3000n)
   })
 
+  it('рецептурный препарат помечен в строке корзины — по этому флагу клиент не включает его в заказ', async () => {
+    const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
+    const { cartId, itemId, medicineId } = seedCartWithItem(cartRepository)
+    catalogFacadePort.setSnapshot({
+      medicineId,
+      unitPriceDiram: 1400n,
+      isPrescriptionRequired: true,
+      controlCategory: 'prescription_only',
+    })
+    availabilityCalculator.setAvailableQuantity(itemId, 10)
+
+    const view = await useCase.execute(TENANT_ID, cartId)
+
+    expect(view.items[0]?.isPrescriptionRequired).toBe(true)
+  })
+
   it('одно лекарство в двух аптеках с разной ценой — у каждой строки своя цена', async () => {
     const { cartRepository, catalogFacadePort, availabilityCalculator, useCase } = setUp()
     const first = seedCartWithItem(cartRepository)

@@ -19,7 +19,10 @@ import type {
   SuggestMedicinesUseCase,
   SuggestMedicinesResultItem,
 } from '@/modules/catalog/application/use-cases/suggest-medicines.use-case.js'
-import type { SearchResultItem, SearchResultPage } from '@/modules/catalog/application/search/ports/search-provider.port.js'
+import type {
+  SearchResultItem,
+  SearchResultPage,
+} from '@/modules/catalog/application/search/ports/search-provider.port.js'
 import { SearchTemporarilyDegradedError } from '@/modules/catalog/domain/errors/search-temporarily-degraded.error.js'
 import { SearchServiceUnavailableError } from '../errors/search-service-unavailable.error.js'
 import { CatalogSearchController } from './catalog-search.controller.js'
@@ -71,7 +74,10 @@ function makeResultItem(overrides: Partial<SearchResultItem> = {}): SearchResult
   }
 }
 
-function makePage(items: readonly SearchResultItem[], overrides: Partial<SearchResultPage> = {}): SearchResultPage {
+function makePage(
+  items: readonly SearchResultItem[],
+  overrides: Partial<SearchResultPage> = {},
+): SearchResultPage {
   return { items, nextCursor: null, hasMore: false, ...overrides }
 }
 
@@ -89,14 +95,33 @@ describe('CatalogSearchController.search', () => {
       data: [item],
       meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } },
     })
-    const command = execute.mock.calls[0]?.[0] as { text: string; tenantId: TenantId; customerId: unknown; locale: string }
+    const command = execute.mock.calls[0]?.[0] as {
+      text: string
+      tenantId: TenantId
+      customerId: unknown
+      locale: string
+    }
     expect(command.text).toBe('парацетамол')
     expect(command.tenantId.equals(TenantId.from(TENANT_ID))).toBe(true)
     expect(command.customerId).toBeNull()
     expect(command.locale).toBe('tj')
   })
 
-  it("AC3 (TC-CAT-077): текст без совпадений — 200 с data: [] и hasMore: false, НЕ 404", async () => {
+  it('фильтры из query-строки (плоские ключи `filters.*`, как их отдаёт Fastify) доходят до use case', async () => {
+    const execute = vi.fn().mockResolvedValue(makePage([]))
+    const controller = makeController(execute)
+
+    await TenantContext.run(RESOLVED_STORE, () =>
+      controller.search({ text: '', 'filters.categoryId': '7', 'filters.inStockOnly': 'true' }, undefined),
+    )
+
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      text: '',
+      filters: { categoryId: 7, inStockOnly: true, openNowOnly: false, is24x7Only: false },
+    })
+  })
+
+  it('AC3 (TC-CAT-077): текст без совпадений — 200 с data: [] и hasMore: false, НЕ 404', async () => {
     const execute = vi.fn().mockResolvedValue(makePage([]))
     const controller = makeController(execute)
 
@@ -104,7 +129,10 @@ describe('CatalogSearchController.search', () => {
       controller.search({ text: 'несуществующий_текст_xyz' }, undefined),
     )
 
-    expect(result).toEqual({ data: [], meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } } })
+    expect(result).toEqual({
+      data: [],
+      meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } },
+    })
   })
 
   it('AC1: radiusMeters=7000 (вне {1000,3000,5000,10000,20000}) — бросает ValidationError с details.field=radiusMeters, use case НЕ вызван', async () => {
@@ -146,7 +174,10 @@ describe('CatalogSearchController.search', () => {
       controller.search({ sort: 'distance_asc', lat: '38.5598', lon: '68.787' }, undefined),
     )
 
-    const command = execute.mock.calls[0]?.[0] as { sort: string; geo: { latitude: number; longitude: number } }
+    const command = execute.mock.calls[0]?.[0] as {
+      sort: string
+      geo: { latitude: number; longitude: number }
+    }
     expect(command.sort).toBe('distance_asc')
     expect(command.geo).toEqual({ latitude: 38.5598, longitude: 68.787 })
   })
@@ -190,7 +221,9 @@ describe('CatalogSearchController.search', () => {
     const execute = vi.fn().mockResolvedValue(makePage([]))
     const controller = makeController(execute)
 
-    await TenantContext.run(RESOLVED_STORE, () => controller.search({ text: '', sort: 'relevance' }, undefined))
+    await TenantContext.run(RESOLVED_STORE, () =>
+      controller.search({ text: '', sort: 'relevance' }, undefined),
+    )
 
     const command = execute.mock.calls[0]?.[0] as { sort?: string }
     expect(command.sort).toBe('relevance')
@@ -229,7 +262,13 @@ describe('CatalogSearchController.search', () => {
 
 describe('CatalogSearchController.suggest', () => {
   function makeMedicineItem(): SuggestMedicinesResultItem {
-    return { kind: 'medicine', medicineId: 'm1', tradeName: 'Но-шпа', innName: 'дротаверин', matchedVia: 'trigram' }
+    return {
+      kind: 'medicine',
+      medicineId: 'm1',
+      tradeName: 'Но-шпа',
+      innName: 'дротаверин',
+      matchedVia: 'trigram',
+    }
   }
 
   it("AC (TC-CAT-021): q='но-ш' — маппит medicine-подсказку в плоский DTO без поля kind", async () => {
@@ -247,7 +286,9 @@ describe('CatalogSearchController.suggest', () => {
   it("AC (TC-CAT-022): q не передан — prefix='', trending-подсказка маппится с medicineId:null/innName:null/matchedVia:'trending'", async () => {
     const suggestExecute = vi
       .fn()
-      .mockResolvedValue([{ kind: 'trending', tradeName: 'парацетамол' } satisfies SuggestMedicinesResultItem])
+      .mockResolvedValue([
+        { kind: 'trending', tradeName: 'парацетамол' } satisfies SuggestMedicinesResultItem,
+      ])
     const controller = makeController(vi.fn(), suggestExecute)
 
     const result = await TenantContext.run(RESOLVED_STORE, () => controller.suggest({}))

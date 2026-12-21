@@ -11,10 +11,11 @@ export interface AnalogCardProps {
   readonly item: AnalogItemDto
   readonly locale: Locale
   readonly t: TranslateFunction
+  readonly onOpen: (medicineId: string) => void
   readonly onAddToCart: (medicineId: string, pharmacyId: string) => void
 }
 
-export const AnalogCard = ({ item, locale, t, onAddToCart }: AnalogCardProps): ReactElement => (
+export const AnalogCard = ({ item, locale, t, onOpen, onAddToCart }: AnalogCardProps): ReactElement => (
   <article
     data-testid="analog-card"
     data-medicine-id={item.medicineId}
@@ -22,7 +23,13 @@ export const AnalogCard = ({ item, locale, t, onAddToCart }: AnalogCardProps): R
   >
     <div className="flex items-start justify-between gap-2">
       <div>
-        <Link to={`/medicines/${item.medicineId}`} className="text-sm font-semibold text-ink underline">
+        <Link
+          to={`/medicines/${item.medicineId}`}
+          onClick={() => {
+            onOpen(item.medicineId)
+          }}
+          className="text-sm font-semibold text-ink underline"
+        >
           {item.tradeName}
         </Link>
         <p className="text-xs text-ink-muted">{item.manufacturerName}</p>

@@ -6,6 +6,7 @@ import type {
   FailedGroupResponseDto,
   OrderResultResponseDto,
 } from '@dorutj/contracts'
+import { getAnalyticsSessionId } from '@/shared/analytics/session-id'
 import { requestJsonEnvelope } from '@/shared/api/http-client'
 
 /**
@@ -58,11 +59,15 @@ function isJsonArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value)
 }
 
-export async function createOrder(input: CreateOrderInput, idempotencyKey: string): Promise<CreateOrderResponse> {
+export async function createOrder(
+  input: CreateOrderInput,
+  idempotencyKey: string,
+): Promise<CreateOrderResponse> {
   const envelope = await requestJsonEnvelope<CheckoutResponseDataDto>(ORDERS_PATH, {
     method: 'POST',
     headers: { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey },
-    body: JSON.stringify(input),
+    // Тот же id, что у событий воронки: по нему сервер связывает заказ с показанным аналогом (DTJ-380).
+    body: JSON.stringify({ ...input, sessionId: getAnalyticsSessionId() }),
   })
   const excludedItems = envelope.meta?.excludedItems
   return {

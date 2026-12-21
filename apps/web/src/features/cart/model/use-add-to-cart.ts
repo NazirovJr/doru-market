@@ -2,11 +2,13 @@ import { useCallback } from 'react'
 import { useToast } from '@dorutj/ui'
 import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
+import { trackProductEvent } from '@/shared/analytics/product-events'
 import { useCartMutations } from '../api/use-cart-mutations'
 
 const DEFAULT_QUANTITY = 1
 
-export type AddToCart = (medicineId: string, pharmacyId: string) => void
+/** `referenceMedicineId` — препарат, вместо которого выбран аналог: сервер считает по нему экономию. */
+export type AddToCart = (medicineId: string, pharmacyId: string, referenceMedicineId?: string) => void
 
 export function useAddToCart(): AddToCart {
   const { locale } = useLocale()
@@ -16,11 +18,19 @@ export function useAddToCart(): AddToCart {
   const { mutate } = addItem
 
   return useCallback(
-    (medicineId, pharmacyId) => {
+    (medicineId, pharmacyId, referenceMedicineId) => {
       mutate(
         { medicineId, pharmacyId, quantity: DEFAULT_QUANTITY },
         {
-          onSuccess: () => toast.success(t('cart.added_toast')),
+          onSuccess: () => {
+            trackProductEvent({
+              eventType: 'added_to_cart',
+              medicineId,
+              pharmacyId,
+              ...(referenceMedicineId === undefined ? {} : { referenceMedicineId }),
+            })
+            toast.success(t('cart.added_toast'))
+          },
           onError: () => toast.error(t('ux.error.generic_500')),
         },
       )

@@ -14,10 +14,8 @@
  * `shared/api/http-client.ts`, тот же приём, что DTJ-192 добавил `signal` третьим параметром —
  * не второй способ ходить в сеть, а расширение единственного существующего).
  *
- * `text=''` — валидный режим API «браузинг по фильтрам» (`SRS-CAT-045`), но `SearchBar`
- * (DTJ-192) никогда не ведёт на `/search` с пустым текстом (`goToResults` возвращает раньше без
- * навигации) — UI-фильтры каталога (радиус/цена/сортировка) вне объёма этого тикета, поэтому
- * `fetchSearchResults` параметризован `text`/`cursor`/`geo`, без `filters`/`sort`.
+ * `text=''` — режим API «браузинг по фильтрам» (`SRS-CAT-045`), в нём работают плитки категорий
+ * главной страницы (`categoryId`). Остальные фильтры (радиус/цена/сортировка) в UI не выведены.
  */
 import type { SearchResultItemDto } from '@dorutj/contracts'
 import { httpGetJsonWithMeta, type JsonMeta } from '@/shared/api/http-client'
@@ -42,7 +40,10 @@ function isSearchPaginationMeta(value: unknown): value is SearchPaginationMeta {
     return false
   }
   const candidate = value as { readonly nextCursor?: unknown; readonly hasMore?: unknown }
-  return (typeof candidate.nextCursor === 'string' || candidate.nextCursor === null) && typeof candidate.hasMore === 'boolean'
+  return (
+    (typeof candidate.nextCursor === 'string' || candidate.nextCursor === null) &&
+    typeof candidate.hasMore === 'boolean'
+  )
 }
 
 /** `meta` — непрозрачный `JsonMeta` на уровне `shared/api` (см. его JSDoc) — здесь распаковывается под конкретную форму этого эндпоинта. */
@@ -53,13 +54,27 @@ function readPagination(meta: JsonMeta | undefined): SearchPaginationMeta | null
 
 export interface FetchSearchResultsInput {
   readonly text: string
+  /** Фильтр по категории: с пустым `text` сервер отдаёт все препараты категории (SRS-CAT-045). */
+  readonly categoryId?: number | null | undefined
   readonly cursor?: string | undefined
   readonly geo?: GeoCoords | null | undefined
   readonly signal?: AbortSignal | undefined
 }
 
-export async function fetchSearchResults({ text, cursor, geo, signal }: FetchSearchResultsInput): Promise<SearchResultsPage> {
-  const params = { text, cursor, lat: geo?.lat.toString(), lon: geo?.lon.toString() }
+export async function fetchSearchResults({
+  text,
+  categoryId,
+  cursor,
+  geo,
+  signal,
+}: FetchSearchResultsInput): Promise<SearchResultsPage> {
+  const params = {
+    text,
+    'filters.categoryId': categoryId?.toString(),
+    cursor,
+    lat: geo?.lat.toString(),
+    lon: geo?.lon.toString(),
+  }
   const envelope = await httpGetJsonWithMeta<readonly SearchResultItemDto[]>(SEARCH_PATH, params, signal)
   const pagination = readPagination(envelope.meta)
   return {

@@ -42,6 +42,8 @@ export interface CartItemViewDto {
   readonly priceDiram: bigint
   /** Живой остаток за вычетом чужих холдов (`AvailabilityCalculator`, DTJ-224). Не блокирует ничего. */
   readonly availableQuantity: number
+  /** `medicines.is_prescription_required`: корзина такую позицию хранит, checkout исключает (SRS-ORD-014/015). */
+  readonly isPrescriptionRequired: boolean
   readonly addedAt: Date
 }
 
