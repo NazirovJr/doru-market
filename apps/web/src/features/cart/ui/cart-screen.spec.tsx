@@ -38,6 +38,7 @@ interface CartItemFixture {
   readonly pharmacyName: string | null
   readonly quantity?: number
   readonly priceDiram?: number
+  readonly isPrescriptionRequired?: boolean
 }
 
 function cartItem(fixture: CartItemFixture): Record<string, unknown> {
@@ -52,6 +53,7 @@ function cartItem(fixture: CartItemFixture): Record<string, unknown> {
     quantity: fixture.quantity ?? 1,
     priceDiram: fixture.priceDiram ?? 500,
     availableQuantity: 10,
+    isPrescriptionRequired: fixture.isPrescriptionRequired ?? false,
     addedAt: '2026-01-01T00:00:00Z',
   }
 }
@@ -243,5 +245,37 @@ describe('CartScreen (DTJ-234)', () => {
       const deleteCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'DELETE')
       expect(deleteCall?.[0]).toBe(`${getClientEnv().apiBaseUrl}/api/v1/cart/items/i1`)
     })
+  })
+
+  it('рецептурная позиция помечена, подытог без неё, оформить остальное можно', async () => {
+    stubCartResponse(
+      [
+        cartItem({ id: 'otc', pharmacyId: 'p1', pharmacyName: 'Аптека 1', priceDiram: 1600 }),
+        cartItem({
+          id: 'rx',
+          pharmacyId: 'p1',
+          pharmacyName: 'Аптека 1',
+          priceDiram: 2200,
+          isPrescriptionRequired: true,
+        }),
+      ],
+      [pharmacyGroup('p1', 'Аптека 1', 3800)],
+    )
+    renderCartScreen()
+    expect(await screen.findByTestId('cart-prescription-notice')).toHaveTextContent('Trade-rx')
+    expect(screen.getAllByTestId('cart-item-rx-badge')).toHaveLength(1)
+    expect(screen.getByTestId('pharmacy-group-subtotal')).toHaveTextContent('16.00')
+    expect(screen.getByTestId('cart-checkout-cta')).not.toBeDisabled()
+  })
+
+  it('в корзине только рецептурное — оформить нечего, кнопка неактивна, подытога нет', async () => {
+    stubCartResponse(
+      [cartItem({ id: 'rx', pharmacyId: 'p1', pharmacyName: 'Аптека 1', isPrescriptionRequired: true })],
+      [pharmacyGroup('p1', 'Аптека 1', 500)],
+    )
+    renderCartScreen()
+    expect(await screen.findByTestId('cart-prescription-notice')).toBeInTheDocument()
+    expect(screen.getByTestId('cart-checkout-cta')).toBeDisabled()
+    expect(screen.queryByTestId('pharmacy-group-subtotal')).not.toBeInTheDocument()
   })
 })

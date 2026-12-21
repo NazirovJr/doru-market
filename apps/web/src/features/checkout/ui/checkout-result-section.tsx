@@ -7,6 +7,7 @@ import type {
   CreateOrderResultItem,
 } from '../api/create-order.api'
 import { formatCheckoutMoney } from '../model/format-money'
+import type { ExcludedCartItem } from '../model/list-excluded-cart-items'
 
 /**
  * `checkout-result-section.tsx` (DTJ-235, AC2) — экран результата `POST /orders` ПОСЛЕ ответа
@@ -105,8 +106,38 @@ const FailedGroupRow = ({
   </div>
 )
 
+function resolveExcludedReasonKey(reason: string): string {
+  return reason === (ErrorCode.PRESCRIPTION_NOT_VERIFIED as string)
+    ? 'checkout.excluded.prescription'
+    : 'checkout.excluded.unavailable'
+}
+
+const ExcludedItems = ({
+  items,
+  t,
+}: {
+  readonly items: readonly ExcludedCartItem[]
+  readonly t: TranslateFunction
+}): ReactElement | null =>
+  items.length === 0 ? null : (
+    <div className="flex flex-col gap-2" data-testid="checkout-result-excluded-items">
+      <h2 className="text-sm font-semibold text-ink">{t('checkout.excluded.title')}</h2>
+      {items.map((item) => (
+        <div
+          key={item.cartItemId}
+          className="rounded-md border border-line p-3"
+          data-testid="checkout-result-excluded-item"
+        >
+          <p className="text-sm font-semibold text-ink">{item.medicineName}</p>
+          <p className="text-sm text-ink-muted">{t(resolveExcludedReasonKey(item.reason))}</p>
+        </div>
+      ))}
+    </div>
+  )
+
 export interface CheckoutResultSectionProps {
   readonly result: CreateOrderResponse
+  readonly excludedItems: readonly ExcludedCartItem[]
   readonly pharmacyNameById: ReadonlyMap<string, string | null>
   readonly locale: Locale
   readonly onContinue: () => void
@@ -117,6 +148,7 @@ export interface CheckoutResultSectionProps {
 
 export const CheckoutResultSection = ({
   result,
+  excludedItems,
   pharmacyNameById,
   locale,
   onContinue,
@@ -148,6 +180,8 @@ export const CheckoutResultSection = ({
         ))}
       </div>
     )}
+
+    <ExcludedItems items={excludedItems} t={t} />
 
     <button
       type="button"

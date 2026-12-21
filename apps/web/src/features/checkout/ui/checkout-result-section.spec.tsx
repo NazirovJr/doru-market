@@ -33,6 +33,7 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     render(
       <CheckoutResultSection
         result={result}
+        excludedItems={[]}
         pharmacyNameById={PHARMACY_NAMES}
         locale="ru"
         onContinue={vi.fn()}
@@ -55,6 +56,7 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     render(
       <CheckoutResultSection
         result={result}
+        excludedItems={[]}
         pharmacyNameById={PHARMACY_NAMES}
         locale="ru"
         onContinue={vi.fn()}
@@ -77,6 +79,7 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     render(
       <CheckoutResultSection
         result={result}
+        excludedItems={[]}
         pharmacyNameById={PHARMACY_NAMES}
         locale="ru"
         onContinue={vi.fn()}
@@ -96,6 +99,7 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     render(
       <CheckoutResultSection
         result={result}
+        excludedItems={[]}
         pharmacyNameById={PHARMACY_NAMES}
         locale="ru"
         onContinue={vi.fn()}
@@ -111,6 +115,7 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     render(
       <CheckoutResultSection
         result={result}
+        excludedItems={[]}
         pharmacyNameById={PHARMACY_NAMES}
         locale="ru"
         onContinue={onContinue}
@@ -119,6 +124,27 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     )
     fireEvent.click(screen.getByTestId('checkout-result-continue'))
     expect(onContinue).toHaveBeenCalledTimes(1)
+  })
+
+  it('исключённые позиции названы по имени, причина — своя для рецепта и для закрытой аптеки', () => {
+    render(
+      <CheckoutResultSection
+        result={{ orders: [], failedGroups: [], excludedItems: [] }}
+        excludedItems={[
+          { cartItemId: 'i1', medicineName: 'Амоксициллин', reason: ErrorCode.PRESCRIPTION_NOT_VERIFIED },
+          { cartItemId: 'i2', medicineName: 'Цитрамон', reason: 'PHARMACY_SUSPENDED' },
+        ]}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={vi.fn()}
+        t={t}
+      />,
+    )
+    const rows = screen.getAllByTestId('checkout-result-excluded-item')
+    expect(rows[0]).toHaveTextContent('Амоксициллин')
+    expect(rows[0]).toHaveTextContent('Нужен рецепт')
+    expect(rows[1]).toHaveTextContent('Цитрамон')
+    expect(rows[1]).toHaveTextContent('не принимает заказы')
   })
 
   it('6. onViewOrder → кнопка «Открыть заказ» зовёт его с id заказа', () => {
@@ -140,6 +166,7 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
     render(
       <CheckoutResultSection
         result={result}
+        excludedItems={[]}
         pharmacyNameById={PHARMACY_NAMES}
         locale="ru"
         onContinue={vi.fn()}

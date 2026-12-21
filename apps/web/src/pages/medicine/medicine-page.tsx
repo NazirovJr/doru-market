@@ -50,7 +50,13 @@ const OffersSection = ({ medicineId, locale, t, onAddToCart }: OffersSectionProp
           onAddToCart={onAddToCart}
         />
       ) : null}
-      <AnalogsBlock medicineId={medicineId} geo={geo.coords ?? undefined} onAddToCart={onAddToCart} />
+      <AnalogsBlock
+        medicineId={medicineId}
+        geo={geo.coords ?? undefined}
+        onAddToCart={(analogMedicineId, pharmacyId) => {
+          onAddToCart(analogMedicineId, pharmacyId, medicineId)
+        }}
+      />
     </div>
   )
 }

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import { formatMoney } from '@dorutj/i18n'
+import * as productEvents from '@/shared/analytics/product-events'
 import { LocaleProvider } from '@/shared/config/locale-provider'
 import { AnalogsBlock } from './analogs-block'
 import type { AnalogsDataDto } from '../api/use-analogs-query'
@@ -255,5 +256,32 @@ describe('AnalogsBlock (DTJ-104)', () => {
       expect(screen.queryByTestId('analogs-block-skeleton')).not.toBeInTheDocument()
     })
     expect(screen.queryByTestId('analogs-block')).not.toBeInTheDocument()
+  })
+
+  it('воронка: показ каждой карточки — один раз, клик и «В корзину» — клик по аналогу', async () => {
+    const track = vi.spyOn(productEvents, 'trackProductEvent').mockImplementation(() => undefined)
+    const data = buildData({
+      items: ['a1', 'a2'].map((medicineId) => ({
+        medicineId,
+        tradeName: `Аналог ${medicineId}`,
+        manufacturerName: 'Завод',
+        cheapestOffer: rxOffer,
+        isPrescriptionRequired: false,
+      })),
+    })
+    stubFetch(() => Promise.resolve(jsonResponse({ data })))
+    renderBlock()
+    fireEvent.click(await screen.findByText('Аналог a1'))
+    fireEvent.click(screen.getAllByRole('button')[1]!)
+
+    const base = { referenceMedicineId: MEDICINE_ID }
+    expect(track.mock.calls.map(([event]) => event)).toEqual([
+      { eventType: 'analog_shown', medicineId: 'a1', ...base },
+      { eventType: 'analog_shown', medicineId: 'a2', ...base },
+      { eventType: 'analog_clicked', medicineId: 'a1', ...base },
+      { eventType: 'analog_clicked', medicineId: 'a2', ...base },
+    ])
+    expect(onAddToCart).toHaveBeenLastCalledWith('a2', rxOffer.pharmacyId)
+    track.mockRestore()
   })
 })

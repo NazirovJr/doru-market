@@ -29,6 +29,11 @@ function stubFetch(impl: FetchImpl): ReturnType<typeof vi.fn<FetchImpl>> {
   return fetchMock
 }
 
+/** Без событий аналитики: они уходят в ту же `fetch` своей пачкой. */
+function countSearchCalls(fetchMock: ReturnType<typeof vi.fn<FetchImpl>>): number {
+  return fetchMock.mock.calls.filter(([url]) => url.startsWith(searchUrl)).length
+}
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status })
 }
@@ -134,13 +139,13 @@ describe('SearchResultsPage (DTJ-193)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('search-results-error')).toBeInTheDocument()
     })
-    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(countSearchCalls(fetchMock)).toBe(1)
 
     fetchMock.mockImplementationOnce(() => Promise.resolve(jsonResponse({ data: [] })))
     fireEvent.click(screen.getByTestId('search-results-retry'))
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2)
+      expect(countSearchCalls(fetchMock)).toBe(2)
     })
   })
 
@@ -320,5 +325,35 @@ describe('SearchResultsPage — путь покупки (DTJ-440)', () => {
 
     expect(await screen.findByText(t('catalog.geo.denied'))).toBeInTheDocument()
     expect(fetchMock.mock.calls.every(([url]) => !url.includes('lat='))).toBe(true)
+  })
+
+  it('?categoryId= — запрос уходит фильтром без текста, в заголовке имя вложенной категории', async () => {
+    const tree = [
+      {
+        id: 1,
+        slug: 'root',
+        name: { tj: 'Реша', ru: 'Корень', en: 'Root' },
+        children: [{ id: 7, slug: 'pain', name: { tj: 'Дард', ru: 'Боль', en: 'Pain' }, children: [] }],
+      },
+    ]
+    const fetchMock = stubFetch((url) =>
+      Promise.resolve(jsonResponse({ data: url.includes('/categories') ? tree : [resultItem('m1')] })),
+    )
+    renderSearchPage('/search?categoryId=7')
+
+    expect(await screen.findByTestId('search-results-list')).toBeInTheDocument()
+    expect(await screen.findByTestId('search-results-category')).toHaveTextContent('Дард')
+    const url = new URL(
+      fetchMock.mock.calls.map(([input]) => input).find((input) => input.startsWith(searchUrl))!,
+    )
+    expect(url.searchParams.get('filters.categoryId')).toBe('7')
+    expect(url.searchParams.get('text')).toBe('')
+  })
+
+  it('мусор в ?categoryId= — то же, что пустой запрос, сеть не трогаем', () => {
+    const fetchMock = stubFetch(() => Promise.resolve(jsonResponse({ data: [] })))
+    renderSearchPage('/search?categoryId=abc')
+    expect(screen.getByTestId('search-results-no-query')).toBeInTheDocument()
+    expect(countSearchCalls(fetchMock)).toBe(0)
   })
 })

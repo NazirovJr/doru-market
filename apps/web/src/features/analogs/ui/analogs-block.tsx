@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { SavingsBadge, Skeleton } from '@dorutj/ui'
 import { useT, type Locale, type TranslateFunction } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
+import { trackAnalogClicked, useTrackAnalogsShown } from '../model/analog-events'
 import { useAnalogsQuery, type AnalogsDataDto, type UseAnalogsQueryGeo } from '../api/use-analogs-query'
 import { AnalogCard } from './analog-card'
 
@@ -78,24 +79,42 @@ interface AnalogsBlockContentProps {
   readonly onAddToCart: (medicineId: string, pharmacyId: string) => void
 }
 
-const AnalogsBlockContent = ({ data, locale, t, onAddToCart }: AnalogsBlockContentProps): ReactElement => (
-  <section data-testid="analogs-block" className="flex flex-col gap-3">
-    <AnalogsBlockHeader data={data} locale={locale} t={t} />
-    {data.items.length > 0 ? (
-      <ul className="flex flex-col gap-2" data-testid="analogs-block-list">
-        {data.items.map((item) => (
-          <li key={item.medicineId}>
-            <AnalogCard item={item} locale={locale} t={t} onAddToCart={onAddToCart} />
-          </li>
-        ))}
-      </ul>
-    ) : null}
-    {/* SRS-CAT-039/REQ-NORM-3: ВСЕГДА в DOM, независимо от веток выше — см. JSDoc файла. */}
-    <p data-testid="analogs-disclaimer" className="text-xs text-ink-muted">
-      {data.disclaimer}
-    </p>
-  </section>
-)
+const AnalogsBlockContent = ({ data, locale, t, onAddToCart }: AnalogsBlockContentProps): ReactElement => {
+  const { referenceMedicineId, items } = data
+  useTrackAnalogsShown(referenceMedicineId, items)
+  const handleOpen = (analogMedicineId: string): void => {
+    trackAnalogClicked(referenceMedicineId, analogMedicineId)
+  }
+  // «В корзину» на карточке аналога — тоже выбор аналога, без этого в воронке шаг «клик» был бы пропущен.
+  const handleAddToCart = (analogMedicineId: string, pharmacyId: string): void => {
+    trackAnalogClicked(referenceMedicineId, analogMedicineId)
+    onAddToCart(analogMedicineId, pharmacyId)
+  }
+  return (
+    <section data-testid="analogs-block" className="flex flex-col gap-3">
+      <AnalogsBlockHeader data={data} locale={locale} t={t} />
+      {data.items.length > 0 ? (
+        <ul className="flex flex-col gap-2" data-testid="analogs-block-list">
+          {data.items.map((item) => (
+            <li key={item.medicineId}>
+              <AnalogCard
+                item={item}
+                locale={locale}
+                t={t}
+                onOpen={handleOpen}
+                onAddToCart={handleAddToCart}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {/* SRS-CAT-039/REQ-NORM-3: ВСЕГДА в DOM, независимо от веток выше — см. JSDoc файла. */}
+      <p data-testid="analogs-disclaimer" className="text-xs text-ink-muted">
+        {data.disclaimer}
+      </p>
+    </section>
+  )
+}
 
 export const AnalogsBlock = ({
   medicineId,

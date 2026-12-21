@@ -16,6 +16,7 @@ const item = (overrides: Partial<CartItemResponseDto> = {}): CartItemResponseDto
   quantity: 2,
   priceDiram: 500,
   availableQuantity: 5,
+  isPrescriptionRequired: false,
   addedAt: '2026-01-01T00:00:00Z',
   ...overrides,
 })

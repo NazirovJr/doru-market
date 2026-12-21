@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getClientEnv } from '@/shared/config/env'
+import { getAnalyticsSessionId } from '@/shared/analytics/session-id'
 import { HttpError } from '@/shared/api/http-client'
 import { createOrder, type CreateOrderInput } from './create-order.api'
 
@@ -32,7 +33,7 @@ afterEach(() => {
 })
 
 describe('createOrder (DTJ-235)', () => {
-  it('1. POST /api/v1/orders с заголовком Idempotency-Key и JSON-телом = input', async () => {
+  it('1. POST /api/v1/orders с заголовком Idempotency-Key и JSON-телом = input + sessionId воронки', async () => {
     const fetchMock = stubFetch(() =>
       Promise.resolve(
         new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 }),
@@ -47,7 +48,7 @@ describe('createOrder (DTJ-235)', () => {
     // SRS-UX-052: запрос НЕ отменяется при уходе со страницы («Назад» браузера) — никакой
     // AbortSignal сюда намеренно не передаётся (см. JSDoc create-order.api.ts).
     expect(init?.signal).toBeUndefined()
-    expect(JSON.parse(init?.body as string)).toEqual(INPUT)
+    expect(JSON.parse(init?.body as string)).toEqual({ ...INPUT, sessionId: getAnalyticsSessionId() })
   })
 
   it('2. частичный успех — оба массива непустые одновременно возвращаются как есть (AC2)', async () => {

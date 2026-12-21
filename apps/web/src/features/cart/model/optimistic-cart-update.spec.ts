@@ -16,6 +16,7 @@ const CART: CartView = {
       quantity: 2,
       priceDiram: 500,
       availableQuantity: 5,
+      isPrescriptionRequired: false,
       addedAt: 'x',
     },
     {
@@ -28,6 +29,7 @@ const CART: CartView = {
       quantity: 1,
       priceDiram: 300,
       availableQuantity: 5,
+      isPrescriptionRequired: false,
       addedAt: 'x',
     },
     {
@@ -40,6 +42,7 @@ const CART: CartView = {
       quantity: 1,
       priceDiram: 900,
       availableQuantity: 5,
+      isPrescriptionRequired: false,
       addedAt: 'x',
     },
   ],

@@ -28,7 +28,14 @@ function renderCards(items: readonly AnalogItemDto[], onAddToCart = vi.fn()): Re
   return render(
     <MemoryRouter>
       {items.map((item) => (
-        <AnalogCard key={item.medicineId} item={item} locale="tj" t={t} onAddToCart={onAddToCart} />
+        <AnalogCard
+          key={item.medicineId}
+          item={item}
+          locale="tj"
+          t={t}
+          onOpen={vi.fn()}
+          onAddToCart={onAddToCart}
+        />
       ))}
     </MemoryRouter>,
   )

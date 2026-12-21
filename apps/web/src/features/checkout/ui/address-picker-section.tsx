@@ -1,23 +1,13 @@
 import type { ReactElement } from 'react'
 import type { TranslateFunction } from '@dorutj/i18n'
 import type { CheckoutFormState, CheckoutFormValidation } from '../model/checkout-form.model'
+import { DeliveryPointPicker } from './delivery-point-picker'
 
 /**
  * `address-picker-section.tsx` (DTJ-235, «Что сделать» §3) — выбор адреса доставки: сохранённый
  * ИЛИ инлайн-ввод (карта-пикер + «Ориентир» + сетка подъезд/этаж/квартира).
  *
- * **Карта-пикер — временная заглушка.** Дизайн-референт (`.dc.html:895-897`) рисует iframe
- * `map-view.html?mode=picker`. Реальный `MapLibre GL JS`-компонент (`MapView`) существует, но
- * живёт в `features/pharmacy-map/ui/map-view.tsx` (DTJ-198/199, EP-08) — горизонтальный импорт
- * `checkout → pharmacy-map` запрещён `.dependency-cruiser.cjs` (`fe-features-are-isolated`,
- * тот же приём, что `checkout-cart.api.ts` не импортирует `features/cart`). Собственный JSDoc
- * `map-view.tsx` уже называет `checkout` будущим потребителем ПОСЛЕ переноса компонента в
- * `packages/ui` (DTJ-200, ещё не сделан) — ДО этого тикет прямо разрешает «допустима временная
- * заглушка того же контракта (`mode=picker`), если общий компонент ещё не готов» (риски DTJ-235).
- * `MapPickerStub` ниже — РЕАЛЬНЫЙ подключённый код (не мёртвая заглушка): клик реально пишет
- * координаты в состояние формы через `onPick`, просто без визуализации карты — тот же уровень
- * фикстуры, что дизайн-референт (демо-точка — центр Душанбе, `DEFAULT_MAP_CENTER` в
- * `pages/map/map-page.tsx`).
+ * Точка доставки — `delivery-point-picker.tsx`.
  *
  * **`savedAddresses` — пустой список в реальном рантайме.** Нет `GET`-эндпоинта списка
  * `user_addresses` нигде в `apps/api` (проверено: единственный порт —
@@ -30,47 +20,10 @@ import type { CheckoutFormState, CheckoutFormValidation } from '../model/checkou
  * заведёт эндпоинт листинга. См. отчёт сдачи, ДОПУЩЕНИЯ.
  */
 
-const DEMO_MAP_PICK = { latitude: 38.5598, longitude: 68.787 } // Душанбе — тот же дефолт, что map-page.tsx
-const COORDINATE_DISPLAY_FRACTION_DIGITS = 4
-
 export interface SavedAddressOption {
   readonly id: string
   readonly label: string
 }
-
-interface MapPickerStubProps {
-  readonly latitude: number | null
-  readonly longitude: number | null
-  readonly onPick: (latitude: number, longitude: number) => void
-  readonly t: TranslateFunction
-}
-
-const MapPickerStub = ({ latitude, longitude, onPick, t }: MapPickerStubProps): ReactElement => (
-  <div
-    className="mb-3 flex flex-col gap-2 rounded-md border border-dashed border-line p-3"
-    data-testid="checkout-address-map-picker"
-  >
-    <span className="text-xs font-medium text-ink-muted">{t('checkout.address.map_picker_label')}</span>
-    <p className="text-xs text-ink-muted" data-testid="checkout-address-map-picker-status">
-      {latitude === null || longitude === null
-        ? t('checkout.address.map_picker_not_selected')
-        : t('checkout.address.map_picker_selected', {
-            latitude: latitude.toFixed(COORDINATE_DISPLAY_FRACTION_DIGITS),
-            longitude: longitude.toFixed(COORDINATE_DISPLAY_FRACTION_DIGITS),
-          })}
-    </p>
-    <button
-      type="button"
-      data-testid="checkout-address-map-picker-button"
-      onClick={() => {
-        onPick(DEMO_MAP_PICK.latitude, DEMO_MAP_PICK.longitude)
-      }}
-      className="inline-flex min-h-12 w-fit items-center justify-center rounded-md border border-line px-3 text-sm font-semibold text-ink"
-    >
-      {t('checkout.address.map_picker_button')}
-    </button>
-  </div>
-)
 
 export interface AddressPickerSectionProps {
   readonly state: CheckoutFormState
@@ -166,7 +119,7 @@ export const AddressPickerSection = ({
           </p>
         )}
 
-        <MapPickerStub
+        <DeliveryPointPicker
           latitude={state.inlineAddress.latitude}
           longitude={state.inlineAddress.longitude}
           onPick={onCoordinatesPick}

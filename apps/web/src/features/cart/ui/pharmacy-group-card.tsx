@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import type { CartItemResponseDto } from '@dorutj/contracts'
 import type { TranslateFunction } from '@dorutj/i18n'
+import { Badge } from '@dorutj/ui'
 
 /**
  * `pharmacy-group-card.tsx` (DTJ-234, «Что сделать» §3) — одна карточка-группа по аптеке:
@@ -72,6 +73,11 @@ const CartItemRow = ({
         <span className="text-sm text-ink-muted" data-testid="cart-item-price">
           {t('catalog.search.price', { price: formatSomoni(item.priceDiram) })}
         </span>
+        {item.isPrescriptionRequired ? (
+          <span className="mt-1 w-fit" data-testid="cart-item-rx-badge">
+            <Badge tone="warning">{t('catalog.analogs.rx_required_badge')}</Badge>
+          </span>
+        ) : null}
       </div>
       <div className="flex items-center rounded-full border border-line bg-canvas">
         <button
@@ -119,7 +125,8 @@ const CartItemRow = ({
 export interface PharmacyGroupCardProps {
   readonly pharmacyId: string
   readonly pharmacyName: string | null
-  readonly subtotalDiram: number
+  /** Сумма того, что войдёт в заказ; `null` — в этой аптеке только рецептурные позиции. */
+  readonly subtotalDiram: number | null
   readonly items: readonly CartItemResponseDto[]
   /** `group-warnings.ts#GroupedCartWarnings.byCartItemId` — см. JSDoc `CartItemRow`. */
   readonly warningCartItemIds: ReadonlySet<string>
@@ -158,11 +165,13 @@ export const PharmacyGroupCard = ({
         />
       ))}
     </ul>
-    <p
-      className="mt-1 border-t border-line pt-3 text-right text-base font-bold text-ink"
-      data-testid="pharmacy-group-subtotal"
-    >
-      {t('cart.pharmacy_subtotal', { amount: formatSomoni(subtotalDiram) })}
-    </p>
+    {subtotalDiram === null ? null : (
+      <p
+        className="mt-1 border-t border-line pt-3 text-right text-base font-bold text-ink"
+        data-testid="pharmacy-group-subtotal"
+      >
+        {t('cart.pharmacy_subtotal', { amount: formatSomoni(subtotalDiram) })}
+      </p>
+    )}
   </section>
 )

@@ -53,7 +53,7 @@ describe('useSearchResults (DTJ-193)', () => {
   it('1. текст пуст — сеть не запрашивается, isInitialLoading=false', () => {
     const fetchMock = stubFetch(() => Promise.resolve(jsonResponse({ data: [] })))
 
-    const { result } = renderHook(() => useSearchResults(''), { wrapper })
+    const { result } = renderHook(() => useSearchResults({ text: '' }), { wrapper })
 
     expect(result.current.isInitialLoading).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
@@ -69,7 +69,7 @@ describe('useSearchResults (DTJ-193)', () => {
       ),
     )
 
-    const { result } = renderHook(() => useSearchResults('аспирин'), { wrapper })
+    const { result } = renderHook(() => useSearchResults({ text: 'аспирин' }), { wrapper })
 
     await waitFor(() => {
       expect(result.current.items).toHaveLength(1)
@@ -96,7 +96,7 @@ describe('useSearchResults (DTJ-193)', () => {
       )
     })
 
-    const { result } = renderHook(() => useSearchResults('аспирин'), { wrapper })
+    const { result } = renderHook(() => useSearchResults({ text: 'аспирин' }), { wrapper })
 
     await waitFor(() => {
       expect(result.current.hasNextPage).toBe(true)
@@ -119,7 +119,7 @@ describe('useSearchResults (DTJ-193)', () => {
   it('4. сетевая/сервисная ошибка (не 503) — error установлен, isDegraded=false', async () => {
     stubFetch(() => Promise.resolve(jsonResponse({ error: { code: 'UNKNOWN_ERROR' } }, 500)))
 
-    const { result } = renderHook(() => useSearchResults('аспирин'), { wrapper })
+    const { result } = renderHook(() => useSearchResults({ text: 'аспирин' }), { wrapper })
 
     await waitFor(() => {
       expect(result.current.error).not.toBeNull()
@@ -134,7 +134,7 @@ describe('useSearchResults (DTJ-193)', () => {
       ),
     )
 
-    const { result } = renderHook(() => useSearchResults('аспирин'), { wrapper })
+    const { result } = renderHook(() => useSearchResults({ text: 'аспирин' }), { wrapper })
 
     await waitFor(() => {
       expect(result.current.error).not.toBeNull()
@@ -145,7 +145,7 @@ describe('useSearchResults (DTJ-193)', () => {
   it('6. пустой результат — items=[], без ошибки', async () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: [] })))
 
-    const { result } = renderHook(() => useSearchResults('несуществующий'), { wrapper })
+    const { result } = renderHook(() => useSearchResults({ text: 'несуществующий' }), { wrapper })
 
     await waitFor(() => {
       expect(result.current.isInitialLoading).toBe(false)

@@ -2,6 +2,7 @@ import { useCallback, type ReactElement } from 'react'
 import { useNavigate, type NavigateFunction } from 'react-router'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
 import { ErrorCode, type CartItemResponseDto } from '@dorutj/contracts'
+import { PrescriptionNotice, splitByPrescription } from '@/entities/cart'
 import { useLocale } from '@/shared/config/locale-provider'
 import type { HttpError } from '@/shared/api/http-client'
 import { useCart } from '../api/use-cart'
@@ -188,10 +189,19 @@ interface CartReadyContentProps {
 const CartReadyContent = ({ cart, mutationError, actions, t }: CartReadyContentProps): ReactElement => {
   const grouped = groupCartWarnings(cart.warnings)
   const warningCartItemIds = new Set(grouped.byCartItemId.keys())
+  const { orderableItems, prescriptionItems, orderableGroups } = splitByPrescription(
+    cart.items,
+    cart.pharmacyGroups,
+  )
+  const hasOrderableItems = orderableItems.length > 0
+  const subtotalByPharmacyId = new Map(
+    orderableGroups.map((group) => [group.pharmacyId, group.subtotalDiram]),
+  )
   return (
     <section className="flex flex-col gap-4" data-testid="cart-screen">
       <CartWarningBanner warnings={cart.warnings} t={t} />
-      <CartSplitBanner count={cart.pharmacyGroups.length} t={t} />
+      <PrescriptionNotice items={prescriptionItems} hasOrderableItems={hasOrderableItems} t={t} />
+      <CartSplitBanner count={orderableGroups.length} t={t} />
       <CartMutationErrorBanner error={mutationError} t={t} />
       <div className="flex flex-col gap-3" data-testid="cart-pharmacy-groups">
         {cart.pharmacyGroups.map((group) => (
@@ -199,7 +209,7 @@ const CartReadyContent = ({ cart, mutationError, actions, t }: CartReadyContentP
             key={group.pharmacyId}
             pharmacyId={group.pharmacyId}
             pharmacyName={group.pharmacyName}
-            subtotalDiram={group.subtotalDiram}
+            subtotalDiram={subtotalByPharmacyId.get(group.pharmacyId) ?? null}
             items={itemsForPharmacy(cart.items, group.pharmacyId)}
             warningCartItemIds={warningCartItemIds}
             onRemove={actions.onRemove}
@@ -208,7 +218,11 @@ const CartReadyContent = ({ cart, mutationError, actions, t }: CartReadyContentP
           />
         ))}
       </div>
-      <CartCheckoutCta disabled={cart.warnings.length > 0} onClick={actions.onCheckout} t={t} />
+      <CartCheckoutCta
+        disabled={cart.warnings.length > 0 || !hasOrderableItems}
+        onClick={actions.onCheckout}
+        t={t}
+      />
     </section>
   )
 }

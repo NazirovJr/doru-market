@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { ToastProvider } from '@dorutj/ui'
 import { formatMoney, useT } from '@dorutj/i18n'
 import { LocaleProvider } from '@/shared/config/locale-provider'
 import { getClientEnv } from '@/shared/config/env'
+import * as productEvents from '@/shared/analytics/product-events'
 import { useGeoStore } from '@/shared/geo/geo-store'
 import MedicinePage from './medicine-page'
 
@@ -164,5 +165,39 @@ describe('MedicinePage (DTJ-440)', () => {
     expect(await screen.findByTestId('medicine-page-error')).toHaveTextContent(
       t('catalog.medicine.not_found'),
     )
+  })
+
+  it('аналог в корзину — событие added_to_cart несёт препарат, вместо которого он выбран', async () => {
+    const track = vi.spyOn(productEvents, 'trackProductEvent').mockImplementation(() => undefined)
+    const analog = {
+      medicineId: 'analog-1',
+      tradeName: 'Аналог',
+      manufacturerName: 'Завод',
+      isPrescriptionRequired: false,
+      cheapestOffer: {
+        pharmacyId: PHARMACY_ID,
+        priceDiram: 100,
+        distanceMeters: null,
+        isStale: false,
+        lastSyncedAt: null,
+      },
+    }
+    stubFetch((url) =>
+      Promise.resolve(
+        url.includes('/analogs') ? jsonResponse({ data: { ...analogs, items: [analog] } }) : respond(url),
+      ),
+    )
+    renderPage(MEDICINE_ID)
+    fireEvent.click(within(await screen.findByTestId('analog-card')).getByRole('button'))
+
+    await waitFor(() => {
+      expect(track).toHaveBeenCalledWith({
+        eventType: 'added_to_cart',
+        medicineId: 'analog-1',
+        pharmacyId: PHARMACY_ID,
+        referenceMedicineId: MEDICINE_ID,
+      })
+    })
+    track.mockRestore()
   })
 })

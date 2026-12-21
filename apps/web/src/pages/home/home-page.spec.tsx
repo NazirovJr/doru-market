@@ -80,6 +80,8 @@ describe('HomePage (DTJ-192, SRS-CAT-001)', () => {
 
     const items = await screen.findAllByTestId('home-category')
     expect(items.map((item) => item.textContent)).toEqual(['Дард', 'Шамолхӯрӣ'])
+    // Поиск по названию категории ничего не находит — плитка ведёт на фильтр по id.
+    expect(items[0]?.getAttribute('href')).toMatch(/^\/search\?categoryId=\d+$/)
   })
 
   it('пустой или недоступный список категорий не ломает экран и не рисует блок', async () => {

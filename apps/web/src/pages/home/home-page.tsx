@@ -98,7 +98,7 @@ const CategoriesBlock = ({
         {categories.data.map((category) => (
           <li key={category.id}>
             <Link
-              to={`/search?text=${encodeURIComponent(category.name[locale])}`}
+              to={`/search?categoryId=${String(category.id)}`}
               data-testid="home-category"
               className="flex min-h-20 flex-col justify-between gap-2 rounded-2xl border border-line bg-surface p-3 text-sm leading-snug font-semibold text-ink hover:border-brand-primary"
             >
