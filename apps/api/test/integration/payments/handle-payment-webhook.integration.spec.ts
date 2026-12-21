@@ -54,6 +54,7 @@ import {
 import { PINO_LOGGER } from '@/common/logging/pino-logger.token.js'
 import { AUDIT_LOG_PORT, type AuditLogPort } from '@/modules/payments/application/ports/audit-log.port.js'
 import { LatePaymentRefundService } from '@/modules/payments/application/services/late-payment-refund.service.js'
+import { PaymentAmountMismatchService } from '@/modules/payments/application/services/payment-amount-mismatch.service.js'
 import { HandlePaymentWebhookUseCase } from '@/modules/payments/application/use-cases/handle-payment-webhook.use-case.js'
 import { createTestApp, TEST_MOCK_BANK_WEBHOOK_SECRET, type TestApp } from './__tests__/test-app.js'
 
@@ -238,6 +239,8 @@ describe.skipIf(!postgresAvailable)(
       } finally {
         await cleanup.query('DELETE FROM escrow_ledger WHERE order_id = ANY($1)', [createdOrderIds])
         await cleanup.query('DELETE FROM payment_operations WHERE order_id = ANY($1)', [createdOrderIds])
+        await cleanup.query('DELETE FROM support_tickets WHERE order_id = ANY($1)', [createdOrderIds])
+        await cleanup.query('DELETE FROM audit_log WHERE entity_id = ANY($1)', [createdOrderIds])
         await cleanup.query('DELETE FROM outbox WHERE aggregate_id = ANY($1)', [createdOrderIds])
         await cleanup.query('DELETE FROM orders WHERE id = ANY($1)', [createdOrderIds])
         if (createdUserIds.length > 0) {
@@ -348,6 +351,58 @@ describe.skipIf(!postgresAvailable)(
       expect((res.body as ErrorBody).error.code).toBe('WEBHOOK_PROVIDER_UNKNOWN')
     })
 
+    it('аудит H4 — подписанный вебхук провайдера, который НЕ активен (PAYMENT_DRIVER=mock_bank), отклонён: 400, заказ не тронут', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const json = JSON.stringify(paymentConfirmedBody(providerRef))
+
+      const res = await webhookRequest({
+        httpServer,
+        providerName: 'alif_mobi',
+        json,
+        signature: signBody(json),
+      })
+
+      expect(res.status).toBe(400)
+      expect((res.body as ErrorBody).error.code).toBe('WEBHOOK_PROVIDER_UNKNOWN')
+      expect(await readOrderStatus(orderId)).toBe('pending_payment')
+    })
+
+    it('аудит H4 — подпись верна, но сумма 1 дирам: 200, заказ НЕ оплачен, escrow пуст, есть audit_log и тикет', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const json = JSON.stringify({ ...paymentConfirmedBody(providerRef), amountDiram: '1' })
+
+      const res = await webhookRequest({
+        httpServer,
+        providerName: 'mock_bank',
+        json,
+        signature: signBody(json),
+      })
+
+      expect(res.status).toBe(200)
+      expect(await readOrderStatus(orderId)).toBe('pending_payment')
+      expect(await countLedgerRows(orderId)).toBe(0)
+      const operation = await pool.query<{ status: string }>(
+        `SELECT status FROM payment_operations WHERE order_id = $1 AND operation_type = 'payment_confirmed'`,
+        [orderId],
+      )
+      expect(operation.rows).toEqual([{ status: 'failed' }]) // покупатель не увидит «оплачено»
+      const audit = await pool.query<{
+        metadata: { expectedAmountDiram: string; receivedAmountDiram: string }
+      }>(
+        `SELECT metadata FROM audit_log WHERE entity_id = $1 AND action = 'payment_amount_mismatch_webhook'`,
+        [orderId],
+      )
+      expect(audit.rows).toHaveLength(1)
+      expect(audit.rows[0]?.metadata).toMatchObject({
+        expectedAmountDiram: ORDER_TOTAL_DIRAM.toString(),
+        receivedAmountDiram: '1',
+      })
+      const tickets = await pool.query('SELECT id FROM support_tickets WHERE order_id = $1', [orderId])
+      expect(tickets.rowCount).toBe(1)
+    })
+
     it('AC5 — два вебхука для РАЗНЫХ orderId конкурентно → оба успешны независимо, без взаимной блокировки', async () => {
       const providerRefA = `mock_inv_${randomUUID()}`
       const providerRefB = `mock_inv_${randomUUID()}`
@@ -456,6 +511,7 @@ function buildUseCaseWithFaultyLedger(app: INestApplication): HandlePaymentWebho
     app.get<PaymentsUnitOfWorkPort>(PAYMENTS_UNIT_OF_WORK),
     app.get<AuditLogPort>(AUDIT_LOG_PORT),
     app.get(LatePaymentRefundService),
+    app.get(PaymentAmountMismatchService),
     app.get(PINO_LOGGER),
   )
 }

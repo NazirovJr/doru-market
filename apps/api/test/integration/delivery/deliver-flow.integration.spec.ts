@@ -3,7 +3,12 @@ import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { CashAmountMismatchError, ErrorCode, OtpMismatchError } from '@dorutj/contracts'
+import {
+  CashAmountMismatchError,
+  ErrorCode,
+  OtpAttemptsExceededError,
+  OtpMismatchError,
+} from '@dorutj/contracts'
 import { JWT_SIGNER, type JwtSignerPort } from '@/modules/auth/index.js'
 import { DepartUseCase } from '@/modules/delivery/application/use-cases/depart.use-case.js'
 import { DepartToCustomerUseCase } from '@/modules/delivery/application/use-cases/depart-to-customer.use-case.js'
@@ -262,6 +267,52 @@ describe.skipIf(!postgresAvailable)(
       await expect(
         deliver.execute({ assignmentId, userId: courierUserId, otpCode: OTP_CODE }),
       ).rejects.toBeInstanceOf(CashAmountMismatchError)
+
+      await cleanup({
+        assignmentId,
+        orderId,
+        otpIds: [otpId],
+        courierId,
+        courierUserId,
+        customerId,
+        pharmacyId,
+        tenantId,
+      })
+    })
+
+    it('аудит H1: 5 неверных кодов подряд блокируют код — 6-я попытка с ВЕРНЫМ кодом отклонена, заказ не доставлен', async () => {
+      const tenantId = await seedTenant()
+      const pharmacyId = await seedPharmacy()
+      const customerId = await seedUser(tenantId, 'customer')
+      const { courierId, userId: courierUserId } = await seedCourier(tenantId)
+      await seedShift(courierId)
+      const orderId = await seedOrder(tenantId, pharmacyId, customerId)
+      const otpId = await seedHandoverOtp(tenantId, orderId, OTP_CODE)
+      const assignmentId = await seedAssignment(orderId, courierId)
+      await pool.query(
+        `UPDATE delivery_assignments SET status = 'en_route_to_customer', handover_otp_id = $2, picked_up_from_pharmacy_at = NOW(),
+         cash_collected_diram = 6000, cash_change_diram = 0 WHERE id = $1`,
+        [assignmentId, otpId],
+      )
+      const deliver = testApp.app.get(DeliverUseCase)
+      const attempt = (otpCode: string) => deliver.execute({ assignmentId, userId: courierUserId, otpCode })
+
+      // Параллельно, а не по одной: блокировка строки не должна пропустить лишние попытки.
+      const results = await Promise.allSettled(['0000', '0001', '0002', '0003', '0004'].map(attempt))
+      for (const result of results) {
+        expect(result).toMatchObject({ status: 'rejected', reason: expect.any(OtpMismatchError) as unknown })
+      }
+
+      await expect(attempt(OTP_CODE)).rejects.toBeInstanceOf(OtpAttemptsExceededError)
+      const otpRow = await pool.query<{ attempts: number; consumed_at: Date | null }>(
+        'SELECT attempts, consumed_at FROM otp_codes WHERE id = $1',
+        [otpId],
+      )
+      expect(otpRow.rows[0]).toMatchObject({ attempts: 5, consumed_at: null })
+      const orderRow = await pool.query<{ status: string }>('SELECT status FROM orders WHERE id = $1', [
+        orderId,
+      ])
+      expect(orderRow.rows[0]?.status).toBe('picked_up')
 
       await cleanup({
         assignmentId,

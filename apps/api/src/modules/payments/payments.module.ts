@@ -25,11 +25,11 @@
  * **DTJ-239 (`AlifMobiProvider`/`DcNextProvider` + верификаторы вебхука) — РЕАЛИЗОВАНО.**
  * `PAYMENT_PROVIDER_TOKEN`/`BANK_WEBHOOK_VERIFIER_PORT` биндятся через `useFactory`, полностью
  * ветвящийся на `AppConfigService.paymentDriver` (SRS-PAY-009) по всем ТРЁМ значениям —
- * `resolvePaymentDriverAdapter()` ниже. До этого тикета любое значение, кроме `'mock_bank'`,
+ * `resolvePaymentDriverAdapter()` (`payment-driver.providers.ts`). До этого тикета любое значение, кроме `'mock_bank'`,
  * бросало на старте процесса (D-EP09-16) — реальных адаптеров не было. Теперь оба реальных
  * адаптера существуют и резолвятся, но остаются ЗАГОТОВКОЙ (R3-включение, SRS-PAY-006): смена
  * `PAYMENT_DRIVER` НЕ включает банковскую оплату для реальных пользователей — см. явное
- * предупреждение у самой функции `resolvePaymentDriverAdapter` ниже (DTJ-239 «Что сделать» п.6).
+ * предупреждение у самой функции `resolvePaymentDriverAdapter` там же (DTJ-239 «Что сделать» п.6).
  *
  * **ВАЖНО, прочитать перед тем как менять `PAYMENT_DRIVER` в проде:** переключение на
  * `'alif_mobi'`/`'dc_next'` в проде физически заблокировано ВТОРЫМ, независимым уровнем
@@ -78,8 +78,8 @@
  * `orders-facade.adapter.ts` про снятие DI-цикла через `@Global()` на `OrdersModule`
  * (`orders.module.ts`, а не `imports: [OrdersModule]` здесь — тот же класс проблемы, что
  * `RetryPaymentUseCase`/`OrdersReadOnlyAdapter` уже решали каждый по-своему). Новые порты:
- * `BANK_WEBHOOK_VERIFIER_REGISTRY` (карта provider→verifier поверх УЖЕ существующего
- * `BankWebhookVerifierRegistry`-aggregator'а ниже, не второй граф синглтонов),
+ * `BANK_WEBHOOK_VERIFIER_REGISTRY` (верификатор активного `PAYMENT_DRIVER`, `null` для любого
+ * другого значения `X-Payment-Provider`),
  * `PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY` (идемпотентность вебхука, `payment_operations.
  * idempotency_key = bankEventId` — ДРУГОЙ ключ, чем `Idempotency-Key` checkout, SRS-DOM-164),
  * `PAYMENTS_UNIT_OF_WORK`/`PAYMENTS_OUTBOX` (1:1 паттерн `orders`, D-EP09-21 — своя транзакция
@@ -141,21 +141,16 @@ import type { Queue } from 'bullmq'
 import { AppConfigService } from '@/config/app-config.service.js'
 import {
   MOCK_BANK_AUTO_PAY_QUEUE,
-  MOCK_BANK_AUTO_PAY_QUEUE_PROVIDER,
-  MockBankProvider,
   type MockBankAutoPayJobData,
 } from './infrastructure/adapters/mock-bank.provider.js'
-import { MockBankWebhookVerifierAdapter } from './infrastructure/adapters/mock-bank-webhook-verifier.adapter.js'
-import { AlifMobiProvider } from './infrastructure/adapters/alif-mobi.provider.js'
-import { DcNextProvider } from './infrastructure/adapters/dc-next.provider.js'
-import { AlifMobiWebhookVerifierAdapter } from './infrastructure/adapters/alif-mobi-webhook-verifier.adapter.js'
-import { DcNextWebhookVerifierAdapter } from './infrastructure/adapters/dc-next-webhook-verifier.adapter.js'
+import { PAYMENT_DRIVER_PROVIDERS } from './payment-driver.providers.js'
 import { PaymentInvoiceAdapter } from './infrastructure/adapters/payment-invoice.adapter.js'
 import { OrderPaymentStatusAdapter } from './infrastructure/adapters/order-payment-status.adapter.js'
 import { MockBankSimulatePaymentController } from './presentation/dev/mock-bank-simulate-payment.controller.js'
-import { PAYMENT_PROVIDER_TOKEN, type PaymentProvider } from './application/ports/payment-provider.port.js'
-import { BANK_WEBHOOK_VERIFIER_PORT, type BankWebhookVerifierPort } from './application/ports/bank-webhook-verifier.port.js'
-import { ESCROW_LEDGER_REPOSITORY, type EscrowLedgerRepository } from './application/ports/escrow-ledger-repository.port.js'
+import {
+  ESCROW_LEDGER_REPOSITORY,
+  type EscrowLedgerRepository,
+} from './application/ports/escrow-ledger-repository.port.js'
 import { DrizzleEscrowLedgerRepository } from './infrastructure/repositories/escrow-ledger.repository.js'
 import { PAYMENT_INVOICE_CACHE_REPOSITORY_PROVIDER } from './infrastructure/repositories/drizzle-payment-invoice-cache.repository.js'
 import { CreatePaymentInvoiceUseCase } from './application/use-cases/create-payment-invoice.use-case.js'
@@ -168,10 +163,6 @@ import { GetOrderLedgerQuery } from './application/queries/get-order-ledger.quer
 import { GetOrderLedgerController } from './presentation/ledger/get-order-ledger.controller.js'
 // DTJ-242 — HandlePaymentWebhookUseCase/PaymentsWebhookController/OrdersFacadeAdapter (см. JSDoc блока providers).
 import { OrdersFacadeAdapter } from './infrastructure/adapters/orders-facade.adapter.js'
-import {
-  BANK_WEBHOOK_VERIFIER_REGISTRY,
-  type BankWebhookVerifierRegistryPort,
-} from './application/ports/bank-webhook-verifier-registry.port.js'
 import { PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY_PROVIDER } from './infrastructure/repositories/drizzle-payment-webhook-operations.repository.js'
 import { PAYMENTS_UNIT_OF_WORK_DRIZZLE_PROVIDER } from './infrastructure/adapters/drizzle-payments-unit-of-work.adapter.js'
 import { PAYMENTS_OUTBOX_DRIZZLE_PROVIDER } from './infrastructure/adapters/drizzle-payments-outbox.adapter.js'
@@ -179,7 +170,10 @@ import { HandlePaymentWebhookUseCase } from './application/use-cases/handle-paym
 import { PaymentsWebhookController } from './presentation/webhook/payments-webhook.controller.js'
 // DTJ-245 — RefundOrderUseCase/RefundFacadeAdapter (см. JSDoc блока providers выше).
 import { PAYOUT_SCHEDULE_REPOSITORY_PROVIDER } from './infrastructure/repositories/payout-schedule.repository.js'
-import { PAYOUT_SCHEDULE_REPOSITORY, type PayoutScheduleRepository } from './application/ports/payout-schedule-repository.port.js'
+import {
+  PAYOUT_SCHEDULE_REPOSITORY,
+  type PayoutScheduleRepository,
+} from './application/ports/payout-schedule-repository.port.js'
 import { RefundOrderUseCase } from './application/use-cases/refund-order.use-case.js'
 import { RefundFacadeAdapter } from './infrastructure/adapters/refund-facade.adapter.js'
 // DTJ-304 (EP-12) — PartiallyRefundOrderUseCase, второй провайдер `RefundFacadeAdapter`
@@ -191,6 +185,7 @@ import { PartiallyRefundOrderUseCase } from './application/use-cases/partially-r
 import { AUDIT_LOG_PORT_PROVIDER } from './infrastructure/repositories/raw-sql-audit-log.repository.js'
 import { SUPPORT_TICKET_PORT_PROVIDER } from './infrastructure/repositories/raw-sql-support-ticket.repository.js'
 import { LatePaymentRefundService } from './application/services/late-payment-refund.service.js'
+import { PaymentAmountMismatchService } from './application/services/payment-amount-mismatch.service.js'
 // DTJ-244 — CaptureEscrowUseCase/OrderDeliveredSubscriber (см. JSDoc блока providers выше).
 // TenancyModule — PaymentsTenancyAdapter инжектит TENANT_SETTINGS_REPOSITORY (holdPeriodDays).
 import { TenancyModule } from '@/modules/tenancy/tenancy.module.js'
@@ -205,16 +200,36 @@ import { AdjustLedgerUseCase } from './application/use-cases/adjust-ledger.use-c
 import { AdminPaymentOverrideController } from './presentation/admin-payment-override.controller.js'
 // DTJ-249 — HoldPayoutUseCase/PAYMENTS_FACADE (см. JSDoc блока providers выше).
 import { HoldPayoutUseCase } from './application/use-cases/hold-payout.use-case.js'
-import { COMMISSION_RATE_RESOLVER, PAYMENTS_FACADE, type CommissionRateResolver, type PaymentsFacade } from './index.js'
+import {
+  COMMISSION_RATE_RESOLVER,
+  PAYMENTS_FACADE,
+  type CommissionRateResolver,
+  type PaymentsFacade,
+} from './index.js'
 // DTJ-357 — read-методы PaymentsFacade вынесены отдельным файлом (C2, max-lines 300).
-import { findEscrowLedgerEntries, findPayoutSchedule, findPayoutScheduleByOrder, listBillingInvoices, toBillingInvoiceDto, listCommissionRates, resolveCommissionRate, upsertCommissionRate } from './application/queries/finance-facade.queries.js'
+import {
+  findEscrowLedgerEntries,
+  findPayoutSchedule,
+  findPayoutScheduleByOrder,
+  listBillingInvoices,
+  toBillingInvoiceDto,
+  listCommissionRates,
+  resolveCommissionRate,
+  upsertCommissionRate,
+} from './application/queries/finance-facade.queries.js'
 import { CLOCK, type Clock } from '@/shared-kernel/index.js'
 // DTJ-358 — commission-rates CRUD (platform_fee, уже существующая таблица EP-10).
-import { COMMISSION_RATE_REPOSITORY, type CommissionRateRepository } from './application/ports/commission-rate-repository.port.js'
+import {
+  COMMISSION_RATE_REPOSITORY,
+  type CommissionRateRepository,
+} from './application/ports/commission-rate-repository.port.js'
 import { COMMISSION_RATE_REPOSITORY_PROVIDER } from './infrastructure/repositories/commission-rate.repository.js'
 // DTJ-251 — PlatformBillingInvoiceRepository, задел для DTJ-252 (см. JSDoc блока providers выше).
 import { PLATFORM_BILLING_INVOICE_REPOSITORY_PROVIDER } from './infrastructure/repositories/platform-billing-invoice.repository.js'
-import { PLATFORM_BILLING_INVOICE_REPOSITORY, type PlatformBillingInvoiceRepository } from './application/ports/platform-billing-invoice-repository.port.js'
+import {
+  PLATFORM_BILLING_INVOICE_REPOSITORY,
+  type PlatformBillingInvoiceRepository,
+} from './application/ports/platform-billing-invoice-repository.port.js'
 // DTJ-252 — авто-блокировка сети за неоплаченный B2B-инвойс + отчёты аптеке (см. JSDoc блока providers выше).
 import { OnboardingModule } from '@/modules/onboarding/onboarding.module.js'
 import { ONBOARDING_FACADE_PORT_PROVIDER } from './infrastructure/adapters/onboarding-facade.adapter.js'
@@ -226,25 +241,16 @@ import { GetBillingInvoicesQuery } from './application/queries/get-billing-invoi
 import { GetPayoutsController } from './presentation/pharmacy-accounts-reports/get-payouts.controller.js'
 import { GetBillingInvoicesController } from './presentation/pharmacy-accounts-reports/get-billing-invoices.controller.js'
 // DTJ-250 — BankPayoutTransferPort/MockBankPayoutTransferProvider + HTTP-мост (см. JSDoc блока providers выше).
-import { BANK_PAYOUT_TRANSFER_PORT, type BankPayoutTransferPort } from './application/ports/bank-payout-transfer.port.js'
+import {
+  BANK_PAYOUT_TRANSFER_PORT,
+  type BankPayoutTransferPort,
+} from './application/ports/bank-payout-transfer.port.js'
 import { MockBankPayoutTransferProvider } from './infrastructure/adapters/mock-bank-payout-transfer.provider.js'
 import { TransferPayoutBatchUseCase } from './application/use-cases/transfer-payout-batch.use-case.js'
 import { PayoutTransferBatchController } from './presentation/internal/payout-transfer-batch.controller.js'
 
-type PaymentDriver = 'mock_bank' | 'alif_mobi' | 'dc_next'
 /** DTJ-250 — единственное R1-значение (`'mock'`); реальный банковский адаптер — R3 (см. JSDoc файла). */
 type PayoutDriver = 'mock'
-
-/**
- * DTJ-239 (SRS-PAY-009) — переключатель адаптера НА УРОВНЕ DI, не влияет на `application`/
- * `domain` код (Provider Pattern, Charter §3.3). **Не путать со включением реальной оплаты для
- * пользователя** — см. JSDoc файла «ВАЖНО, прочитать перед тем как менять PAYMENT_DRIVER в
- * проде»: этот резолвер лишь выбирает КЛАСС адаптера, реальный приём платежа блокируется
- * `tenant_settings.enabledPaymentMethods`, не этой функцией.
- */
-function resolvePaymentDriverAdapter<T>(driver: PaymentDriver, adapters: Readonly<Record<PaymentDriver, T>>): T {
-  return adapters[driver]
-}
 
 /**
  * DTJ-250 — симметричный `resolvePaymentDriverAdapter`, но для `BankPayoutTransferPort`. Один
@@ -256,20 +262,6 @@ function resolvePaymentDriverAdapter<T>(driver: PaymentDriver, adapters: Readonl
  */
 function resolvePayoutDriverAdapter<T>(driver: PayoutDriver, adapters: Readonly<Record<PayoutDriver, T>>): T {
   return adapters[driver]
-}
-
-/**
- * Агрегирует три конкретных `PaymentProvider`-адаптера в ОДИН инжектируемый параметр —
- * иначе `useFactory` ниже нёс бы 4 параметра (3 адаптера + `AppConfigService`), нарушая
- * `max-params` ≤3 (C5). Чисто механическая обвязка DI, без логики.
- */
-@Injectable()
-class PaymentProviderRegistry {
-  public constructor(
-    @Inject(MockBankProvider) public readonly mockBank: MockBankProvider,
-    @Inject(AlifMobiProvider) public readonly alifMobi: AlifMobiProvider,
-    @Inject(DcNextProvider) public readonly dcNext: DcNextProvider,
-  ) {}
 }
 
 @Injectable()
@@ -290,7 +282,8 @@ class PaymentsFacadeReadRepos {
   public constructor(
     @Inject(ESCROW_LEDGER_REPOSITORY) public readonly escrowLedger: EscrowLedgerRepository,
     @Inject(PAYOUT_SCHEDULE_REPOSITORY) public readonly payoutSchedule: PayoutScheduleRepository,
-    @Inject(PLATFORM_BILLING_INVOICE_REPOSITORY) public readonly billingInvoice: PlatformBillingInvoiceRepository,
+    @Inject(PLATFORM_BILLING_INVOICE_REPOSITORY)
+    public readonly billingInvoice: PlatformBillingInvoiceRepository,
   ) {}
 }
 
@@ -301,30 +294,6 @@ class CommissionRateFacadePorts {
     @Inject(COMMISSION_RATE_REPOSITORY) public readonly repository: CommissionRateRepository,
     @Inject(CLOCK) public readonly clock: Clock,
   ) {}
-}
-
-/** Симметрично `PaymentProviderRegistry`, для `BankWebhookVerifierPort`-адаптеров. */
-@Injectable()
-class BankWebhookVerifierRegistry {
-  public constructor(
-    @Inject(MockBankWebhookVerifierAdapter) public readonly mockBank: MockBankWebhookVerifierAdapter,
-    @Inject(AlifMobiWebhookVerifierAdapter) public readonly alifMobi: AlifMobiWebhookVerifierAdapter,
-    @Inject(DcNextWebhookVerifierAdapter) public readonly dcNext: DcNextWebhookVerifierAdapter,
-  ) {}
-}
-
-/**
- * DTJ-242 — «карта provider → verifier» (SRS-PAY-019), см. JSDoc `bank-webhook-verifier-
- * registry.port.ts`: ОТДЕЛЬНО от `BANK_WEBHOOK_VERIFIER_PORT` (единственный АКТИВНЫЙ
- * провайдер по `config.paymentDriver`, п.выше) — входящий вебхук резолвится по заголовку
- * `X-Payment-Provider`, независимо от текущего `PAYMENT_DRIVER`. Переиспользует ТОТ ЖЕ
- * `BankWebhookVerifierRegistry`-агрегатор (тот же граф синглтонов), не второй набор `@Inject()`.
- */
-function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, providerName: string): BankWebhookVerifierPort | null {
-  if (providerName === 'mock_bank') return registry.mockBank
-  if (providerName === 'alif_mobi') return registry.alifMobi
-  if (providerName === 'dc_next') return registry.dcNext
-  return null
 }
 
 @Module({
@@ -340,42 +309,8 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
     PayoutTransferBatchController,
   ],
   providers: [
-    MOCK_BANK_AUTO_PAY_QUEUE_PROVIDER,
-    MockBankProvider,
-    MockBankWebhookVerifierAdapter,
-    AlifMobiProvider,
-    DcNextProvider,
-    AlifMobiWebhookVerifierAdapter,
-    DcNextWebhookVerifierAdapter,
-    PaymentProviderRegistry,
-    BankWebhookVerifierRegistry,
-    {
-      provide: PAYMENT_PROVIDER_TOKEN,
-      useFactory: (registry: PaymentProviderRegistry, config: AppConfigService): PaymentProvider =>
-        resolvePaymentDriverAdapter<PaymentProvider>(config.paymentDriver, {
-          mock_bank: registry.mockBank,
-          alif_mobi: registry.alifMobi,
-          dc_next: registry.dcNext,
-        }),
-      inject: [PaymentProviderRegistry, AppConfigService],
-    },
-    {
-      provide: BANK_WEBHOOK_VERIFIER_PORT,
-      useFactory: (registry: BankWebhookVerifierRegistry, config: AppConfigService): BankWebhookVerifierPort =>
-        resolvePaymentDriverAdapter<BankWebhookVerifierPort>(config.paymentDriver, {
-          mock_bank: registry.mockBank,
-          alif_mobi: registry.alifMobi,
-          dc_next: registry.dcNext,
-        }),
-      inject: [BankWebhookVerifierRegistry, AppConfigService],
-    },
-    {
-      provide: BANK_WEBHOOK_VERIFIER_REGISTRY,
-      useFactory: (registry: BankWebhookVerifierRegistry): BankWebhookVerifierRegistryPort => ({
-        resolve: (providerName: string) => resolveBankWebhookVerifier(registry, providerName),
-      }),
-      inject: [BankWebhookVerifierRegistry],
-    },
+    // Всё, что зависит от PAYMENT_DRIVER: адаптеры банков, их верификаторы и выбор активного.
+    ...PAYMENT_DRIVER_PROVIDERS,
     { provide: ESCROW_LEDGER_REPOSITORY, useClass: DrizzleEscrowLedgerRepository },
     PAYMENT_INVOICE_CACHE_REPOSITORY_PROVIDER,
     CreatePaymentInvoiceUseCase,
@@ -407,6 +342,7 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
     AUDIT_LOG_PORT_PROVIDER,
     SUPPORT_TICKET_PORT_PROVIDER,
     LatePaymentRefundService,
+    PaymentAmountMismatchService,
     // DTJ-244 — захват комиссии/выплаты при доставке (см. JSDoc блока providers выше).
     // PROCESSED_EVENTS_PORT — теперь общий (common/events, DomainEventsModule, @Global()).
     PAYMENTS_TENANCY_PORT_PROVIDER,
@@ -425,8 +361,13 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
     CommissionRateFacadePorts,
     {
       provide: PAYMENTS_FACADE,
-      useFactory: (commands: PaymentsFacadeCommandPorts, repos: PaymentsFacadeReadRepos, commissionPorts: CommissionRateFacadePorts): PaymentsFacade => ({
-        holdPayout: (tenantId, orderId, disputeId) => commands.holdPayout.execute({ tenantId, orderId, disputeId }),
+      useFactory: (
+        commands: PaymentsFacadeCommandPorts,
+        repos: PaymentsFacadeReadRepos,
+        commissionPorts: CommissionRateFacadePorts,
+      ): PaymentsFacade => ({
+        holdPayout: (tenantId, orderId, disputeId) =>
+          commands.holdPayout.execute({ tenantId, orderId, disputeId }),
         refundFull: (tenantId, command) =>
           commands.refundOrder.execute({ tenantId, orderId: command.orderId, reason: command.reason }),
         recordAdjustment: (command) =>
@@ -439,25 +380,33 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
           }),
         adminPaymentOverride: (command) => commands.adminPaymentOverride.execute(command),
         findEscrowLedgerEntries: (orderId) => findEscrowLedgerEntries(repos.escrowLedger, orderId),
-        findPayoutSchedule: (filter, pagination) => findPayoutSchedule(repos.payoutSchedule, filter, pagination),
+        findPayoutSchedule: (filter, pagination) =>
+          findPayoutSchedule(repos.payoutSchedule, filter, pagination),
         findPayoutScheduleByOrder: (orderId) => findPayoutScheduleByOrder(repos.payoutSchedule, orderId),
-        listBillingInvoices: (filter, pagination) => listBillingInvoices(repos.billingInvoice, filter, pagination),
+        listBillingInvoices: (filter, pagination) =>
+          listBillingInvoices(repos.billingInvoice, filter, pagination),
         getBillingInvoiceById: async (invoiceId) => {
           const row = await repos.billingInvoice.findById(invoiceId)
           return row === null ? null : toBillingInvoiceDto(row)
         },
         markInvoicePaid: (invoiceId, tx) => repos.billingInvoice.markPaid(invoiceId, tx),
-        listCommissionRates: (filter, pagination) => listCommissionRates(commissionPorts.repository, filter, pagination),
+        listCommissionRates: (filter, pagination) =>
+          listCommissionRates(commissionPorts.repository, filter, pagination),
         upsertCommissionRate: (command) => upsertCommissionRate(commissionPorts.repository, command),
         resolveCommissionRate: (tenantId, chainId, category) =>
-          resolveCommissionRate(commissionPorts.repository, commissionPorts.clock, { tenantId, chainId, category }),
+          resolveCommissionRate(commissionPorts.repository, commissionPorts.clock, {
+            tenantId,
+            chainId,
+            category,
+          }),
       }),
       inject: [PaymentsFacadeCommandPorts, PaymentsFacadeReadRepos, CommissionRateFacadePorts],
     },
     {
       provide: COMMISSION_RATE_RESOLVER,
       useFactory: (ports: CommissionRateFacadePorts): CommissionRateResolver => ({
-        resolveCommissionRate: (tenantId, chainId, category) => resolveCommissionRate(ports.repository, ports.clock, { tenantId, chainId, category }),
+        resolveCommissionRate: (tenantId, chainId, category) =>
+          resolveCommissionRate(ports.repository, ports.clock, { tenantId, chainId, category }),
       }),
       inject: [CommissionRateFacadePorts],
     },
@@ -482,10 +431,18 @@ function resolveBankWebhookVerifier(registry: BankWebhookVerifierRegistry, provi
   // DTJ-350 (EP-15, admin) — `PAYMENTS_FACADE` был забинжен (DTJ-249), но не экспортирован:
   // ничто вне `payments` ещё не потребляло его. `admin.module.ts` — первый внешний потребитель
   // (`useExisting` на свой узкий `PAYMENTS_FACADE_PORT`), гостевая правка одной строки.
-  exports: [PaymentInvoiceAdapter, OrderPaymentStatusAdapter, RefundFacadeAdapter, PAYMENTS_FACADE, COMMISSION_RATE_RESOLVER],
+  exports: [
+    PaymentInvoiceAdapter,
+    OrderPaymentStatusAdapter,
+    RefundFacadeAdapter,
+    PAYMENTS_FACADE,
+    COMMISSION_RATE_RESOLVER,
+  ],
 })
 export class PaymentsModule implements OnModuleDestroy {
-  public constructor(@Inject(MOCK_BANK_AUTO_PAY_QUEUE) private readonly autoPayQueue: Queue<MockBankAutoPayJobData>) {}
+  public constructor(
+    @Inject(MOCK_BANK_AUTO_PAY_QUEUE) private readonly autoPayQueue: Queue<MockBankAutoPayJobData>,
+  ) {}
 
   public async onModuleDestroy(): Promise<void> {
     await this.autoPayQueue.close()

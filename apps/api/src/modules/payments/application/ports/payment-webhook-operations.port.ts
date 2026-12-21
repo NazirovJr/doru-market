@@ -49,14 +49,20 @@ export interface RecordWebhookEventInput {
 
 export interface PaymentWebhookOperationsPort {
   /** Чужой/несуществующий `providerRef` ИЛИ `orders.deleted_at IS NOT NULL` (DTJ-243, SRS-PAY-040)
-   * ⇒ `null` — soft-deleted заказ трактуется КАК неизвестный платёж, той же веткой. */
+   * ⇒ `null` — soft-deleted заказ трактуется КАК неизвестный платёж, той же веткой. `provider` — банк,
+   * приславший вебхук: счёт, выставленный другим банком, для него тоже неизвестен (аудит H4). */
   findOrderByProviderRef(
     providerRef: string,
+    provider: string,
     tx?: PaymentsUnitOfWorkTx,
   ): Promise<OriginalPaymentOperationRef | null>
 
   /** `true` — строка ВПЕРВЫЕ создана этим вызовом (обработать бизнес-логику); `false` — `idempotency_key` уже существовал (SKIP). */
   recordEventIfNew(input: RecordWebhookEventInput, tx: PaymentsUnitOfWorkTx): Promise<boolean>
+
+  /** Помечает уже записанное событие как `failed`: банк подтвердил платёж, но мы его не приняли
+   * (сумма не совпала с заказом). Иначе `OrderPaymentStatusAdapter` показал бы покупателю «оплачено». */
+  markEventFailed(bankEventId: string, tx: PaymentsUnitOfWorkTx): Promise<void>
 
   /**
    * (DTJ-243, SRS-PAY-025) — Given `refund_confirmed`/`refund_failed`, ищет РАНЕЕ созданную
@@ -78,6 +84,7 @@ export interface PaymentWebhookOperationsPort {
    */
   findRefundOperationRef(
     providerRef: string,
+    provider: string,
     tx?: PaymentsUnitOfWorkTx,
   ): Promise<OriginalPaymentOperationRef | null>
 }

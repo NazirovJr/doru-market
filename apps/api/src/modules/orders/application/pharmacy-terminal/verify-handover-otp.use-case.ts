@@ -6,12 +6,14 @@ import {
   OtpAttemptsExceededError,
   OtpExpiredError,
   OtpMismatchError,
+  type DomainError,
 } from '@dorutj/contracts'
 import {
   OTP_CODES_REPOSITORY,
   UNIT_OF_WORK as AUTH_UNIT_OF_WORK,
   type OtpCodesRepository,
   type UnitOfWorkPort as AuthUnitOfWorkPort,
+  type UnitOfWorkTx as AuthUnitOfWorkTx,
 } from '@/modules/auth/index.js'
 import {
   ORDER_REPOSITORY_PORT,
@@ -43,29 +45,40 @@ export class VerifyHandoverOtpUseCase {
     if (order === null || handoverOtpId === null) {
       throw new HandoverOtpNotFoundError({ orderId: cmd.orderId })
     }
-    await this.authUow.run(async (tx) => {
-      const record = await this.otpCodes.findByIdForUpdate(tx, handoverOtpId)
-      if (record?.consumedAt !== null) {
-        throw new OtpMismatchError()
-      }
-      if (record.attempts >= HANDOVER_OTP_VERIFY_MAX_ATTEMPTS) {
-        throw new OtpAttemptsExceededError({
-          orderId: cmd.orderId,
-          attempts: record.attempts,
-          max: HANDOVER_OTP_VERIFY_MAX_ATTEMPTS,
-        })
-      }
-      if (cmd.now.getTime() > record.expiresAt.getTime()) {
-        await this.otpCodes.incrementAttempts(tx, handoverOtpId)
-        throw new OtpExpiredError()
-      }
-      const candidateHash = hashOtpCode(cmd.candidateCode, handoverOtpId)
-      if (candidateHash !== record.codeHash) {
-        await this.otpCodes.incrementAttempts(tx, handoverOtpId)
-        throw new OtpMismatchError()
-      }
-      await this.otpCodes.markConsumed(tx, handoverOtpId, cmd.now)
-    })
+    // Отказ бросаем ПОСЛЕ коммита: исключение внутри транзакции откатило бы и счётчик попыток — код можно было бы перебрать.
+    const rejection = await this.authUow.run((tx) => this.checkCode(tx, handoverOtpId, cmd))
+    if (rejection !== null) {
+      throw rejection
+    }
+  }
+
+  /** `null` — код принят и погашен; иначе причина отказа (счётчик попыток уже увеличен в `tx`). Блокировка строки не даёт параллельным попыткам обойти лимит. */
+  private async checkCode(
+    tx: AuthUnitOfWorkTx,
+    handoverOtpId: string,
+    cmd: VerifyHandoverOtpCommand,
+  ): Promise<DomainError | null> {
+    const record = await this.otpCodes.findByIdForUpdate(tx, handoverOtpId)
+    if (record?.consumedAt !== null) {
+      return new OtpMismatchError()
+    }
+    if (record.attempts >= HANDOVER_OTP_VERIFY_MAX_ATTEMPTS) {
+      return new OtpAttemptsExceededError({
+        orderId: cmd.orderId,
+        attempts: record.attempts,
+        max: HANDOVER_OTP_VERIFY_MAX_ATTEMPTS,
+      })
+    }
+    if (cmd.now.getTime() > record.expiresAt.getTime()) {
+      await this.otpCodes.incrementAttempts(tx, handoverOtpId)
+      return new OtpExpiredError()
+    }
+    if (hashOtpCode(cmd.candidateCode, handoverOtpId) !== record.codeHash) {
+      await this.otpCodes.incrementAttempts(tx, handoverOtpId)
+      return new OtpMismatchError()
+    }
+    await this.otpCodes.markConsumed(tx, handoverOtpId, cmd.now)
+    return null
   }
 }
 

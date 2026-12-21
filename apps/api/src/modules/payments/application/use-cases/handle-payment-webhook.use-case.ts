@@ -5,8 +5,8 @@
  * (кроме `AdminPaymentOverrideUseCase`, DTJ-246, вне периметра этого тикета — SRS-PAY-018).
  *
  * Порядок ОБЯЗАТЕЛЬНО строго последовательный (SRS-PAY-020, ticket «Что сделать» п.2):
- *   1. Резолвить `BankWebhookVerifierPort` по `providerName` (`X-Payment-Provider`) — карта
- *      provider → verifier (`BankWebhookVerifierRegistryPort`). Не найден → `400
+ *   1. Резолвить `BankWebhookVerifierPort` по `providerName` (`X-Payment-Provider`) — отвечает
+ *      только активный `PAYMENT_DRIVER` (`BankWebhookVerifierRegistryPort`). Иначе → `400
  *      WEBHOOK_PROVIDER_UNKNOWN` НЕМЕДЛЕННО — ни `verify()`, ни `JSON.parse` НЕ вызываются
  *      (AC4 DTJ-242).
  *   2. `verifier.verify(rawBody, headers)` — HMAC ПЕРВЫМ, JSON.parse — ВНУТРИ verify() (адаптер
@@ -35,7 +35,8 @@
  *      `INSERT payment_operations (idempotency_key=bankEventId) ON CONFLICT DO NOTHING` →
  *      конфликт (SRS-DOM-164, AC2) → COMMIT, `200 OK`, business-логика НЕ повторяется.
  *      Given вставлено И `type='payment_confirmed'`: `PaymentsOrdersPort.getOrderById(tx)`
- *      (SRS-DOM-165, `SELECT ... FOR UPDATE`) → `markPaidEscrow(tx)` (SRS-ORD-027a) →
+ *      (SRS-DOM-165, `SELECT ... FOR UPDATE`) → сверка суммы с заказом (расхождение →
+ *      `PaymentAmountMismatchService`, заказ НЕ оплачен) → `markPaidEscrow(tx)` (SRS-ORD-027a) →
  *      `EscrowLedgerRepository.append(hold_created, tx)` (SRS-DOM-180) → `PaymentsOutboxPort.
  *      append(OrderPaidEvent, tx)` → `COMMIT`.
  *   5. `payment_failed`/`refund_confirmed`/`refund_failed` — идемпотентная строка ВСЁ РАВНО
@@ -89,6 +90,7 @@ import {
   LatePaymentRefundService,
   type LatePaymentRefundInput,
 } from '@/modules/payments/application/services/late-payment-refund.service.js'
+import { PaymentAmountMismatchService } from '@/modules/payments/application/services/payment-amount-mismatch.service.js'
 import { WebhookProviderUnknownError } from './errors/webhook-provider-unknown.error.js'
 import { hashWebhookPayload } from './webhook-payload-hash.util.js'
 
@@ -102,7 +104,7 @@ const OUT_OF_ORDER_REFUND_ACTION = 'out_of_order_refund_webhook'
 
 @Injectable()
 export class HandlePaymentWebhookUseCase {
-  // eslint-disable-next-line max-params -- 9 DI-инъекций (7 портов + сервис + pino-логгер), см. JSDoc файла для разбивки ответственности каждого. Дальнейшее дробление конструктора уменьшило бы явность графа зависимостей use case'а сильнее, чем экономит строк.
+  // eslint-disable-next-line max-params -- 10 DI-инъекций (7 портов + 2 сервиса + pino-логгер), см. JSDoc файла для разбивки ответственности каждого. Дальнейшее дробление конструктора уменьшило бы явность графа зависимостей use case'а сильнее, чем экономит строк.
   public constructor(
     @Inject(BANK_WEBHOOK_VERIFIER_REGISTRY) private readonly verifiers: BankWebhookVerifierRegistryPort,
     @Inject(PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY)
@@ -113,6 +115,7 @@ export class HandlePaymentWebhookUseCase {
     @Inject(PAYMENTS_UNIT_OF_WORK) private readonly unitOfWork: PaymentsUnitOfWorkPort,
     @Inject(AUDIT_LOG_PORT) private readonly auditLog: AuditLogPort,
     @Inject(LatePaymentRefundService) private readonly latePaymentRefund: LatePaymentRefundService,
+    @Inject(PaymentAmountMismatchService) private readonly amountMismatch: PaymentAmountMismatchService,
     @Inject(PINO_LOGGER) private readonly logger: Logger,
   ) {}
 
@@ -134,7 +137,7 @@ export class HandlePaymentWebhookUseCase {
   }
 
   private async processVerifiedPayload(providerName: string, payload: VerifiedWebhookPayload): Promise<void> {
-    const original = await this.resolveOriginal(payload)
+    const original = await this.resolveOriginal(providerName, payload)
     if (original === null) {
       await this.handleUnknownPayment(payload)
       return
@@ -151,11 +154,14 @@ export class HandlePaymentWebhookUseCase {
   /** DTJ-243, SRS-PAY-025 — refund-события резолвятся ЧЕРЕЗ РАНЕЕ созданную операцию рефанда
    * (`findRefundOperationRef`), НЕ через `findOrderByProviderRef` напрямую — см. JSDoc обоих
    * методов порта про разницу и про DISPUTED-отступление от `status='pending'`. */
-  private resolveOriginal(payload: VerifiedWebhookPayload): Promise<OriginalPaymentOperationRef | null> {
+  private resolveOriginal(
+    providerName: string,
+    payload: VerifiedWebhookPayload,
+  ): Promise<OriginalPaymentOperationRef | null> {
     if (payload.type === REFUND_CONFIRMED || payload.type === REFUND_FAILED) {
-      return this.webhookOperations.findRefundOperationRef(payload.providerRef)
+      return this.webhookOperations.findRefundOperationRef(payload.providerRef, providerName)
     }
-    return this.webhookOperations.findOrderByProviderRef(payload.providerRef)
+    return this.webhookOperations.findOrderByProviderRef(payload.providerRef, providerName)
   }
 
   /**
@@ -209,7 +215,9 @@ export class HandlePaymentWebhookUseCase {
     await this.applyPaymentConfirmedOrLateRefund(ctx, tx)
   }
 
-  /** DTJ-243, SRS-PAY-027 — заказ может быть `cancelled` к моменту прихода `payment_confirmed`
+  /** Сумма обязана совпасть с заказом до дирама: недоплата не должна закрывать заказ целиком (аудит, H4).
+   *
+   * DTJ-243, SRS-PAY-027 — заказ может быть `cancelled` к моменту прихода `payment_confirmed`
    * (например, `UnpaidOrderTimeoutJob`, DTJ-253, обогнал банк) — тогда `markPaidEscrow` НЕ
    * вызывается (SRS-DOM-102, `cancelled` терминален), а `LatePaymentRefundService` берёт след. */
   private async applyPaymentConfirmedOrLateRefund(
@@ -231,6 +239,14 @@ export class HandlePaymentWebhookUseCase {
         providerRef: payload.providerRef,
       }
       await this.latePaymentRefund.handle(input, tx)
+      return
+    }
+    if (payload.amountDiram !== order.totalAmountDiram) {
+      await this.webhookOperations.markEventFailed(payload.bankEventId, tx)
+      await this.amountMismatch.handle(
+        { tenantId, orderId, payload, expectedAmountDiram: order.totalAmountDiram },
+        tx,
+      )
       return
     }
     await this.applyPaymentConfirmed(ctx, tx, order.paymentMethod)

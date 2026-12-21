@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Test } from '@nestjs/testing'
 import type { PaymentProvider } from './application/ports/payment-provider.port.js'
 import type { BankWebhookVerifierPort } from './application/ports/bank-webhook-verifier.port.js'
+import type { BankWebhookVerifierRegistryPort } from './application/ports/bank-webhook-verifier-registry.port.js'
 
 /** Тот же приём (Record + loop), что `payments.module.full-boot.di.spec.ts` — цепочка `??=` даёт complexity > C3. */
 const REQUIRED_TEST_ENV: Readonly<Record<string, string>> = {
@@ -110,6 +111,8 @@ describe('PaymentsModule — PAYMENT_DRIVER=alif_mobi (DTJ-239)', () => {
       const { PaymentsModule } = await import('./payments.module.js')
       const { PAYMENT_PROVIDER_TOKEN } = await import('./application/ports/payment-provider.port.js')
       const { BANK_WEBHOOK_VERIFIER_PORT } = await import('./application/ports/bank-webhook-verifier.port.js')
+      const { BANK_WEBHOOK_VERIFIER_REGISTRY } =
+        await import('./application/ports/bank-webhook-verifier-registry.port.js')
 
       const moduleRef = await Test.createTestingModule({
         imports: [
@@ -130,6 +133,11 @@ describe('PaymentsModule — PAYMENT_DRIVER=alif_mobi (DTJ-239)', () => {
       const verifier = moduleRef.get<BankWebhookVerifierPort>(BANK_WEBHOOK_VERIFIER_PORT)
       expect(provider.capabilities().providerName).toBe('alif_mobi')
       expect(verifier).toBeDefined()
+      // Аудит H4: вебхук принимает только активный драйвер, мок-банк при боевом банке не отвечает.
+      const registry = moduleRef.get<BankWebhookVerifierRegistryPort>(BANK_WEBHOOK_VERIFIER_REGISTRY)
+      expect(registry.resolve('alif_mobi')).toBe(verifier)
+      expect(registry.resolve('mock_bank')).toBeNull()
+      expect(registry.resolve('')).toBeNull()
 
       await moduleRef.close()
     },

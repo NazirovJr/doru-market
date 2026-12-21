@@ -25,6 +25,7 @@ import type {
 import type { PaymentsUnitOfWorkPort } from '@/modules/payments/application/ports/payments-unit-of-work.port.js'
 import type { AuditLogPort } from '@/modules/payments/application/ports/audit-log.port.js'
 import type { LatePaymentRefundService } from '@/modules/payments/application/services/late-payment-refund.service.js'
+import type { PaymentAmountMismatchService } from '@/modules/payments/application/services/payment-amount-mismatch.service.js'
 import { InvalidWebhookSignatureError } from '@dorutj/contracts'
 import { HandlePaymentWebhookUseCase } from './handle-payment-webhook.use-case.js'
 import { WebhookProviderUnknownError } from './errors/webhook-provider-unknown.error.js'
@@ -65,13 +66,24 @@ function buildHarness() {
   const webhookOperations = {
     findOrderByProviderRef:
       vi.fn<
-        (providerRef: string, tx?: PaymentsUnitOfWorkTx) => Promise<OriginalPaymentOperationRef | null>
+        (
+          providerRef: string,
+          provider: string,
+          tx?: PaymentsUnitOfWorkTx,
+        ) => Promise<OriginalPaymentOperationRef | null>
       >(),
     findRefundOperationRef:
       vi.fn<
-        (providerRef: string, tx?: PaymentsUnitOfWorkTx) => Promise<OriginalPaymentOperationRef | null>
+        (
+          providerRef: string,
+          provider: string,
+          tx?: PaymentsUnitOfWorkTx,
+        ) => Promise<OriginalPaymentOperationRef | null>
       >(),
     recordEventIfNew: vi.fn<(input: RecordWebhookEventInput, tx: PaymentsUnitOfWorkTx) => Promise<boolean>>(),
+    markEventFailed: vi
+      .fn<(bankEventId: string, tx: PaymentsUnitOfWorkTx) => Promise<void>>()
+      .mockResolvedValue(undefined),
   }
   const ledgerRepository = { append: vi.fn() }
   const ordersPort = { getOrderById: vi.fn(), markPaidEscrow: vi.fn(), cancel: vi.fn() }
@@ -81,6 +93,7 @@ function buildHarness() {
     appendPaymentOverride: vi.fn<AuditLogPort['appendPaymentOverride']>().mockResolvedValue(undefined),
   }
   const latePaymentRefund = { handle: vi.fn().mockResolvedValue(undefined) }
+  const amountMismatch = { handle: vi.fn().mockResolvedValue(undefined) }
   const logger = { warn: vi.fn() }
 
   const useCase = new HandlePaymentWebhookUseCase(
@@ -92,6 +105,7 @@ function buildHarness() {
     unitOfWork,
     auditLog,
     latePaymentRefund as unknown as LatePaymentRefundService,
+    amountMismatch as unknown as PaymentAmountMismatchService,
     logger as unknown as Logger,
   )
   return {
@@ -104,6 +118,7 @@ function buildHarness() {
     outbox,
     auditLog,
     latePaymentRefund,
+    amountMismatch,
     logger,
   }
 }
@@ -212,6 +227,7 @@ describe('HandlePaymentWebhookUseCase', () => {
       succeeded: true,
     })
     expect(recordArgs[1]).toBe(TX_MARKER)
+    expect(h.webhookOperations.findOrderByProviderRef).toHaveBeenCalledWith('mock_inv_1', 'mock_bank')
 
     expect(h.ordersPort.getOrderById).toHaveBeenCalledWith('tenant-1', 'order-1', TX_MARKER)
     expect(h.ordersPort.markPaidEscrow).toHaveBeenCalledWith(
@@ -262,6 +278,35 @@ describe('HandlePaymentWebhookUseCase', () => {
     expect(h.ledgerRepository.append).not.toHaveBeenCalled()
     expect(h.outbox.append).not.toHaveBeenCalled()
   })
+
+  it.each([
+    ['недоплата', 1n],
+    ['переплата', 15_001n],
+  ])(
+    'аудит H4: %s — заказ НЕ оплачен, событие помечено failed, расхождение передано PaymentAmountMismatchService',
+    async (_name, amountDiram) => {
+      const h = buildHarness()
+      const payload = makePayload({ amountDiram })
+      h.verifier.verify.mockReturnValue({ ok: true, value: payload })
+      h.webhookOperations.findOrderByProviderRef.mockResolvedValue({
+        orderId: 'order-1',
+        tenantId: 'tenant-1',
+      })
+      h.webhookOperations.recordEventIfNew.mockResolvedValue(true)
+      h.ordersPort.getOrderById.mockResolvedValue(makeOrderSnapshot())
+
+      await h.useCase.execute(Buffer.from('{}'), {}, 'mock_bank')
+
+      expect(h.webhookOperations.markEventFailed).toHaveBeenCalledExactlyOnceWith('evt-1', TX_MARKER)
+      expect(h.amountMismatch.handle).toHaveBeenCalledExactlyOnceWith(
+        { tenantId: 'tenant-1', orderId: 'order-1', payload, expectedAmountDiram: 15_000n },
+        TX_MARKER,
+      )
+      expect(h.ordersPort.markPaidEscrow).not.toHaveBeenCalled()
+      expect(h.ledgerRepository.append).not.toHaveBeenCalled()
+      expect(h.outbox.append).not.toHaveBeenCalled()
+    },
+  )
 
   it('payment_failed — идемпотентная строка пишется, НО markPaidEscrow/ledger/outbox НЕ вызываются', async () => {
     const h = buildHarness()

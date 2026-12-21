@@ -132,7 +132,7 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, providerRef],
     )
 
-    const result = await webhookOperations.findOrderByProviderRef(providerRef)
+    const result = await webhookOperations.findOrderByProviderRef(providerRef, 'mock_bank')
 
     expect(result).toBeNull()
   })
@@ -146,9 +146,11 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, providerRef],
     )
 
-    const result = await webhookOperations.findOrderByProviderRef(providerRef)
+    const result = await webhookOperations.findOrderByProviderRef(providerRef, 'mock_bank')
 
     expect(result).toEqual({ orderId, tenantId })
+    // Аудит H4: счёт выставил mock_bank — вебхук другого банка с тем же providerRef заказ не находит.
+    expect(await webhookOperations.findOrderByProviderRef(providerRef, 'alif_mobi')).toBeNull()
   })
 
   it('SRS-PAY-025: findRefundOperationRef находит РАНЕЕ созданную refund-операцию по providerRef (независимо от status)', async () => {
@@ -160,7 +162,7 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, refundProviderRef],
     )
 
-    const result = await webhookOperations.findRefundOperationRef(refundProviderRef)
+    const result = await webhookOperations.findRefundOperationRef(refundProviderRef, 'mock_bank')
 
     expect(result).toEqual({ orderId, tenantId })
   })
@@ -174,7 +176,7 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, providerRef],
     )
 
-    const result = await webhookOperations.findRefundOperationRef(providerRef)
+    const result = await webhookOperations.findRefundOperationRef(providerRef, 'mock_bank')
 
     expect(result).toBeNull()
   })

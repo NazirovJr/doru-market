@@ -42,6 +42,13 @@ describe('verifyHmacSha256Signature (DTJ-239)', () => {
     ).toBe(false)
   })
 
+  it('пустой secret → false, даже если подпись посчитана с пустым ключом', () => {
+    const signature = sign('', BODY, 'hex')
+    expect(
+      verifyHmacSha256Signature({ rawBody: BODY, providedSignature: signature, secret: '', encoding: 'hex' }),
+    ).toBe(false)
+  })
+
   it('providedSignature undefined → false, не бросает', () => {
     expect(
       verifyHmacSha256Signature({

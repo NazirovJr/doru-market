@@ -13,7 +13,7 @@
  * конфликт ⇒ дубликат события (`false`), непустой ⇒ новая строка (`true`).
  */
 import { Inject, Injectable } from '@nestjs/common'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
 import { paymentOperations } from '@/db/schema/payments.js'
 import { orders } from '@/db/schema/orders.js'
@@ -37,6 +37,7 @@ export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhook
 
   public async findOrderByProviderRef(
     providerRef: string,
+    provider: string,
     tx?: PaymentsUnitOfWorkTx,
   ): Promise<OriginalPaymentOperationRef | null> {
     const client = resolveDrizzleClient(this.db, tx)
@@ -46,7 +47,13 @@ export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhook
       .innerJoin(orders, eq(paymentOperations.orderId, orders.id))
       // DTJ-243, SRS-PAY-040: soft-deleted заказ трактуется как неизвестный платёж — фильтр
       // ЗДЕСЬ (не отдельной веткой в use case), т.к. это ТА ЖЕ проверка "найден ли заказ".
-      .where(and(eq(paymentOperations.providerRef, providerRef), isNull(orders.deletedAt)))
+      .where(
+        and(
+          eq(paymentOperations.providerRef, providerRef),
+          eq(paymentOperations.provider, provider),
+          isNull(orders.deletedAt),
+        ),
+      )
       .limit(1)
     const row = rows[0]
     return row === undefined ? null : { orderId: row.orderId, tenantId: row.tenantId }
@@ -54,6 +61,7 @@ export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhook
 
   public async findRefundOperationRef(
     providerRef: string,
+    provider: string,
     tx?: PaymentsUnitOfWorkTx,
   ): Promise<OriginalPaymentOperationRef | null> {
     const client = resolveDrizzleClient(this.db, tx)
@@ -64,6 +72,7 @@ export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhook
       .where(
         and(
           eq(paymentOperations.providerRef, providerRef),
+          eq(paymentOperations.provider, provider),
           inArray(paymentOperations.operationType, REFUND_OPERATION_TYPES),
           isNull(orders.deletedAt),
         ),
@@ -90,6 +99,14 @@ export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhook
       .onConflictDoNothing({ target: paymentOperations.idempotencyKey })
       .returning({ id: paymentOperations.id })
     return inserted.length > 0
+  }
+
+  public async markEventFailed(bankEventId: string, tx: PaymentsUnitOfWorkTx): Promise<void> {
+    const client = resolveDrizzleClient(this.db, tx)
+    await client
+      .update(paymentOperations)
+      .set({ status: OPERATION_STATUS_FAILED, updatedAt: sql`NOW()` })
+      .where(eq(paymentOperations.idempotencyKey, bankEventId))
   }
 }
 
