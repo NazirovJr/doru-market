@@ -27,16 +27,10 @@ export function isPharmacyRole(role: string): boolean {
  * Чистая функция без React — переиспользуется и `AuthGuard`, и `LoginPage.tsx` (сразу после
  * успешного verify, до навигации на `/inventory`), и unit-тестами напрямую.
  */
-export function hasPharmacyAccess(
-  state: Pick<AuthState, 'accessToken' | 'refreshToken' | 'user'>,
-): boolean {
-  const hasSession = state.accessToken !== null || state.refreshToken !== null
-  if (!hasSession) {
-    return false
-  }
-  // `user` может быть ещё не гидратирован (persist восстанавливает refreshToken раньше, чем
-  // придёт /auth/refresh) — не блокируем сессию по этой причине, только по ЯВНО неподходящей роли.
-  return state.user === null || isPharmacyRole(state.user.role)
+export function hasPharmacyAccess(state: Pick<AuthState, 'accessToken' | 'user'>): boolean {
+  // После перезагрузки accessToken ещё не восстановлен, но сохранённый `user` говорит, что вход был.
+  // Токен без `user` не блокируем: отказываем только по ЯВНО неподходящей роли.
+  return state.user === null ? state.accessToken !== null : isPharmacyRole(state.user.role)
 }
 
 export const AuthGuard = (): ReactElement => {

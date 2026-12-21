@@ -34,6 +34,7 @@
   "ux.error.otp_request_rate_limited": "Too many code requests. Please wait a few minutes and try again.",
   "ux.error.otp_mismatch": "Wrong code. Attempts left: {attemptsLeft}",
   "ux.error.network_offline": "No internet connection. Showing last saved data.",
+  "ux.error.account_blocked": "Your account is blocked. Please contact support.",
   "ux.error.generic_500": "Something went wrong. Please try again in a minute.",
   "ux.action.retry": "Retry",
   "map.unavailable": "Map is temporarily unavailable. Please try again later.",

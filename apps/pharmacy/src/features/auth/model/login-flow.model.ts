@@ -133,6 +133,8 @@ export function errorCodeToI18nKey(
     case 'RATE_LIMITED':
       // Лимит запросов кода (3 за 10 минут на телефон) — не «неверные попытки ввода».
       return { key: 'ux.error.otp_request_rate_limited', params: {} }
+    case 'ACCOUNT_BLOCKED':
+      return { key: 'ux.error.account_blocked', params: {} }
     case 'INVALID_PHONE_FORMAT':
       return { key: 'ux.error.generic_500', params: {} } // Заглушка: на UI обрабатывается отдельно, до verify
     default:

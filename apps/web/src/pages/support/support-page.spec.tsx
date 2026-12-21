@@ -19,7 +19,7 @@ function stubFetch(impl: FetchImpl): void {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 function renderSupport(): void {
@@ -52,13 +52,14 @@ describe('SupportPage (DTJ-284)', () => {
   it('вошедший: кнопка «написать в поддержку» и список обращений', async () => {
     useAuthStore.setState({
       accessToken: 'token',
-      refreshToken: 'r',
       user: { id: '1', role: 'customer', tenantId: null, phoneNumber: null, fullName: null },
     })
     stubFetch(() => Promise.resolve(new Response(JSON.stringify({ data: [] }), { status: 200 })))
     renderSupport()
 
     expect(screen.getByTestId('contact-support-button')).toBeInTheDocument()
-    await waitFor(() => { expect(screen.getByTestId('my-tickets-empty')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('my-tickets-empty')).toBeInTheDocument()
+    })
   })
 })

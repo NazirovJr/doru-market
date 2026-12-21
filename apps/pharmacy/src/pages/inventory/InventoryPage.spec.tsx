@@ -66,14 +66,13 @@ function renderPage(): void {
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'tok',
-    refreshToken: 'ref',
     user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null },
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 /** DTJ-167 «Что сделать» п.5: переключатель вкладок «Точечное редактирование» / «Массовое редактирование». */
@@ -101,7 +100,6 @@ describe('<InventoryPage /> (DTJ-167/DTJ-168)', () => {
   it('фармацевт видит только список остатков: без вкладок и формы ввода, с пояснением', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u2', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null },
     })
     stubFetch()

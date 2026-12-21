@@ -50,7 +50,7 @@ function uniqueName(label: string): string {
   return `E2E DTJ-421 ${label} ${String(Date.now())}`
 }
 
-// accessToken не персистится в localStorage (только refreshToken/user) — сессию нельзя
+// accessToken не персистится в localStorage (только user; refresh-токен в HttpOnly-cookie) — сессию нельзя
 // подложить в обход формы, только реальный UI OTP-вход.
 async function loginAdminUiOtp(page: Page, adminUrl: string, phone: string): Promise<void> {
   await page.goto(`${adminUrl}/login`)
@@ -151,10 +151,18 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
     const foundBefore = searchBefore.find((item) => item.medicineId === medicine.medicineId)
     expect(foundBefore?.cheapestOffer?.pharmacyId).not.toBe(application.id)
 
-    const mapBefore = await getPharmacyMapPins({ lat: DUSHANBE_LAT, lon: DUSHANBE_LON, medicineId: medicine.medicineId })
+    const mapBefore = await getPharmacyMapPins({
+      lat: DUSHANBE_LAT,
+      lon: DUSHANBE_LON,
+      medicineId: medicine.medicineId,
+    })
     expect(mapBefore.some((pin) => pin.pharmacyId === application.id)).toBe(false)
 
-    const approveResponse = await approvePharmacyApplication({ token: admin.accessToken, pharmacyId: application.id, checklist: FULL_CHECKLIST })
+    const approveResponse = await approvePharmacyApplication({
+      token: admin.accessToken,
+      pharmacyId: application.id,
+      checklist: FULL_CHECKLIST,
+    })
     expect(approveResponse.status).toBe(HTTP_OK)
 
     const queueAfter = await listPendingPharmacyVerifications(admin.accessToken, 'pending_review')
@@ -172,7 +180,11 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
       )
       .toBe(application.id)
 
-    const mapAfter = await getPharmacyMapPins({ lat: DUSHANBE_LAT, lon: DUSHANBE_LON, medicineId: medicine.medicineId })
+    const mapAfter = await getPharmacyMapPins({
+      lat: DUSHANBE_LAT,
+      lon: DUSHANBE_LON,
+      medicineId: medicine.medicineId,
+    })
     expect(mapAfter.some((pin) => pin.pharmacyId === application.id)).toBe(true)
   })
 
@@ -191,7 +203,11 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
     // Без submitForReview — RolesGuard отклоняет по роли ДО чтения статуса заявки.
 
     const pharmacyAdmin = await loginViaApi(SEED_USERS.pharmacyAdminOneC.phone)
-    const response = await approvePharmacyApplication({ token: pharmacyAdmin.accessToken, pharmacyId: application.id, checklist: FULL_CHECKLIST })
+    const response = await approvePharmacyApplication({
+      token: pharmacyAdmin.accessToken,
+      pharmacyId: application.id,
+      checklist: FULL_CHECKLIST,
+    })
 
     expect(response.status).toBe(HTTP_FORBIDDEN)
     expect(response.body.error?.code).toBe('INSUFFICIENT_ROLE')

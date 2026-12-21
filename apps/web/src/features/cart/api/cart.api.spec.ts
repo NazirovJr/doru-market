@@ -44,7 +44,7 @@ function readHeader(init: RequestInit | undefined, name: string): string | null 
 beforeEach(() => {
   window.localStorage.clear()
   useCartSessionStore.setState({ sessionToken: null })
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 afterEach(() => {
@@ -91,7 +91,7 @@ describe('cart.api (DTJ-234)', () => {
 
   it('5. аутентифицированный пользователь (accessToken задан) — X-Cart-Session-Token НЕ шлётся, даже если сохранён', async () => {
     useCartSessionStore.getState().setToken('stored-token-a')
-    useAuthStore.setState({ accessToken: 'jwt-access-token', refreshToken: null, user: null })
+    useAuthStore.setState({ accessToken: 'jwt-access-token', user: null })
     const fetchMock = stubFetch(() =>
       Promise.resolve(jsonResponse({ data: { items: [] }, meta: { pharmacyGroups: [], warnings: [] } })),
     )

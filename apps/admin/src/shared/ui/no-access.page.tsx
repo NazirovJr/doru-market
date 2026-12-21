@@ -3,17 +3,16 @@ import { useNavigate } from 'react-router'
 import { useT } from '@dorutj/i18n'
 import { EmptyState } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
-import { useAuthStore } from '@/shared/auth/auth-store'
+import { logout } from '@/shared/api/http-client'
 
 /** Экран для роли, у которой нет ни одного раздела админки: объяснение и выход вместо пустого экрана. */
 export const NoAccessPage = (): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const navigate = useNavigate()
-  const clearSession = useAuthStore((state) => state.clear)
 
   function handleLogout(): void {
-    clearSession()
+    logout()
     void navigate('/login', { replace: true })
   }
 

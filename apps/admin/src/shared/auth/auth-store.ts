@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { ACCESS_TOKEN_STORAGE_KEY } from './current-role'
 
 // Без zustand (не в package.json apps/admin, files_owned DTJ-434 разрешает добавить в package.json
 // только @dorutj/ui) — тот же публичный контракт (getState/setState/selector-хук), что у
 // apps/pharmacy/src/shared/api/auth-store.ts, на useSyncExternalStore.
 const SESSION_STORAGE_KEY = 'dorutj.admin.auth'
+/** Здесь прошлые версии хранили access-токен; ключ только удаляем. */
+const LEGACY_ACCESS_TOKEN_KEY = 'dorutj.admin.access_token'
 
 export interface AuthUser {
   readonly id: string
@@ -16,20 +17,19 @@ export interface AuthUser {
 
 export interface AuthSession {
   readonly accessToken: string
-  readonly refreshToken: string
   readonly user: AuthUser
 }
 
 export interface AuthState {
+  /** Только в памяти. Refresh-токен — в HttpOnly-cookie, скриптам страницы недоступен. */
   readonly accessToken: string | null
-  readonly refreshToken: string | null
   readonly user: AuthUser | null
   readonly setSession: (session: AuthSession) => void
   readonly setAccessToken: (accessToken: string | null) => void
   readonly clear: () => void
 }
 
-type AuthData = Pick<AuthState, 'accessToken' | 'refreshToken' | 'user'>
+type AuthData = Pick<AuthState, 'accessToken' | 'user'>
 
 function isAuthUser(value: unknown): value is AuthUser {
   if (typeof value !== 'object' || value === null) {
@@ -39,45 +39,40 @@ function isAuthUser(value: unknown): value is AuthUser {
   return typeof candidate.id === 'string' && typeof candidate.role === 'string'
 }
 
-function readPersisted(): Pick<AuthData, 'refreshToken' | 'user'> {
+function readPersistedUser(): AuthUser | null {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE_KEY)
     if (raw === null) {
-      return { refreshToken: null, user: null }
+      return null
     }
-    const parsed = JSON.parse(raw) as { refreshToken?: unknown; user?: unknown }
-    return {
-      refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : null,
-      user: isAuthUser(parsed.user) ? parsed.user : null,
-    }
+    const { user } = JSON.parse(raw) as { user?: unknown }
+    return isAuthUser(user) ? user : null
   } catch {
-    return { refreshToken: null, user: null }
+    return null
   }
 }
 
-function persist(refreshToken: string | null, user: AuthUser | null): void {
+/** Профиль — признак «в этом браузере был вход» для восстановления сессии после перезагрузки. */
+function persistUser(user: AuthUser | null): void {
   try {
-    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ refreshToken, user }))
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ user }))
   } catch {
     // best-effort (приватный режим/квота) — сессия остаётся в памяти на текущую вкладку
   }
 }
 
-// current-role.ts (DTJ-350) синхронно читает роль/tenantId/chainId из ACCESS_TOKEN_STORAGE_KEY —
-// зеркалируем accessToken туда же при каждом изменении, не трогая контракт того файла.
-function mirrorAccessToken(token: string | null): void {
+/** Стирает токены, которые в localStorage оставили прошлые версии. */
+function dropLegacyTokens(user: AuthUser | null): void {
+  persistUser(user)
   try {
-    if (token === null) {
-      localStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY)
-    } else {
-      localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token)
-    }
+    localStorage.removeItem(LEGACY_ACCESS_TOKEN_KEY)
   } catch {
     // best-effort
   }
 }
 
-let data: AuthData = { accessToken: null, ...readPersisted() }
+let data: AuthData = { accessToken: null, user: readPersistedUser() }
+dropLegacyTokens(data.user)
 // useSyncExternalStore требует стабильную ссылку на снапшот между изменениями — пересобираем
 // объект состояния только в notify(), не на каждый вызов getState()/селектора.
 let cachedState: AuthState = buildState()
@@ -108,22 +103,19 @@ function notify(): void {
 }
 
 function setSession(session: AuthSession): void {
-  data = { accessToken: session.accessToken, refreshToken: session.refreshToken, user: session.user }
-  mirrorAccessToken(session.accessToken)
-  persist(session.refreshToken, session.user)
+  data = { accessToken: session.accessToken, user: session.user }
+  persistUser(session.user)
   notify()
 }
 
 function setAccessToken(accessToken: string | null): void {
   data = { ...data, accessToken }
-  mirrorAccessToken(accessToken)
   notify()
 }
 
 function clear(): void {
-  data = { accessToken: null, refreshToken: null, user: null }
-  mirrorAccessToken(null)
-  persist(null, null)
+  data = { accessToken: null, user: null }
+  persistUser(null)
   notify()
 }
 

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { SEED_ANALOG_CLUSTER, SEED_USERS } from '@dorutj/testing-kit'
 import { runAxeCheck } from '../helpers/axe-check.js'
+import { injectBrowserSession } from '../helpers/cuj2-browser-session.js'
 import { loginViaApi } from '../helpers/login-via-api.js'
 
 const webUrl = process.env.E2E_WEB_URL
@@ -189,22 +190,12 @@ test.describe('CUJ-1: восстановление сессии после пе�
     })
     expect(added.ok(), 'POST /api/v1/cart/items от имени customer1').toBe(true)
 
-    // Как после реального входа: access-токен в памяти, в localStorage — только refresh и user.
-    await page.goto(webUrl!)
-    await page.evaluate(
-      ([key, value]) => {
-        window.localStorage.setItem(key, value)
-      },
-      [
-        'dorutj.auth',
-        JSON.stringify({ state: { refreshToken: session.refreshToken, user: session.user }, version: 0 }),
-      ] as const,
-    )
+    await injectBrowserSession(page, session, apiBaseUrl)
 
     const itemRow = page.locator('[data-testid="cart-item-row"]', { hasText: tradeName }).first()
     await page.goto(`${webUrl!}/cart`)
     await expect(itemRow).toBeVisible()
-    // Повторная перезагрузка: ротированный refresh-токен из первой обязан был сохраниться.
+    // Повторная перезагрузка: ротированная cookie из первой обязана была сохраниться.
     await page.reload()
     await expect(itemRow).toBeVisible()
   })

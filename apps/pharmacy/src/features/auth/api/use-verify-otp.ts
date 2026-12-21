@@ -6,7 +6,7 @@ import { useAuthStore, type AuthSession } from '@/shared/api/auth-store'
  * `use-verify-otp.ts` (DTJ-166) — портировано из `apps/web/src/features/auth/api/use-verify-otp.ts`
  * (EP-01, DTJ-028, `SRS-API-022/023/024`). ТОТ ЖЕ контракт `POST /api/v1/auth/otp/verify`:
  *   - input:  `{ otpRequestId: uuid, code: string (6 цифр) }`
- *   - 200:    `{ data: { accessToken, refreshToken, user: { id, role, tenantId, phoneNumber, fullName } } }`
+ *   - 200:    `{ data: { accessToken, user: { id, role, tenantId, phoneNumber, fullName } } }`
  *   - 400:    `OTP_EXPIRED`, `OTP_MISMATCH`, `VALIDATION_ERROR`
  *   - 423:    `OTP_LOCKED` (6-я попытка)
  *
@@ -28,7 +28,6 @@ interface VerifyOtpRequest {
 
 interface VerifyOtpResponse {
   readonly accessToken: string
-  readonly refreshToken: string
   readonly user: {
     readonly id: string
     readonly role: string
@@ -38,11 +37,7 @@ interface VerifyOtpResponse {
   }
 }
 
-export function useVerifyOtp(): UseMutationResult<
-  VerifyOtpResponse,
-  HttpError,
-  VerifyOtpRequest
-> {
+export function useVerifyOtp(): UseMutationResult<VerifyOtpResponse, HttpError, VerifyOtpRequest> {
   return useMutation<VerifyOtpResponse, HttpError, VerifyOtpRequest>({
     mutationKey: ['auth', 'verify-otp'],
     retry: 0,
@@ -50,7 +45,6 @@ export function useVerifyOtp(): UseMutationResult<
       const response = await httpPostJson<VerifyOtpResponse>('/api/v1/auth/otp/verify', input)
       const session: AuthSession = {
         accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
         user: response.user,
       }
       useAuthStore.getState().setSession(session)

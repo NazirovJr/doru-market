@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/shared/auth/auth-store'
-import { httpRequest, HttpError, httpGetJson, httpPostJson } from './http-client'
+import { httpRequest, HttpError, httpGetJson, httpPostJson, logout, restoreSession } from './http-client'
 
 const API_BASE_URL = 'http://localhost:3000'
 const REFRESH_URL = `${API_BASE_URL}/api/v1/auth/refresh`
+
+const STORED_USER = { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null }
 
 function okResponse(): Response {
   return new Response(JSON.stringify({ ok: true }), { status: 200 })
@@ -23,7 +25,7 @@ function stubLocationAssign(): ReturnType<typeof vi.fn> {
 
 beforeEach(() => {
   localStorage.clear()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 afterEach(() => {
@@ -35,8 +37,8 @@ afterEach(() => {
 })
 
 describe('httpRequest — обновление сессии до первого запроса', () => {
-  it('только refreshToken: refresh уходит первым, запрос с новым Bearer, параллельные запросы делят один refresh', async () => {
-    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+  it('только сохранённый профиль: refresh уходит первым, запрос с новым Bearer, параллельные запросы делят один refresh', async () => {
+    useAuthStore.setState({ accessToken: null, user: STORED_USER })
     const fetchMock = vi.fn((input: string, _init?: RequestInit) =>
       input === REFRESH_URL
         ? new Response(JSON.stringify({ accessToken: 'a2' }), { status: 200 })
@@ -57,7 +59,7 @@ describe('httpRequest — обновление сессии до первого 
   })
 
   it('запросы к /api/v1/auth/* не вызывают предварительный refresh', async () => {
-    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+    useAuthStore.setState({ accessToken: null, user: STORED_USER })
     const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
     vi.stubGlobal('fetch', fetchMock)
 
@@ -92,7 +94,7 @@ describe('httpRequest — X-Tenant-Slug', () => {
 
   it('запрос refresh тоже несёт X-Tenant-Slug', async () => {
     vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
-    useAuthStore.setState({ accessToken: null, refreshToken: 'r1', user: null })
+    useAuthStore.setState({ accessToken: null, user: null })
     const fetchMock = vi.fn((input: string, _init?: RequestInit) =>
       input === REFRESH_URL
         ? new Response(JSON.stringify({ accessToken: 'a2' }), { status: 200 })
@@ -182,10 +184,9 @@ describe('httpRequest', () => {
     expect(assignSpy).toHaveBeenCalledExactlyOnceWith('/login')
   })
 
-  it('критерий приёмки 3: неуспешный refresh редиректит на /login, очищает сессию и зеркало localStorage', async () => {
+  it('критерий приёмки 3: неуспешный refresh редиректит на /login, очищает сессию', async () => {
     useAuthStore.getState().setSession({
       accessToken: 'stale-token',
-      refreshToken: 'stale-refresh',
       user: { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null },
     })
     const assignSpy = stubLocationAssign()
@@ -204,9 +205,8 @@ describe('httpRequest', () => {
     expect(useAuthStore.getState().user).toBeNull()
   })
 
-  it('после перезагрузки (есть refreshToken, нет accessToken) 401 UNAUTHENTICATED лечится refresh-ом и повтором', async () => {
+  it('после перезагрузки (есть профиль, нет accessToken) 401 UNAUTHENTICATED лечится refresh-ом и повтором', async () => {
     useAuthStore.setState({
-      refreshToken: 'persisted-refresh',
       user: { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null },
     })
     const fetchMock = vi.fn((input: string, init?: RequestInit) => {
@@ -265,5 +265,46 @@ describe('httpGetJson / httpPostJson (envelope, DTJ-283, без изменени
     )
 
     await expect(httpPostJson('/api/v1/admin/tenants', {})).rejects.toBeInstanceOf(HttpError)
+  })
+})
+
+describe('refresh-токен в HttpOnly-cookie', () => {
+  it('restoreSession обновляет сессию по cookie и называет приложение', async () => {
+    useAuthStore.setState({ user: STORED_USER })
+    const fetchMock = vi.fn(
+      (_input: string, _init?: RequestInit) =>
+        new Response(JSON.stringify({ data: { accessToken: 'a2', user: STORED_USER } }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    await restoreSession()
+
+    const [url, init] = fetchMock.mock.calls[0] ?? []
+    expect(url).toBe(REFRESH_URL)
+    expect(init).toMatchObject({ method: 'POST', credentials: 'include', body: '{}' })
+    expect(new Headers(init?.headers).get('x-auth-client')).toBe('admin')
+    expect(useAuthStore.getState().accessToken).toBe('a2')
+  })
+
+  it('restoreSession у гостя сеть не трогает', async () => {
+    const fetchMock = vi.fn(() => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await restoreSession()
+
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('logout очищает стор и отзывает сессию на сервере', async () => {
+    useAuthStore.setState({ accessToken: 'a', user: STORED_USER })
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    logout()
+
+    expect(useAuthStore.getState().user).toBeNull()
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API_BASE_URL}/api/v1/auth/browser/logout`)
+    })
   })
 })

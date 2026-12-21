@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { ACCESS_TOKEN_STORAGE_KEY } from '@/shared/auth/current-role'
+import { useAuthStore } from '@/shared/auth/auth-store'
 import { usePharmacyNames } from './use-name-lookups'
 
 const PHARMACY_ID = 'e0000000-0000-4000-8000-000000000001'
@@ -37,7 +37,7 @@ describe('usePharmacyNames', () => {
   })
 
   it('pharmacy_admin: запрашивает scope=own и получает название аптеки', async () => {
-    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, fakeJwt({ role: 'pharmacy_admin' }))
+    useAuthStore.setState({ accessToken: fakeJwt({ role: 'pharmacy_admin' }) })
     const { result } = renderHook(() => usePharmacyNames(), { wrapper })
     await waitFor(() => {
       expect(result.current(PHARMACY_ID)).toBe('Аптека Шифо')
@@ -46,7 +46,7 @@ describe('usePharmacyNames', () => {
   })
 
   it('super_admin: общий список без scope', async () => {
-    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, fakeJwt({ role: 'super_admin' }))
+    useAuthStore.setState({ accessToken: fakeJwt({ role: 'super_admin' }) })
     const { result } = renderHook(() => usePharmacyNames(), { wrapper })
     await waitFor(() => {
       expect(result.current(PHARMACY_ID)).toBe('Аптека Шифо')
@@ -55,7 +55,7 @@ describe('usePharmacyNames', () => {
   })
 
   it('роль без доступа: запрос не отправляется', () => {
-    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, fakeJwt({ role: 'courier' }))
+    useAuthStore.setState({ accessToken: fakeJwt({ role: 'courier' }) })
     renderHook(() => usePharmacyNames(), { wrapper })
     expect(fetchMock).not.toHaveBeenCalled()
   })

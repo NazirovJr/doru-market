@@ -95,14 +95,13 @@ function renderPage(): QueryClient {
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'token',
-    refreshToken: 'refresh',
     user: { id: 'me', role: 'pharmacist', tenantId: 'tenant-1', phoneNumber: null, fullName: null },
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('<PickingPage /> (DTJ-311)', () => {

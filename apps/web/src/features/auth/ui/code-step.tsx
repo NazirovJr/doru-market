@@ -113,7 +113,7 @@ export const CodeStep = ({
             } else if (err.code === 'OTP_MISMATCH') {
               onMismatch()
             } else {
-              setNetworkError(t('ux.error.generic_500'))
+              setNetworkError(t(errorCodeToI18nKey(err.code)?.key ?? 'ux.error.generic_500'))
             }
           } else {
             // Сетевая ошибка (offline, таймаут) — НЕ сбрасываем введённый
@@ -128,14 +128,8 @@ export const CodeStep = ({
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="code-step">
-      <p className="text-sm text-ink-muted">
-        {t('auth.login.code_sent_to', { phone: state.phone })}
-      </p>
-      <div
-        className="flex justify-center gap-2"
-        role="group"
-        aria-label={t('auth.login.code_title')}
-      >
+      <p className="text-sm text-ink-muted">{t('auth.login.code_sent_to', { phone: state.phone })}</p>
+      <div className="flex justify-center gap-2" role="group" aria-label={t('auth.login.code_title')}>
         {code.map((cell, index) => (
           <input
             key={`${formId}-cell-${String(index)}`}
@@ -165,11 +159,7 @@ export const CodeStep = ({
         ))}
       </div>
       {errorText !== null ? (
-        <p
-          role="alert"
-          className="text-sm text-red-600"
-          data-testid="code-step-error"
-        >
+        <p role="alert" className="text-sm text-red-600" data-testid="code-step-error">
           {errorText}
         </p>
       ) : null}

@@ -6,6 +6,7 @@ import { useLocale } from '@/shared/config/locale-provider'
 import { PhoneStep } from '@/features/auth/ui/phone-step'
 import { CodeStep } from '@/features/auth/ui/code-step'
 import { useAuthStore } from '@/shared/auth/auth-store'
+import { logout } from '@/shared/api/http-client'
 import { isAdminRole } from '@/shared/auth/auth-guard'
 import { initialState, loginFlowReducer } from '@/features/auth/model/login-flow.model'
 
@@ -26,7 +27,7 @@ const LoginPage = (): ReactElement => {
   const handleCodeSuccess = useCallback((): void => {
     const user = useAuthStore.getState().user
     if (user !== null && !isAdminRole(user.role)) {
-      useAuthStore.getState().clear()
+      logout()
       setAccessDeniedMessage(t('auth.login.admin_role_denied'))
       dispatch({ type: 'goBackToPhone' })
       return

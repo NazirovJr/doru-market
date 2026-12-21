@@ -28,10 +28,23 @@ function jsonResponse(body: unknown, status = 200): Response {
 const CART_RESPONSE = {
   data: {
     items: [
-      { id: 'item-1', cartId: 'cart-1', medicineId: 'm1', medicineTradeName: 'Парацетамол', pharmacyId: 'p1', pharmacyName: 'Аптека Салом', quantity: 2, priceDiram: 500, availableQuantity: 5, addedAt: 'x' },
+      {
+        id: 'item-1',
+        cartId: 'cart-1',
+        medicineId: 'm1',
+        medicineTradeName: 'Парацетамол',
+        pharmacyId: 'p1',
+        pharmacyName: 'Аптека Салом',
+        quantity: 2,
+        priceDiram: 500,
+        availableQuantity: 5,
+        addedAt: 'x',
+      },
     ],
   },
-  meta: { pharmacyGroups: [{ pharmacyId: 'p1', pharmacyName: 'Аптека Салом', items: [], subtotalDiram: 1000 }] },
+  meta: {
+    pharmacyGroups: [{ pharmacyId: 'p1', pharmacyName: 'Аптека Салом', items: [], subtotalDiram: 1000 }],
+  },
 }
 
 function stubFetchRouter(orderResponder: () => Response): ReturnType<typeof vi.fn<FetchImpl>> {
@@ -49,7 +62,9 @@ function stubFetchRouter(orderResponder: () => Response): ReturnType<typeof vi.f
 }
 
 function renderCheckout(): ReturnType<typeof render> {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <LocaleProvider>
@@ -67,7 +82,13 @@ const CheckoutWithLocaleSwitcher = (): ReactElement => {
   const { setLocale } = useLocale()
   return (
     <div>
-      <button type="button" data-testid="test-switch-locale-en" onClick={() => { setLocale('en') }}>
+      <button
+        type="button"
+        data-testid="test-switch-locale-en"
+        onClick={() => {
+          setLocale('en')
+        }}
+      >
         en
       </button>
       <CheckoutScreen />
@@ -76,7 +97,9 @@ const CheckoutWithLocaleSwitcher = (): ReactElement => {
 }
 
 function renderCheckoutWithLocaleSwitcher(): ReturnType<typeof render> {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <LocaleProvider>
@@ -100,19 +123,18 @@ beforeEach(() => {
   window.localStorage.clear()
   useAuthStore.setState({
     accessToken: 'test-access-token',
-    refreshToken: null,
     user: { id: 'u1', role: 'customer', tenantId: 't1', phoneNumber: '+992900000000', fullName: 'Test' },
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('CheckoutScreen (DTJ-235)', () => {
   it('гость (нет accessToken) — видит приглашение войти, форма НЕ рендерится, GET /cart не уходит', async () => {
-    useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+    useAuthStore.setState({ accessToken: null, user: null })
     const fetchMock = stubFetchRouter(() => jsonResponse({ data: { orders: [], failedGroups: [] } }))
     renderCheckout()
     expect(await screen.findByTestId('checkout-unauthenticated')).toBeInTheDocument()
@@ -132,7 +154,23 @@ describe('CheckoutScreen (DTJ-235)', () => {
   })
 
   it('AC1/TC-UX-004: двойной быстрый клик по «Оформить заказ» → РОВНО ОДИН POST /api/v1/orders, кнопка уходит в loading', async () => {
-    const fetchMock = stubFetchRouter(() => jsonResponse({ data: { orders: [{ orderId: 'o1', orderNumber: 'A-1', pharmacyId: 'p1', status: 'confirmed', totalAmountDiram: 1000, paymentPending: false }], failedGroups: [] } }))
+    const fetchMock = stubFetchRouter(() =>
+      jsonResponse({
+        data: {
+          orders: [
+            {
+              orderId: 'o1',
+              orderNumber: 'A-1',
+              pharmacyId: 'p1',
+              status: 'confirmed',
+              totalAmountDiram: 1000,
+              paymentPending: false,
+            },
+          ],
+          failedGroups: [],
+        },
+      }),
+    )
     renderCheckout()
     await screen.findByTestId('checkout-screen')
     await fillValidAddress()
@@ -144,20 +182,42 @@ describe('CheckoutScreen (DTJ-235)', () => {
     })
 
     expect(screen.getByTestId('checkout-submit-cta')).toBeDisabled()
-    await waitFor(() => { expect(screen.getByTestId('checkout-result-section')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('checkout-result-section')).toBeInTheDocument()
+    })
 
-    const orderPostCalls = fetchMock.mock.calls.filter(([url, init]) => url === ORDERS_URL && init?.method === 'POST')
+    const orderPostCalls = fetchMock.mock.calls.filter(
+      ([url, init]) => url === ORDERS_URL && init?.method === 'POST',
+    )
     expect(orderPostCalls).toHaveLength(1)
   })
 
   it('SRS-ORD-023 (поправка CTO волна 6): POST /orders отправляет expectedTotalDiramByPharmacy, построенный из meta.pharmacyGroups[].subtotalDiram корзины', async () => {
-    const fetchMock = stubFetchRouter(() => jsonResponse({ data: { orders: [{ orderId: 'o1', orderNumber: 'A-1', pharmacyId: 'p1', status: 'confirmed', totalAmountDiram: 1000, paymentPending: false }], failedGroups: [] } }))
+    const fetchMock = stubFetchRouter(() =>
+      jsonResponse({
+        data: {
+          orders: [
+            {
+              orderId: 'o1',
+              orderNumber: 'A-1',
+              pharmacyId: 'p1',
+              status: 'confirmed',
+              totalAmountDiram: 1000,
+              paymentPending: false,
+            },
+          ],
+          failedGroups: [],
+        },
+      }),
+    )
     renderCheckout()
     await screen.findByTestId('checkout-screen')
     await fillValidAddress()
 
     fireEvent.click(screen.getByTestId('checkout-submit-cta'))
-    await waitFor(() => { expect(screen.getByTestId('checkout-result-section')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('checkout-result-section')).toBeInTheDocument()
+    })
 
     const [, init] = fetchMock.mock.calls.find(([url, i]) => url === ORDERS_URL && i?.method === 'POST') ?? []
     const body: unknown = JSON.parse(init?.body as string)
@@ -168,7 +228,16 @@ describe('CheckoutScreen (DTJ-235)', () => {
     stubFetchRouter(() =>
       jsonResponse({
         data: {
-          orders: [{ orderId: 'o1', orderNumber: 'A-1', pharmacyId: 'p1', status: 'confirmed', totalAmountDiram: 1000, paymentPending: false }],
+          orders: [
+            {
+              orderId: 'o1',
+              orderNumber: 'A-1',
+              pharmacyId: 'p1',
+              status: 'confirmed',
+              totalAmountDiram: 1000,
+              paymentPending: false,
+            },
+          ],
           failedGroups: [{ pharmacyId: 'p2', reason: 'INSUFFICIENT_STOCK' }],
         },
       }),
@@ -178,7 +247,9 @@ describe('CheckoutScreen (DTJ-235)', () => {
     await fillValidAddress()
     fireEvent.click(screen.getByTestId('checkout-submit-cta'))
 
-    await waitFor(() => { expect(screen.getByTestId('checkout-result-section')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('checkout-result-section')).toBeInTheDocument()
+    })
     expect(screen.getAllByTestId('checkout-result-order')).toHaveLength(1)
     expect(screen.getAllByTestId('checkout-result-failed-group')).toHaveLength(1)
   })
@@ -188,7 +259,9 @@ describe('CheckoutScreen (DTJ-235)', () => {
     renderCheckoutWithLocaleSwitcher()
     await screen.findByTestId('checkout-screen')
 
-    fireEvent.change(screen.getByTestId('checkout-address-text-input'), { target: { value: 'ул. Рудаки, 12' } })
+    fireEvent.change(screen.getByTestId('checkout-address-text-input'), {
+      target: { value: 'ул. Рудаки, 12' },
+    })
     fireEvent.change(screen.getByTestId('checkout-address-landmark-input'), { target: { value: 'у мечети' } })
     fireEvent.change(screen.getByTestId('checkout-address-floor-input'), { target: { value: '5' } })
 
@@ -197,7 +270,9 @@ describe('CheckoutScreen (DTJ-235)', () => {
       await Promise.resolve()
     })
 
-    await waitFor(() => { expect(screen.getByText('Checkout')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Checkout')).toBeInTheDocument()
+    })
     expect(screen.getByTestId('checkout-address-text-input')).toHaveValue('ул. Рудаки, 12')
     expect(screen.getByTestId('checkout-address-landmark-input')).toHaveValue('у мечети')
     expect(screen.getByTestId('checkout-address-floor-input')).toHaveValue('5')

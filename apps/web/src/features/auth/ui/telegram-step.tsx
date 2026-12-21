@@ -23,10 +23,7 @@ import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useTelegramAuth } from '@/features/auth/api/use-telegram-auth'
 import { HttpError } from '@/shared/api/http-client'
-import {
-  getInitData,
-  isTelegramWebApp,
-} from '@/features/auth/lib/telegram-webapp'
+import { getInitData, isTelegramWebApp } from '@/features/auth/lib/telegram-webapp'
 
 export interface TelegramStepProps {
   readonly onSuccess: () => void
@@ -76,7 +73,13 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
             // 401 INVALID_TELEGRAM_INIT_DATA / TELEGRAM_AUTH_DATE_EXPIRED,
             // 503 SERVICE_UNAVAILABLE (telegram_bot_not_configured) — общий
             // текст ошибки без раскрытия причины (security).
-            setErrorMessage(t('auth.login.telegram_auth_failed'))
+            setErrorMessage(
+              t(
+                err.code === 'ACCOUNT_BLOCKED'
+                  ? 'ux.error.account_blocked'
+                  : 'auth.login.telegram_auth_failed',
+              ),
+            )
           } else {
             setErrorMessage(t('ux.error.network_offline'))
           }
@@ -108,11 +111,7 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
         <p className="text-xs text-ink-muted">{t('auth.login.telegram_unavailable')}</p>
       )}
       {errorMessage.length > 0 ? (
-        <p
-          role="alert"
-          className="text-sm text-red-600"
-          data-testid="telegram-step-error"
-        >
+        <p role="alert" className="text-sm text-red-600" data-testid="telegram-step-error">
           {errorMessage}
         </p>
       ) : null}
