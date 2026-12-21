@@ -12,12 +12,17 @@ import {
   PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY,
   type PaymentWebhookOperationsPort,
 } from '@/modules/payments/application/ports/payment-webhook-operations.port.js'
-import { SUPPORT_TICKET_PORT, type SupportTicketPort } from '@/modules/payments/application/ports/support-ticket.port.js'
+import {
+  SUPPORT_TICKET_PORT,
+  type SupportTicketPort,
+} from '@/modules/payments/application/ports/support-ticket.port.js'
 import { AUDIT_LOG_PORT, type AuditLogPort } from '@/modules/payments/application/ports/audit-log.port.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
 const TEST_DATABASE_URL =
-  process.env.PAYMENTS_TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
+  process.env.PAYMENTS_TEST_DATABASE_URL ??
+  process.env.DATABASE_URL ??
+  'postgres://test:test@localhost:5432/dorutj_test'
 const PROBE_TIMEOUT_MS = 1_500
 
 async function isPostgresReachable(url: string): Promise<boolean> {
@@ -55,14 +60,20 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
     auditLog = testApp.app.get(AUDIT_LOG_PORT)
 
     tenantId = randomUUID()
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false)`, [tenantId, `dtj243-${tenantId.slice(0, 8)}`])
+    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false)`, [
+      tenantId,
+      `dtj243-${tenantId.slice(0, 8)}`,
+    ])
     pharmacyId = randomUUID()
     await pool.query(
       `INSERT INTO pharmacies (id, name, address_text, latitude, longitude, phone) VALUES ($1, 'DTJ-243 Test Pharmacy', 'x', 38.5, 68.7, '+992900000003')`,
       [pharmacyId],
     )
     customerId = randomUUID()
-    await pool.query(`INSERT INTO users (id, tenant_id, role) VALUES ($1, $2, 'customer')`, [customerId, tenantId])
+    await pool.query(`INSERT INTO users (id, tenant_id, role) VALUES ($1, $2, 'customer')`, [
+      customerId,
+      tenantId,
+    ])
   })
 
   afterAll(async () => {
@@ -71,7 +82,9 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
     }
     await pool.query('DELETE FROM audit_log WHERE tenant_id = $1', [tenantId]).catch(() => undefined)
     await pool
-      .query(`DELETE FROM audit_log WHERE action = 'unknown_payment_webhook' AND metadata->>'providerRef' = 'ref-unknown-x'`)
+      .query(
+        `DELETE FROM audit_log WHERE action = 'unknown_payment_webhook' AND metadata->>'providerRef' = 'ref-unknown-x'`,
+      )
       .catch(() => undefined)
     await pool.query('DELETE FROM pharmacies WHERE id = $1', [pharmacyId]).catch(() => undefined)
     await pool.query('DELETE FROM users WHERE id = $1', [customerId]).catch(() => undefined)
@@ -96,7 +109,15 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
           items_total_tjs, delivery_fee_tjs, total_amount_tjs, delivery_address,
           tenant_id, checkout_attempt_id, deleted_at)
        VALUES ($1, $2, $3, $4, 'pending_payment', 'alif_mobi', 20.00, 5.00, 25.00, 'x', $5, $6, $7)`,
-      [orderId, `DTJ-260904-${String(orderNumberSeq).padStart(5, '0')}`, customerId, pharmacyId, tenantId, randomUUID(), deletedAt],
+      [
+        orderId,
+        `DTJ-260904-${String(orderNumberSeq).padStart(5, '0')}`,
+        customerId,
+        pharmacyId,
+        tenantId,
+        randomUUID(),
+        deletedAt,
+      ],
     )
     createdOrderIds.push(orderId)
     return orderId
@@ -111,7 +132,7 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, providerRef],
     )
 
-    const result = await webhookOperations.findOrderByProviderRef(providerRef)
+    const result = await webhookOperations.findOrderByProviderRef(providerRef, 'mock_bank')
 
     expect(result).toBeNull()
   })
@@ -125,9 +146,11 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, providerRef],
     )
 
-    const result = await webhookOperations.findOrderByProviderRef(providerRef)
+    const result = await webhookOperations.findOrderByProviderRef(providerRef, 'mock_bank')
 
     expect(result).toEqual({ orderId, tenantId })
+    // Аудит H4: счёт выставил mock_bank — вебхук другого банка с тем же providerRef заказ не находит.
+    expect(await webhookOperations.findOrderByProviderRef(providerRef, 'alif_mobi')).toBeNull()
   })
 
   it('SRS-PAY-025: findRefundOperationRef находит РАНЕЕ созданную refund-операцию по providerRef (независимо от status)', async () => {
@@ -139,7 +162,7 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, refundProviderRef],
     )
 
-    const result = await webhookOperations.findRefundOperationRef(refundProviderRef)
+    const result = await webhookOperations.findRefundOperationRef(refundProviderRef, 'mock_bank')
 
     expect(result).toEqual({ orderId, tenantId })
   })
@@ -153,7 +176,7 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       [orderId, providerRef],
     )
 
-    const result = await webhookOperations.findRefundOperationRef(providerRef)
+    const result = await webhookOperations.findRefundOperationRef(providerRef, 'mock_bank')
 
     expect(result).toBeNull()
   })
@@ -167,11 +190,18 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
     })
     createdTicketIds.push(ticketId)
 
-    const row = await pool.query<{ channel: string; category: string; tenant_id: string; order_id: string | null }>(
-      'SELECT channel, category, tenant_id, order_id FROM support_tickets WHERE id = $1',
-      [ticketId],
-    )
-    expect(row.rows[0]).toMatchObject({ channel: 'system_auto', category: 'payment_issue', tenant_id: tenantId, order_id: null })
+    const row = await pool.query<{
+      channel: string
+      category: string
+      tenant_id: string
+      order_id: string | null
+    }>('SELECT channel, category, tenant_id, order_id FROM support_tickets WHERE id = $1', [ticketId])
+    expect(row.rows[0]).toMatchObject({
+      channel: 'system_auto',
+      category: 'payment_issue',
+      tenant_id: tenantId,
+      order_id: null,
+    })
   })
 
   it('RawSqlAuditLogRepository.appendPaymentOverride реально вставляет строку audit_log с tenantId=null и суррогатным entity_id (неизвестный платёж)', async () => {
@@ -182,7 +212,12 @@ describe.skipIf(!postgresAvailable)('DTJ-243 webhook edge cases — integration'
       metadata: { providerRef: 'ref-unknown-x', bankEventId: 'evt-unknown-x' },
     })
 
-    const rows = await pool.query<{ entity_type: string; tenant_id: string | null; action: string; metadata: { providerRef: string } }>(
+    const rows = await pool.query<{
+      entity_type: string
+      tenant_id: string | null
+      action: string
+      metadata: { providerRef: string }
+    }>(
       `SELECT entity_type, tenant_id, action, metadata FROM audit_log WHERE action = 'unknown_payment_webhook' AND metadata->>'providerRef' = 'ref-unknown-x'`,
     )
     expect(rows.rows).toHaveLength(1)

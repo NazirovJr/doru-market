@@ -3,13 +3,13 @@
  * конкретной аптечной точки (REQ-ONBOARD-2).
  *
  * Логика:
- * - `chainId` передан → заявка в существующую сеть.
+ * - `chainId` передан → заявка в существующую сеть, только от её заявителя или `pharmacy_admin`.
  * - `chainId` НЕ передан (соло-аптека) → СНАЧАЛА `SubmitChainApplicationUseCase`
  *   с параметрами из dto (`legalEntityName` = name, `tinInn` обязателен, и т.д.),
  *   получаем `chainId` созданной сети, далее создаём `PharmacyAccount`.
  *
  * В обоих случаях — `PharmacyAccount.create(cmd, status='draft')` + `save()`.
- * Возвращает `{ id, chainId, status }` — DTO для presentation.
+ * Возвращает `{ id, chainId, status }`, для соло-аптеки ещё `applicationToken` созданной сети.
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { ConflictException } from '@nestjs/common'
@@ -20,7 +20,14 @@ import {
 import type { AccountUpdate } from '@/modules/onboarding/domain/value-objects/pharmacy-account-update.js'
 import type { PharmacyAccountRepositoryPort } from '@/modules/onboarding/application/ports/pharmacy-account.repository.port.js'
 import { PHARMACY_ACCOUNT_REPOSITORY } from '@/modules/onboarding/application/ports/pharmacy-account.repository.port.js'
-import { SubmitChainApplicationUseCase, type SubmitChainApplicationInput } from './submit-chain-application.use-case.js'
+import {
+  ApplicationAccessService,
+  type ApplicationAccess,
+} from '@/modules/onboarding/application/services/application-access.service.js'
+import {
+  SubmitChainApplicationUseCase,
+  type SubmitChainApplicationInput,
+} from './submit-chain-application.use-case.js'
 
 export interface SubmitPharmacyApplicationInput {
   readonly id: string
@@ -42,12 +49,19 @@ export interface SubmitPharmacyApplicationInput {
   readonly licenseExpiryDate: Date
   readonly licenseScanUrl: string | null
   readonly pharmacistInChargeName: string
+  readonly access: ApplicationAccess
 }
 
 export interface SubmitPharmacyApplicationResult {
   readonly id: string
   readonly chainId: string
   readonly status: string
+  readonly applicationToken?: string
+}
+
+interface ResolvedChain {
+  readonly chainId: string
+  readonly applicationToken?: string
 }
 
 @Injectable()
@@ -59,13 +73,14 @@ export class SubmitPharmacyApplicationUseCase {
     // молча — бут не падает, TypeError прилетает на первом вызове (DTJ-001).
     @Inject(SubmitChainApplicationUseCase)
     private readonly submitChainApplication: SubmitChainApplicationUseCase,
+    @Inject(ApplicationAccessService) private readonly applicationAccess: ApplicationAccessService,
   ) {}
 
   async execute(input: SubmitPharmacyApplicationInput): Promise<SubmitPharmacyApplicationResult> {
-    const chainId = await this.resolveChainId(input)
+    const chain = await this.resolveChain(input)
     const cmd: PharmacyAccountCreateCommand = {
       id: input.id,
-      chainId,
+      chainId: chain.chainId,
       name: input.name,
       addressText: input.addressText,
       latitude: input.latitude,
@@ -77,13 +92,14 @@ export class SubmitPharmacyApplicationUseCase {
     // create() принимает только ядро заявки — остальное применяется через доменный updateApplication.
     const account = PharmacyAccount.create(cmd).updateApplication(toApplicationUpdate(input))
     await this.pharmacyAccountRepository.save(account)
-    return { id: account.id, chainId: account.chainId, status: account.status }
+    return { id: account.id, status: account.status, ...chain }
   }
 
   /** Соло-аптека: создаём PharmacyChain «на лету» через существующий use case. */
-  private async resolveChainId(input: SubmitPharmacyApplicationInput): Promise<string> {
+  private async resolveChain(input: SubmitPharmacyApplicationInput): Promise<ResolvedChain> {
     if (input.chainId !== null) {
-      return input.chainId
+      await this.applicationAccess.assertCanManageChainId(input.chainId, input.access)
+      return { chainId: input.chainId }
     }
     if (input.tinInn === undefined || input.tinInn.length === 0) {
       throw new ConflictException('tinInn is required for solo pharmacy application')
@@ -96,9 +112,10 @@ export class SubmitPharmacyApplicationUseCase {
       contactPhone: input.phone,
       legalAddress: input.addressText,
       isWhitelabelRequested: false,
+      access: input.access,
     }
     const chainResult = await this.submitChainApplication.execute(chainInput)
-    return chainResult.id
+    return { chainId: chainResult.id, applicationToken: chainResult.applicationToken }
   }
 }
 
@@ -110,6 +127,8 @@ function toApplicationUpdate(input: SubmitPharmacyApplicationInput): AccountUpda
     licenseIssueDate: input.licenseIssueDate,
     licenseScanUrl: input.licenseScanUrl,
     pharmacistInChargeName: input.pharmacistInChargeName,
-    ...(hasSchedule ? { is24_7: input.isOpen247, openingTime: input.openingTime, closingTime: input.closingTime } : {}),
+    ...(hasSchedule
+      ? { is24_7: input.isOpen247, openingTime: input.openingTime, closingTime: input.closingTime }
+      : {}),
   }
 }

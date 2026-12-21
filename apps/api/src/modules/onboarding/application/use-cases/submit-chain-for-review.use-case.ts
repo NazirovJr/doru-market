@@ -5,14 +5,22 @@
  * рабочих дня` (пятница→вторник, без учёта праздников РТ).
  */
 import { ConflictException, Inject, Injectable } from '@nestjs/common'
-import { PHARMACY_CHAIN_REPOSITORY, type PharmacyChainRepositoryPort } from '@/modules/onboarding/application/ports/pharmacy-chain.repository.port.js'
+import {
+  PHARMACY_CHAIN_REPOSITORY,
+  type PharmacyChainRepositoryPort,
+} from '@/modules/onboarding/application/ports/pharmacy-chain.repository.port.js'
 import {
   PHARMACY_VERIFICATION_REPOSITORY,
   type PharmacyVerificationRepositoryPort,
 } from '@/modules/onboarding/application/ports/pharmacy-verification.repository.port.js'
+import {
+  ApplicationAccessService,
+  type ApplicationAccess,
+} from '@/modules/onboarding/application/services/application-access.service.js'
 
 export interface SubmitChainForReviewInput {
   readonly chainId: string
+  readonly access: ApplicationAccess
 }
 
 /** Чистая функция добавления N рабочих дней (пн-пт). */
@@ -39,13 +47,17 @@ export class SubmitChainForReviewUseCase {
     private readonly pharmacyChainRepository: PharmacyChainRepositoryPort,
     @Inject(PHARMACY_VERIFICATION_REPOSITORY)
     private readonly pharmacyVerificationRepository: PharmacyVerificationRepositoryPort,
+    @Inject(ApplicationAccessService) private readonly applicationAccess: ApplicationAccessService,
   ) {}
 
-  async execute(input: SubmitChainForReviewInput): Promise<{ id: string; status: string; slaTargetAt: Date }> {
+  async execute(
+    input: SubmitChainForReviewInput,
+  ): Promise<{ id: string; status: string; slaTargetAt: Date }> {
     const chain = await this.pharmacyChainRepository.findById(input.chainId)
     if (chain === null) {
       throw new ConflictException(`PharmacyChain not found: ${input.chainId}`)
     }
+    this.applicationAccess.assertCanManage(chain, input.access)
     if (chain.status !== 'draft' && chain.status !== 'rejected') {
       throw new ConflictException(`Cannot submit chain in status ${chain.status}`)
     }

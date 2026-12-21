@@ -28,7 +28,8 @@ export interface VerifyHmacSha256SignatureInput {
 
 export function verifyHmacSha256Signature(input: VerifyHmacSha256SignatureInput): boolean {
   const { rawBody, providedSignature, secret, encoding } = input
-  if (secret === undefined || providedSignature === undefined) {
+  // Пустой секрет (`ALIF_MOBI_WEBHOOK_SECRET=`) — то же, что отсутствующий: HMAC с пустым ключом посчитает кто угодно.
+  if (secret === undefined || secret === '' || providedSignature === undefined) {
     return false
   }
   const expected = createHmac('sha256', secret).update(rawBody).digest()

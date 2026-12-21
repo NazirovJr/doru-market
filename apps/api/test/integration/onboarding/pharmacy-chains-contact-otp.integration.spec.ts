@@ -63,7 +63,9 @@ describe('onboarding.pharmacy-chains contact OTP (DTJ-064)', () => {
   }
 
   async function requestOtp(chainId: string): Promise<string> {
-    const response = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`).send({})
+    const response = await request(httpServer)
+      .post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`)
+      .send({})
     expect(response.status).toBe(200)
     expect((response.body as DataBody<{ sent: boolean }>).data.sent).toBe(true)
     const code = sms.peekLast()?.code
@@ -93,6 +95,21 @@ describe('onboarding.pharmacy-chains contact OTP (DTJ-064)', () => {
     expect(response.status).toBe(200)
     expect((response.body as DataBody<{ verified: boolean }>).data.verified).toBe(true)
     expect(await isVerified(chainId)).toBe(true)
+  })
+
+  it('A2. подтверждение телефона возвращает новый токен заявки — им можно отправить её на проверку', async () => {
+    const chainId = await submitChain()
+    const response = await verify(chainId, await requestOtp(chainId))
+    const { applicationToken } = (response.body as DataBody<{ applicationToken: string }>).data
+
+    const submit = (token: string): request.Test =>
+      request(httpServer)
+        .post(`/api/v1/pharmacy-chains/${chainId}/submit`)
+        .set('X-Application-Token', token)
+        .send({})
+
+    expect((await submit('1.bad')).status).toBe(403)
+    expect((await submit(applicationToken)).status).toBe(200)
   })
 
   it('B. заглушечный код «0000» больше не проходит, контакт не подтверждён', async () => {
@@ -156,7 +173,9 @@ describe('onboarding.pharmacy-chains contact OTP (DTJ-064)', () => {
     const chainId = await submitChain()
     await requestOtp(chainId)
 
-    const second = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`).send({})
+    const second = await request(httpServer)
+      .post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`)
+      .send({})
 
     expect(second.status).toBe(429)
     expect((second.body as ErrorBody).error.code).toBe('OTP_REQUEST_RATE_LIMITED')

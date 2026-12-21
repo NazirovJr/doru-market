@@ -18,6 +18,6 @@
 /* Фон и цвет текста — на body, а не на каждой странице: так их получает и первый кадр до монтирования React. */
 body {
   min-height: 100vh;
-  background-color: var(--color-surface);
+  background-color: var(--brand-bg);
   color: var(--color-ink);
 }

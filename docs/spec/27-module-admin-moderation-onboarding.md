@@ -95,7 +95,11 @@ super_admin + pharmacy_admin + White-Label конфигуратор»). Разд
 `purpose='login'` переиспользуется как `purpose='onboarding_contact'` — **[ДОПОЛНЕНИЕ]**, см. §10.1),
 опционально `bankAccountRef`, `payoutMerchantRef`, `isWhitelabelRequested` (при `true` —
 `legalAddress`/`registrationCertificateUrl` становятся обязательными полями валидации Zod, не только
-БД). Ответ — `201` с `id` и `status='draft'`; use case: `SubmitChainApplicationUseCase`.
+БД). Ответ — `201` с `id`, `status='draft'` и `applicationToken`; use case: `SubmitChainApplicationUseCase`.
+**[ДОПОЛНЕНИЕ]** Заявку сети и её точек (добавление точки, отправка на проверку, загрузка документов)
+меняет только владелец: заявитель с заголовком `X-Application-Token` (действует 30 дней и только до
+запуска сети) или `pharmacy_admin` этой сети. Чужой запрос — `403`. Утерянный токен выдаётся заново
+в ответе `verify-contact-phone` после ввода кода из SMS.
 
 **SRS-ADM-005** **[R1]** [REQ-ONBOARD-1/2] `POST /api/v1/pharmacy-accounts` создаёт
 `PharmacyAccount(status='draft')` внутри указанного `chainId`. Given `chainId` не передан (соло-
@@ -114,6 +118,8 @@ MinIO/`prescriptions`-подобный bucket `onboarding-docs`, `Content-Type` 
 application/pdf`, ≤10 МБ) — эндпоинт возвращает `{ url }`, который клиент подставляет в поле формы
 ДО финальной отправки (тот же паттерн, что `prescription_image_url`, Charter §3.6.3: без
 web-специфичных механизмов, `multipart/form-data` работает и из Flutter в R2).
+**[ДОПОЛНЕНИЕ]** Загрузка принимает `chainId` и доступна владельцу заявки (SRS-ADM-004). Тип файла
+проверяется по содержимому (PDF, PNG, JPEG, WebP, GIF) и обязан совпасть с заявленным, иначе `415`.
 
 **SRS-ADM-007** **[R1]** [REQ-ONBOARD-19] Given повторная заявка с `tinInn`, уже существующим в
 `pharmacy_chains` со `status='rejected'`, When `SubmitChainApplicationUseCase.execute()`, Then

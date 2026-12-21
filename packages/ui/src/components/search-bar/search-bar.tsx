@@ -11,21 +11,14 @@
  * (та же техника, что `IconButton.aria-label` — `RequiredAriaLabel`), т.к. `IconButton` требует
  * `aria-label`.
  */
-import {
-  type ChangeEvent,
-  type CSSProperties,
-  type ReactElement,
-  useEffect,
-  useRef,
-  useState,
-} from 'react'
+import { type ChangeEvent, type CSSProperties, type ReactElement, useEffect, useRef, useState } from 'react'
 import { useReducedMotion } from '@/a11y/use-reduced-motion'
 import { buildTransition } from '../internal/motion'
 import { IconButton } from '../icon-button/icon-button'
 
 export const DEFAULT_SEARCH_DEBOUNCE_MS = 200
 
-const SEARCH_BAR_HEIGHT_PX = 48
+const SEARCH_BAR_HEIGHT_PX = 56
 
 type SearchBarVoiceProps =
   | { readonly onVoiceInput?: undefined; readonly voiceButtonLabel?: undefined }
@@ -47,10 +40,12 @@ const CONTAINER_STYLE: CSSProperties = {
   gap: 'var(--space-2)',
   boxSizing: 'border-box',
   height: `${String(SEARCH_BAR_HEIGHT_PX)}px`,
-  padding: '0 var(--space-3)',
-  borderRadius: 'var(--radius-full)',
-  border: '1px solid var(--brand-border)',
+  padding: '0 var(--space-4)',
+  // Новый дизайн: крупное поле со скруглением карточки и заметной рамкой, а не «таблетка».
+  borderRadius: 'var(--radius-md)',
+  border: '1.5px solid var(--brand-border)',
   background: 'var(--brand-surface)',
+  boxShadow: 'var(--shadow-sm)',
 }
 
 const BASE_INPUT_STYLE: CSSProperties = {
@@ -73,7 +68,12 @@ const SearchIcon = (): ReactElement => (
 const MicIcon = (): ReactElement => (
   <svg aria-hidden="true" width={18} height={18} viewBox="0 0 18 18" fill="none">
     <rect x="6.5" y="2" width="5" height="9" rx="2.5" stroke="var(--brand-text-muted)" strokeWidth="1.5" />
-    <path d="M4 9.5a5 5 0 0 0 10 0M9 14.5v2" stroke="var(--brand-text-muted)" strokeWidth="1.5" strokeLinecap="round" />
+    <path
+      d="M4 9.5a5 5 0 0 0 10 0M9 14.5v2"
+      stroke="var(--brand-text-muted)"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+    />
   </svg>
 )
 
@@ -123,8 +123,12 @@ export const SearchBar = ({
         spellCheck={false}
         autoCapitalize="off"
         autoCorrect="off"
-        onFocus={() => { setIsFocused(true) }}
-        onBlur={() => { setIsFocused(false) }}
+        onFocus={() => {
+          setIsFocused(true)
+        }}
+        onBlur={() => {
+          setIsFocused(false)
+        }}
         style={{
           ...BASE_INPUT_STYLE,
           // `outline` подавляется только одновременно с заменой `box-shadow` (см. `button.tsx`).

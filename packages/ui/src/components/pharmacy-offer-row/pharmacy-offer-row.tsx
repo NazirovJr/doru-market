@@ -38,9 +38,21 @@ export interface PharmacyOfferRowProps {
 const STALE_ICON_SIZE_PX = 14
 
 const StaleIcon = (): ReactElement => (
-  <svg aria-hidden="true" width={STALE_ICON_SIZE_PX} height={STALE_ICON_SIZE_PX} viewBox="0 0 16 16" fill="none">
+  <svg
+    aria-hidden="true"
+    width={STALE_ICON_SIZE_PX}
+    height={STALE_ICON_SIZE_PX}
+    viewBox="0 0 16 16"
+    fill="none"
+  >
     <circle cx="8" cy="8" r="6.5" stroke="var(--brand-warning-text)" strokeWidth="1.3" />
-    <path d="M8 4.5v4l2.5 1.5" stroke="var(--brand-warning-text)" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path
+      d="M8 4.5v4l2.5 1.5"
+      stroke="var(--brand-warning-text)"
+      strokeWidth="1.3"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
   </svg>
 )
 
@@ -74,33 +86,58 @@ export const PharmacyOfferRow = ({
         fontFamily: 'var(--brand-font-family)',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 'var(--space-2)',
+          flexWrap: 'wrap',
+        }}
+      >
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-          <span style={{ fontSize: 'var(--font-size-sm)', fontWeight: 'var(--font-weight-medium)', color: 'var(--brand-text)' }}>
+          <span
+            style={{
+              fontSize: 'var(--font-size-sm)',
+              fontWeight: 'var(--font-weight-medium)',
+              color: 'var(--brand-text)',
+            }}
+          >
             {pharmacyName}
           </span>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 'var(--space-2)', flexWrap: 'wrap' }}>
             <PriceTag amountDiram={priceDiram} locale={locale} />
             {distanceLabel !== undefined && (
-              <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--brand-text-muted)' }}>{distanceLabel}</span>
+              <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--brand-text-muted)' }}>
+                {distanceLabel}
+              </span>
             )}
           </div>
           {!inStock && (
-            <span data-testid="pharmacy-offer-row-no-stock" style={{ fontSize: 'var(--font-size-xs)', color: 'var(--brand-text-muted)' }}>
+            <span
+              data-testid="pharmacy-offer-row-no-stock"
+              style={{ fontSize: 'var(--font-size-xs)', color: 'var(--brand-text-muted)' }}
+            >
               {t('catalog.search.no_offers')}
             </span>
           )}
           {isStale && minutesAgo !== undefined && (
             <span
               data-testid="pharmacy-offer-row-stale"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-1)', fontSize: 'var(--font-size-xs)', color: 'var(--brand-warning-text)' }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 'var(--space-1)',
+                fontSize: 'var(--font-size-xs)',
+                color: 'var(--brand-warning-text)',
+              }}
             >
               <StaleIcon />
               {t('ux.warning.stale_data', { minutesAgo })}
             </span>
           )}
         </div>
-        <Button variant="secondary" size="md" onClick={handleAddToCartClick} disabled={!inStock}>
+        <Button variant="primary" size="md" onClick={handleAddToCartClick} disabled={!inStock}>
           {t('cart.add_item_cta')}
         </Button>
       </div>

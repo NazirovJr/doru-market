@@ -18,17 +18,23 @@ const hasOffer = (pin: PharmacyMapPinDto): pin is PinWithOffer => pin.offer !== 
 
 const byPriceAsc = (a: PinWithOffer, b: PinWithOffer): number => a.offer.priceDiram - b.offer.priceDiram
 
-export const MedicineOffers = ({ medicineId, pins, locale, t, onAddToCart }: MedicineOffersProps): ReactElement => {
+export const MedicineOffers = ({
+  medicineId,
+  pins,
+  locale,
+  t,
+  onAddToCart,
+}: MedicineOffersProps): ReactElement => {
   const offers = pins.filter(hasOffer).sort(byPriceAsc)
   return (
     <section data-testid="medicine-offers" className="flex flex-col gap-2">
-      <h2 className="text-sm font-semibold text-ink">{t('catalog.medicine.offers_title')}</h2>
+      <h2 className="text-base font-bold text-ink">{t('catalog.medicine.offers_title')}</h2>
       {offers.length === 0 ? (
         <p role="status" data-testid="medicine-offers-empty" className="text-sm text-ink-muted">
           {t('catalog.medicine.offers_empty')}
         </p>
       ) : (
-        <ul className="flex flex-col">
+        <ul className="flex flex-col overflow-hidden rounded-card border border-line bg-surface px-4 shadow-sm [&>li:first-child>div]:!border-t-0">
           {offers.map((pin) => (
             <li key={pin.pharmacyId}>
               <PharmacyOfferRow

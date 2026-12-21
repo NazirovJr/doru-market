@@ -46,10 +46,17 @@ export interface ExportJobStatusDto {
   readonly downloadUrl?: string
 }
 
-const CSV_SPECIAL_CHARS = /["\n,]/
+const CSV_SPECIAL_CHARS = /["\r\n,]/
+// Excel и Google Sheets выполняют такую ячейку как формулу (OWASP CSV Injection). Обычное число со знаком не трогаем.
+const CSV_FORMULA_PREFIX = /^[=+\-@\t\r]/
+const SIGNED_NUMBER = /^[+-]?\d+(?:[.,]\d+)?$/
+
+function neutralizeFormula(text: string): string {
+  return CSV_FORMULA_PREFIX.test(text) && !SIGNED_NUMBER.test(text) ? `'${text}` : text
+}
 
 function escapeCsvField(value: unknown): string {
-  const raw = stringifyCsvValue(value)
+  const raw = neutralizeFormula(stringifyCsvValue(value))
   if (!CSV_SPECIAL_CHARS.test(raw)) {
     return raw
   }
@@ -73,7 +80,10 @@ function stringifyCsvValue(value: unknown): string {
   }
 }
 
-export function renderCsvRows(rows: readonly Record<string, unknown>[], columns: readonly ReportExportColumnDto[]): string {
+export function renderCsvRows(
+  rows: readonly Record<string, unknown>[],
+  columns: readonly ReportExportColumnDto[],
+): string {
   const headerLine = columns.map((column) => escapeCsvField(column.header)).join(',')
   const dataLines = rows.map((row) => columns.map((column) => escapeCsvField(row[column.key])).join(','))
   return [headerLine, ...dataLines].join('\r\n')

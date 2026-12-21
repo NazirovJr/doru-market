@@ -41,7 +41,9 @@ const PaymentMethodOption = ({ method, selected, onSelect, t }: PaymentMethodOpt
       aria-checked={selected}
       disabled={!enabled}
       data-testid={`checkout-payment-method-${method}`}
-      onClick={() => { onSelect(method) }}
+      onClick={() => {
+        onSelect(method)
+      }}
       className={`flex min-h-12 items-center gap-3 rounded-md border p-3 text-left ${
         selected ? 'border-brand-primary bg-surface' : 'border-line'
       } ${enabled ? '' : 'opacity-50'}`}
@@ -70,11 +72,20 @@ export interface PaymentMethodSectionProps {
 }
 
 export const PaymentMethodSection = ({ selected, onSelect, t }: PaymentMethodSectionProps): ReactElement => (
-  <section data-testid="checkout-payment-method-section">
-    <h2 className="mb-2 text-sm font-semibold text-ink">{t('checkout.payment.title')}</h2>
+  <section
+    data-testid="checkout-payment-method-section"
+    className="rounded-card border border-line bg-surface p-4 shadow-sm"
+  >
+    <h2 className="mb-3 text-base font-bold text-ink">{t('checkout.payment.title')}</h2>
     <div role="radiogroup" aria-label={t('checkout.payment.title')} className="flex flex-col gap-2">
       {DISPLAY_ORDER.map((method) => (
-        <PaymentMethodOption key={method} method={method} selected={selected === method} onSelect={onSelect} t={t} />
+        <PaymentMethodOption
+          key={method}
+          method={method}
+          selected={selected === method}
+          onSelect={onSelect}
+          t={t}
+        />
       ))}
     </div>
   </section>

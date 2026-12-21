@@ -90,11 +90,7 @@ const VARIANT_PALETTES: Readonly<Record<ButtonVariant, VariantPalette>> = {
   },
 }
 
-const resolveBackground = (
-  palette: VariantPalette,
-  isActive: boolean,
-  isHovered: boolean,
-): string => {
+const resolveBackground = (palette: VariantPalette, isActive: boolean, isHovered: boolean): string => {
   if (isActive) {
     return palette.backgroundActive
   }
@@ -122,12 +118,24 @@ const useInteractionHandlers = (): {
   return {
     state,
     handlers: {
-      onMouseEnter: () => { setState((previous) => ({ ...previous, isHovered: true })) },
-      onMouseLeave: () => { setState({ isHovered: false, isActive: false, isFocused: state.isFocused }) },
-      onMouseDown: () => { setState((previous) => ({ ...previous, isActive: true })) },
-      onMouseUp: () => { setState((previous) => ({ ...previous, isActive: false })) },
-      onFocus: () => { setState((previous) => ({ ...previous, isFocused: true })) },
-      onBlur: () => { setState((previous) => ({ ...previous, isFocused: false })) },
+      onMouseEnter: () => {
+        setState((previous) => ({ ...previous, isHovered: true }))
+      },
+      onMouseLeave: () => {
+        setState({ isHovered: false, isActive: false, isFocused: state.isFocused })
+      },
+      onMouseDown: () => {
+        setState((previous) => ({ ...previous, isActive: true }))
+      },
+      onMouseUp: () => {
+        setState((previous) => ({ ...previous, isActive: false }))
+      },
+      onFocus: () => {
+        setState((previous) => ({ ...previous, isFocused: true }))
+      },
+      onBlur: () => {
+        setState((previous) => ({ ...previous, isFocused: false }))
+      },
     },
   }
 }
@@ -163,7 +171,7 @@ const buildButtonStyle = ({
     fontSize: `${String(BUTTON_FONT_SIZE_PX)}px`,
     fontFamily: 'var(--brand-font-family)',
     fontWeight: 'var(--font-weight-semibold)',
-    borderRadius: 'var(--radius-sm)',
+    borderRadius: 'var(--radius-md)',
     border: palette.border,
     background: resolveBackground(palette, interaction.isActive, interaction.isHovered),
     color: palette.color,
@@ -175,10 +183,7 @@ const buildButtonStyle = ({
     // на состоянии покоя (WCAG 2.4.7, `SRS-UX-019`).
     outline: interaction.isFocused ? 'none' : undefined,
     boxShadow: interaction.isFocused ? 'var(--focus-ring)' : 'none',
-    transition: buildTransition(
-      ['background', 'transform', 'box-shadow', 'opacity'],
-      prefersReducedMotion,
-    ),
+    transition: buildTransition(['background', 'transform', 'box-shadow', 'opacity'], prefersReducedMotion),
   }
 }
 
@@ -208,8 +213,7 @@ const ButtonContent = ({ loading, prefersReducedMotion, children }: ButtonConten
   </>
 )
 
-const resolveIsPersistentlyDisabled = (disabled: boolean, loading: boolean): boolean =>
-  disabled && !loading
+const resolveIsPersistentlyDisabled = (disabled: boolean, loading: boolean): boolean => disabled && !loading
 
 /**
  * Основной CTA-компонент. `aria-disabled` используется для персистентного `disabled` (остаётся
