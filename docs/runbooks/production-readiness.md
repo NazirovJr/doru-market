@@ -37,6 +37,11 @@ SUCCESS`/явную инструкцию по откату при успехе/�
       реальное секрет-хранилище, НЕ в `.env`-файле на хосте.
       **Организационная проверка** — секрет-хранилище не выбрано/не развёрнуто в рамках
       разработки R1 (нет автоматизирующего скрипта, инфраструктурное решение владельца прода).
+- [ ] Обязательные секреты prod-оверрайда заданы и не взяты из репозитория.
+      Проверка: `docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml config -q`
+      завершается с кодом 0, а `api`, `worker` и `migrate` стартуют: с паролями, ключами JWT и `INTERNAL_API_KEY` из
+      репозитория, с `PAYMENT_DRIVER=mock_bank` и `LOG_LEVEL=debug` они завершаются с ошибкой. Список переменных и смена
+      паролей на живой базе — [`infra/README.md`](../../infra/README.md).
 - [ ] `NODE_ENV=production`, `ENABLE_API_DOCS=false` подтверждены на проде.
       Проверка: `docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.prod.yml exec api env | grep -E '^(NODE_ENV|ENABLE_API_DOCS)='`
       на реальном хосте.

@@ -113,9 +113,14 @@ export function maskUrl(rawUrl) {
 
 /** Разбор аргументов CLI: известные флаги и список неизвестных. */
 export function parseArgs(argv) {
-  const known = new Set(['--no-docker', '--help', '-h'])
+  const known = new Set(['--no-docker', '--env-only', '--help', '-h'])
   const flags = new Set(argv.filter((arg) => known.has(arg)))
   // `pnpm bootstrap` — встроенная команда pnpm; в части версий она передаёт скрипту слово `setup` первым аргументом.
   const unknown = argv.filter((arg) => !known.has(arg) && arg !== 'setup')
-  return { noDocker: flags.has('--no-docker'), help: flags.has('--help') || flags.has('-h'), unknown }
+  return {
+    noDocker: flags.has('--no-docker'),
+    envOnly: flags.has('--env-only'),
+    help: flags.has('--help') || flags.has('-h'),
+    unknown,
+  }
 }

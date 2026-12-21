@@ -30,7 +30,9 @@ describe('validateWorkerEnv', () => {
   })
 
   it('DTJ-238: бросает на невалидный API_INTERNAL_URL', () => {
-    expect(() => validateWorkerEnv({ ...VALID_ENV, API_INTERNAL_URL: 'not-a-url' })).toThrow(/API_INTERNAL_URL/)
+    expect(() => validateWorkerEnv({ ...VALID_ENV, API_INTERNAL_URL: 'not-a-url' })).toThrow(
+      /API_INTERNAL_URL/,
+    )
   })
 
   it('уважает явно заданные WORKER_HEALTH_PORT и LOG_LEVEL', () => {
@@ -68,11 +70,42 @@ describe('validateWorkerEnv', () => {
   })
 
   it('DTJ-377: уважает явно заданный AUDIT_RETENTION_DATABASE_URL, бросает на невалидный', () => {
-    const result = validateWorkerEnv({ ...VALID_ENV, AUDIT_RETENTION_DATABASE_URL: 'postgres://a:b@localhost:5432/x' })
+    const result = validateWorkerEnv({
+      ...VALID_ENV,
+      AUDIT_RETENTION_DATABASE_URL: 'postgres://a:b@localhost:5432/x',
+    })
     expect(result.AUDIT_RETENTION_DATABASE_URL).toBe('postgres://a:b@localhost:5432/x')
 
     expect(() => validateWorkerEnv({ ...VALID_ENV, AUDIT_RETENTION_DATABASE_URL: 'not-a-url' })).toThrow(
       /AUDIT_RETENTION_DATABASE_URL/,
     )
+  })
+})
+
+describe('validateWorkerEnv: production (аудит C1, M6)', () => {
+  const PRODUCTION_ENV = {
+    NODE_ENV: 'production',
+    REDIS_URL: 'redis://:41ab99cd@redis:6379/0',
+    DATABASE_URL: 'postgres://app_role:8c1f0e77@postgres:5432/dorutj',
+    INTERNAL_API_KEY: 'f'.repeat(64),
+  }
+
+  it('стартует со своими секретами, без NODE_ENV остаётся development', () => {
+    expect(validateWorkerEnv(PRODUCTION_ENV).NODE_ENV).toBe('production')
+    expect(validateWorkerEnv(VALID_ENV).NODE_ENV).toBe('development')
+  })
+
+  it.each([
+    ['INTERNAL_API_KEY', undefined],
+    ['INTERNAL_API_KEY', 'dev-only-internal-api-key-change-me'],
+    ['REDIS_URL', 'redis://:dorutj_dev_redis_password@redis:6379/0'],
+    ['DATABASE_URL', 'postgres://app_role:dorutj_dev_app_role_password@postgres:5432/dorutj'],
+    [
+      'AUDIT_RETENTION_DATABASE_URL',
+      'postgres://audit_retention_role:dorutj_dev_audit_retention_password@db:5432/d',
+    ],
+    ['LOG_LEVEL', 'debug'],
+  ])('%s=%s: процесс не стартует', (name, value) => {
+    expect(() => validateWorkerEnv({ ...PRODUCTION_ENV, [name]: value })).toThrow(new RegExp(name))
   })
 })

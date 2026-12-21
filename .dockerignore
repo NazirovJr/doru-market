@@ -10,3 +10,5 @@
 **/.env.local
 docs
 tickets
+infra/docker/secrets
+infra/docker/nginx/certs

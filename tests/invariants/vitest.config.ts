@@ -6,7 +6,8 @@
  * `resolve.alias` (`@` → `apps/api/src`, `@apitest` → `apps/api/test`) вместо `../../`: корневой ESLint
  * запрещает такие импорты, а файлы `apps/api` сами пишут `@/...`.
  *
- * `pool: 'vmThreads'` — обход EPERM у `child_process.spawn` под `forks` в песочнице Windows (как в `tests/arch/vitest.config.ts`).
+ * `pool: 'threads'` — без `child_process.spawn`, который под `forks` падает с EPERM в песочнице Windows. `vmThreads` здесь
+ * не подходит: `@fastify/middie` загружает ESM-пакет `path-to-regexp` через `require()`, а в vm-контексте это не работает.
  */
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
@@ -69,7 +70,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     testTimeout: INTEGRATION_TEST_TIMEOUT_MS,
-    pool: 'vmThreads',
+    pool: 'threads',
     // Один spec-файл, без обращения к параллельным файлам той же БД — сериализация файлов
     // (`fileParallelism: false`, см. `apps/api/vitest.integration.config.ts`) здесь не нужна.
     env: {

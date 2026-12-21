@@ -46,6 +46,7 @@ export * from './domain-event-envelope.js'
 // DTJ-379 (EP-17) — контракт батч-приёма клиентской UX-телеметрии.
 export * from './analytics.js'
 export * from './audit-retention.js'
+export * from './production-env.js'
 export * from './i18n.js'
 export * from './orders-customer.contracts.js'
 export * from './auth-client.js'

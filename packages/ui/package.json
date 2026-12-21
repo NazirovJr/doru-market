@@ -33,7 +33,7 @@
     "test:watch": "vitest"
   },
   "peerDependencies": {
-    "maplibre-gl": "^5.24.0",
+    "maplibre-gl": "^5.24.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
@@ -41,24 +41,24 @@
     "@dorutj/i18n": "workspace:*"
   },
   "devDependencies": {
-    "@storybook/addon-a11y": "^9.1.20",
-    "@storybook/react-vite": "^9.1.20",
+    "@storybook/addon-a11y": "^9.1.22",
+    "@storybook/react-vite": "^9.1.22",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",
     "@vitejs/plugin-react": "^5.2.0",
-    "@vitest/coverage-v8": "^4.1.11",
-    "jsdom": "^30.0.1",
-    "maplibre-gl": "^5.24.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "jsdom": "^30.1.3",
+    "maplibre-gl": "^5.24.2",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "storybook": "^9.1.20",
+    "storybook": "^9.1.22",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
-    "vite": "^7.3.6",
+    "vite": "^7.3.8",
     "vite-plugin-dts": "^5.0.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }

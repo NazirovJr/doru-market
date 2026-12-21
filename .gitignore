@@ -34,3 +34,7 @@ dump.rdb
 
 # Локальное файловое хранилище (LOCAL_STORAGE_DIR по умолчанию)
 var/
+
+# Секреты и TLS-ключи развёртывания
+infra/docker/secrets/
+infra/docker/nginx/certs/

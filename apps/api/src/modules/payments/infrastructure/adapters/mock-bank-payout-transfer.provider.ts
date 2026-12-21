@@ -3,8 +3,10 @@
  * SRS-PAY-033) — реализация `BankPayoutTransferPort` (DTJ-250). Единственный R1-адаптер: немедленно
  * (или с задержкой `MOCK_PAYOUT_DELAY_MS`, ASSUMPTION 0 — тикет) переводит ВСЕ переданные строки
  * батча в подтверждённые, `batchRef = 'mock_batch_' + uuid()`. Без сети наружу — тот же принцип,
- * что `MockBankProvider` (DTJ-238): единственный провайдер, реально работающий в R1-проде без
- * внешнего API-ключа.
+ * что `MockBankProvider` (DTJ-238): работает без внешнего API-ключа.
+ *
+ * В production мок ничего не подтверждает: иначе выплаты аптекам помечались бы переведёнными без денег.
+ * Строки `payout_schedule` остаются `due` до появления настоящего банковского адаптера (R3).
  *
  * СИМУЛЯЦИЯ ЧАСТИЧНОГО СБОЯ ДЛЯ ТЕСТОВ (Критерий 2 DTJ-250, «тестовый мок» — тикет буквально
  * называет это ожидаемым свойством мока, не изъяном дизайна): `pharmacyMerchantRef ===
@@ -30,6 +32,12 @@ const MOCK_BATCH_REF_PREFIX = 'mock_batch_'
  * `pharmacyMerchantRef` этим значением напрямую, без второго тестового API мока. */
 export const MOCK_PAYOUT_FORCE_UNCONFIRMED_REF = 'mock_force_unconfirmed_ref'
 
+const PAYOUT_PROVIDER_NOT_CONFIGURED: TransferError = {
+  code: 'PAYOUT_PROVIDER_NOT_CONFIGURED',
+  message:
+    'банковский адаптер выплат не подключён: мок в production не подтверждает переводы, выплаты остаются due',
+}
+
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms)
@@ -40,7 +48,12 @@ function sleep(ms: number): Promise<void> {
 export class MockBankPayoutTransferProvider implements BankPayoutTransferPort {
   public constructor(@Inject(AppConfigService) private readonly config: AppConfigService) {}
 
-  public async transferBatch(payouts: readonly PayoutTransferItem[]): Promise<Result<PayoutTransferBatchRef, TransferError>> {
+  public async transferBatch(
+    payouts: readonly PayoutTransferItem[],
+  ): Promise<Result<PayoutTransferBatchRef, TransferError>> {
+    if (this.config.isProduction) {
+      return { ok: false, error: PAYOUT_PROVIDER_NOT_CONFIGURED }
+    }
     if (this.config.mockPayoutDelayMs > 0) {
       await sleep(this.config.mockPayoutDelayMs)
     }
@@ -52,7 +65,13 @@ export class MockBankPayoutTransferProvider implements BankPayoutTransferPort {
     }
     if (confirmed.length === 0) {
       // Весь батч «неподтверждён» — нет частичного успеха, обычный полный отказ.
-      return { ok: false, error: { code: 'ALL_UNCONFIRMED', message: 'mock: все строки батча симулированы как неподтверждённые' } }
+      return {
+        ok: false,
+        error: {
+          code: 'ALL_UNCONFIRMED',
+          message: 'mock: все строки батча симулированы как неподтверждённые',
+        },
+      }
     }
     return {
       ok: false,

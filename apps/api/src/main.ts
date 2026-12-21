@@ -25,6 +25,7 @@ import { buildCorsOptions } from './config/cors-origin.policy.js'
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js'
 import { REDIS_CLIENT } from './infrastructure/redis/redis.token.js'
 import { JWT_SIGNER, type JwtSignerPort } from './modules/auth/index.js'
+import { isTrustedProxy } from './common/http/trusted-proxy.js'
 import { buildRateLimitOptions } from './common/http/rate-limit/rate-limit.config.js'
 
 /**
@@ -60,8 +61,6 @@ const STARTUP_FAILURE_EXIT_CODE = 1
  */
 const GLOBAL_API_PREFIX = 'api'
 const UNPREFIXED_PATHS = ['health', 'ready']
-/** Доверенный hop перед `apps/api` — edge-Nginx; дальше `X-Forwarded-For` не доверяем. */
-const TRUSTED_PROXY_HOPS = 1
 
 async function registerTransportSecurity(
   app: NestFastifyApplication,
@@ -94,7 +93,7 @@ async function registerTransportSecurity(
 export async function createApp(): Promise<NestFastifyApplication> {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ bodyLimit: DEFAULT_JSON_BODY_LIMIT_BYTES, trustProxy: TRUSTED_PROXY_HOPS }),
+    new FastifyAdapter({ bodyLimit: DEFAULT_JSON_BODY_LIMIT_BYTES, trustProxy: isTrustedProxy }),
     // `rawBody: true` (DTJ-242, `PaymentsWebhookController`) — Nest/Fastify сохраняет СЫРЫЕ
     // байты тела запроса в `request.rawBody` ДО JSON-парсинга, не заменяя обычный `req.body`
     // ни для одного другого маршрута (аддитивный флаг, см. риски тикета DTJ-242: HMAC-подпись

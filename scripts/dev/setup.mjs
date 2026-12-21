@@ -2,13 +2,14 @@
 /**
  * `pnpm bootstrap` — локальный старт одной командой (Linux/macOS/Windows, только Node).
  *
- * Шаги: проверка Node/pnpm/docker -> недостающие `.env` из `.env.example` (+ JWT-ключи для api) ->
+ * Шаги: проверка Node/pnpm/docker -> недостающие `.env` из `.env.example` (+ JWT-ключи для api и compose) ->
  * Postgres и Redis (docker compose) и ожидание их порта -> миграции мигратором -> сборка пакетов ->
  * сид демо-данных. Повторный запуск безопасен: существующие `.env` не перезаписываются
  * (пустые JWT-ключи дополняются), миграции и сид идемпотентны.
  *
  * `--no-docker` — Postgres и Redis уже запущены, docker не нужен и не проверяется. Адреса берутся
  * из переменных окружения (`MIGRATOR_DATABASE_URL`, `DATABASE_URL`, `REDIS_URL`), иначе из `apps/api/.env`.
+ * `--env-only` — только создать недостающие `.env`; этого достаточно перед `pnpm docker:up`.
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -32,7 +33,9 @@ const { generateJwtKeyPair } = require('../data/generate-jwt-keys.cjs')
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const COMPOSE_FILE = 'infra/docker/docker-compose.yml'
-const ENV_APPS = ['apps/api', 'apps/worker', 'apps/web', 'apps/pharmacy', 'apps/admin']
+// infra/docker/.env читает docker compose; он создаётся и с --no-docker, чтобы `pnpm docker:up` работал позже.
+const ENV_DIRS = ['apps/api', 'apps/worker', 'apps/web', 'apps/pharmacy', 'apps/admin', 'infra/docker']
+const ENV_DIRS_WITH_JWT = ['apps/api', 'infra/docker']
 const DEFAULT_POSTGRES_PORT = 5432
 const DEFAULT_REDIS_PORT = 6379
 const PORT_WAIT_TIMEOUT_MS = 120_000
@@ -98,22 +101,23 @@ function checkTooling(noDocker) {
 function ensureEnvFiles() {
   step('Файлы .env')
   const keys = jwtEnvValues(generateJwtKeyPair())
-  for (const app of ENV_APPS) {
-    const example = path.join(REPO_ROOT, app, '.env.example')
-    const target = path.join(REPO_ROOT, app, '.env')
+  for (const dir of ENV_DIRS) {
+    const example = path.join(REPO_ROOT, dir, '.env.example')
+    const target = path.join(REPO_ROOT, dir, '.env')
     if (!existsSync(example)) continue
-    const extra = app === 'apps/api' ? keys : {}
+    const needsJwt = ENV_DIRS_WITH_JWT.includes(dir)
+    const extra = needsJwt ? keys : {}
     if (!existsSync(target)) {
       writeFileSync(target, buildNewEnv(readFileSync(example, 'utf8'), extra))
-      log(`${app}/.env создан из .env.example${app === 'apps/api' ? ' (+ новые JWT-ключи)' : ''}`)
+      log(`${dir}/.env создан из .env.example${needsJwt ? ' (+ новые JWT-ключи)' : ''}`)
       continue
     }
-    const filled = app === 'apps/api' ? fillMissingEnv(readFileSync(target, 'utf8'), extra) : null
+    const filled = needsJwt ? fillMissingEnv(readFileSync(target, 'utf8'), extra) : null
     if (filled === null) {
-      log(`${app}/.env уже есть — не трогаю`)
+      log(`${dir}/.env уже есть — не трогаю`)
     } else {
       writeFileSync(target, filled)
-      log(`${app}/.env уже есть — дописаны только пустые JWT-ключи, остальное не тронуто`)
+      log(`${dir}/.env уже есть — дописаны только пустые JWT-ключи, остальное не тронуто`)
     }
   }
 }
@@ -159,7 +163,7 @@ async function startInfra(noDocker) {
     if (up.status !== 0) {
       throw new SetupError(
         'docker compose не смог поднять postgres/redis.',
-        'Проверьте, что демон Docker запущен и порты 5432/6379 свободны (`docker ps`, `docker compose -f infra/docker/docker-compose.yml logs postgres`).',
+        'Проверьте, что демон Docker запущен и порты 5432/6379 свободны (другой порт — POSTGRES_PORT/REDIS_PORT в infra/docker/.env и тот же в apps/api/.env; `docker ps`, `docker compose -f infra/docker/docker-compose.yml logs postgres`).',
       )
     }
   }
@@ -190,13 +194,17 @@ async function main() {
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
     console.log(
-      'Использование: pnpm bootstrap [--no-docker]\n  --no-docker  Postgres и Redis уже запущены, docker не используется',
+      'Использование: pnpm bootstrap [--no-docker | --env-only]\n  --no-docker  Postgres и Redis уже запущены, docker не используется\n  --env-only   только создать недостающие .env (например, перед `pnpm docker:up`)',
     )
     return
   }
   if (args.unknown.length > 0) {
-    throw new SetupError(`Неизвестные аргументы: ${args.unknown.join(' ')}`, 'Допустим только --no-docker.')
+    throw new SetupError(
+      `Неизвестные аргументы: ${args.unknown.join(' ')}`,
+      'Допустимы только --no-docker и --env-only.',
+    )
   }
+  if (args.envOnly) return ensureEnvFiles()
   checkTooling(args.noDocker)
   ensureEnvFiles()
   await startInfra(args.noDocker)

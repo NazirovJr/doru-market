@@ -62,6 +62,7 @@ services:
 
   api:
     environment:
+      DEV_FIXED_OTP: 'false' # e2e проверяет случайные коды из last-otp, даже если в infra/docker/.env включён 000000
       E2E_TEST_ENDPOINTS: 'true' # GET /api/v1/_test/last-otp для Playwright-хелпера getOtpFromMockSms
       # Весь e2e-набор идёт с одного IP и логинится одними и теми же сидовыми номерами; прод-лимиты OTP
       # (20/час на IP, 10/сутки и 3/10 мин на номер) исчерпываются на середине прогона (429 OTP_REQUEST_RATE_LIMITED).
@@ -82,3 +83,9 @@ services:
       - ./nginx/limits.e2e.conf:/etc/nginx/limits.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
       - certbot-webroot:/var/www/certbot:ro
+    # Без 443: TLS в оверлее не включён (01-tls.conf.disabled), а на раннерах GitHub этот порт
+    # бывает занят, и тогда весь стек не стартует («failed to bind host port 0.0.0.0:443»).
+    ports: !override
+      - '${WEB_PORT:-80}:80'
+      - '${ADMIN_PORT:-8081}:8081'
+      - '${PHARMACY_PORT:-8082}:8082'
