@@ -128,14 +128,8 @@ export const CodeStep = ({
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="code-step">
-      <p className="text-sm text-ink-muted">
-        {t('auth.login.code_sent_to', { phone: state.phone })}
-      </p>
-      <div
-        className="flex justify-center gap-2"
-        role="group"
-        aria-label={t('auth.login.code_title')}
-      >
+      <p className="text-sm text-ink-muted">{t('auth.login.code_sent_to', { phone: state.phone })}</p>
+      <div className="flex justify-center gap-2" role="group" aria-label={t('auth.login.code_title')}>
         {code.map((cell, index) => (
           <input
             key={`${formId}-cell-${String(index)}`}
@@ -160,16 +154,12 @@ export const CodeStep = ({
               handleCellKey(index, e)
             }}
             aria-label={`${t('auth.login.code_title')} ${String(index + 1)}`}
-            className="min-h-12 min-w-12 rounded-md border border-line bg-surface text-center text-lg font-mono focus:outline-none focus:ring-2 focus:ring-brand-primary"
+            className="min-h-12 py-3.5 w-12 min-w-12 rounded-xl border-[1.5px] border-line bg-surface text-center text-2xl font-extrabold text-ink focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/30"
           />
         ))}
       </div>
       {errorText !== null ? (
-        <p
-          role="alert"
-          className="text-sm text-red-600"
-          data-testid="code-step-error"
-        >
+        <p role="alert" className="text-sm text-brand-danger" data-testid="code-step-error">
           {errorText}
         </p>
       ) : null}

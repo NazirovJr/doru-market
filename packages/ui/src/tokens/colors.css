@@ -20,21 +20,23 @@
 
   /* --- Семантические: НЕ редактируются тенантом (SRS-UX-012, BRAND_SEMANTIC_TOKEN_LOCKED) --- */
   --brand-success: #16a34a;
-  --brand-success-bg: #f0fdf4;
-  --brand-success-border: #bbf7d0;
-  --brand-success-text: #166534;
+  --brand-success-bg: #e3f3ec;
+  --brand-success-border: #9fd5c2;
+  --brand-success-text: #075e48;
 
   --brand-danger: #dc2626;
-  --brand-danger-bg: #fef2f2;
-  --brand-danger-border: #fecaca;
-  --brand-danger-text: #991b1b;
+  --brand-danger-bg: #fdecea;
+  --brand-danger-border: #f5b8b0;
+  --brand-danger-text: #8a1c12;
 
   --brand-warning: #d97706;
-  --brand-warning-bg: #fffbeb;
-  --brand-warning-border: #fde68a;
+  --brand-warning-bg: #fff3dc;
+  --brand-warning-border: #f5d9a6;
   /* [D-26] производные оттенки предупреждения объявлены токенами, а не хардкодом в компонентах */
   --brand-warning-fg: #b45309;
   --brand-warning-strong: #92400e;
+  /* Новый дизайн (холст «DoruTJ — дизайн системы», 2026-12): тёплые плашки экономии и предупреждений
+   * светлее и мягче, текст на них — `--brand-warning-strong`; базовые success/danger/warning не менялись. */
   /* 32-design-reference.md не задаёт отдельный warning-text: текст предупреждения = warning-strong */
   --brand-warning-text: var(--brand-warning-strong);
 }

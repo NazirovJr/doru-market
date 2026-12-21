@@ -113,10 +113,10 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       className="mx-auto flex w-full max-w-sm flex-col gap-3"
       data-testid="phone-step"
     >
-      <label htmlFor={inputId} className="text-sm font-medium text-ink">
+      <label htmlFor={inputId} className="text-[22px] leading-tight font-extrabold tracking-tight text-ink">
         {t('auth.login.phone_title')}
       </label>
-      <div className="flex min-h-12 items-center gap-2 rounded-md border border-line bg-surface px-3">
+      <div className="flex min-h-12 py-3.5 items-center gap-2 rounded-2xl border-[1.5px] border-line bg-surface px-4 focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-primary/30">
         <span className="font-mono text-ink-muted">{PHONE_PREFIX}</span>
         <input
           id={inputId}
@@ -132,7 +132,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
           placeholder={t('auth.login.phone_placeholder').replace(PHONE_PREFIX, '').trim()}
           aria-invalid={errorMessage.length > 0}
           aria-describedby={errorMessage.length > 0 ? `${inputId}-error` : undefined}
-          className="w-full bg-transparent py-2 text-base text-ink outline-none focus:ring-2 focus:ring-brand-primary"
+          className="w-full bg-transparent py-2 text-lg font-semibold tracking-wide text-ink !outline-none"
         />
       </div>
       <p className="text-xs text-ink-muted">{t('auth.login.phone_hint')}</p>
@@ -140,7 +140,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
         <p
           id={`${inputId}-error`}
           role="alert"
-          className="text-sm text-red-600"
+          className="text-sm text-brand-danger"
           data-testid="phone-step-error"
         >
           {errorMessage}
@@ -149,7 +149,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       <button
         type="submit"
         disabled={!isValid || isSubmitting}
-        className="min-h-12 rounded-md bg-brand-primary px-4 py-2 font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-primary"
+        className="min-h-12 py-3.5 rounded-2xl bg-brand-primary px-4 py-2 text-base font-bold text-white transition disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-brand-primary"
       >
         {isSubmitting ? `${t('auth.login.phone_title')}…` : t('auth.login.send_code')}
       </button>

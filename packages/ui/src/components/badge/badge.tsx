@@ -52,6 +52,7 @@ export const Badge = ({ tone = 'neutral', children }: BadgeProps): ReactElement 
     <span
       style={{
         display: 'inline-flex',
+        whiteSpace: 'nowrap',
         alignItems: 'center',
         boxSizing: 'border-box',
         padding: '2px var(--space-2)',

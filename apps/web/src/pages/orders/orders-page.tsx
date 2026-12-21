@@ -10,8 +10,10 @@ const OrdersPage = (): ReactElement => {
   const { t } = useT(locale)
   const isAuthenticated = useAuthStore((state) => state.accessToken !== null)
   return (
-    <section className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4" data-testid="orders-page">
-      <h1 className="m-0 text-lg font-semibold text-ink">{t('customer.orders.list.title')}</h1>
+    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4" data-testid="orders-page">
+      <h1 className="m-0 text-[26px] leading-tight font-extrabold tracking-tight text-ink">
+        {t('customer.orders.list.title')}
+      </h1>
       {isAuthenticated ? <MyOrdersList /> : <LoginRequired />}
     </section>
   )

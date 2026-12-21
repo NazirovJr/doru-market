@@ -11,4 +11,15 @@
   --color-line: var(--brand-border);
   --color-brand-primary: var(--brand-primary);
   --color-brand-danger: var(--brand-danger);
+  /* Новый дизайн: фон страницы отделён от карточек, плюс мягкие плашки статусов и экономии. */
+  --color-canvas: var(--brand-bg);
+  --color-brand-primary-hover: var(--brand-primary-hover);
+  --color-success-soft: var(--brand-success-bg);
+  --color-success-ink: var(--brand-success-text);
+  --color-warning-soft: var(--brand-warning-bg);
+  --color-warning-ink: var(--brand-warning-strong);
+  --color-danger-soft: var(--brand-danger-bg);
+  --color-danger-ink: var(--brand-danger-text);
+  --radius-card: var(--radius-md);
+  --radius-control: var(--radius-sm);
 }
