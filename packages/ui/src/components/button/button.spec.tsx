@@ -113,10 +113,10 @@ describe('Button — focus/hover/active (SRS-UX-019)', () => {
   it('меняет фон/трансформацию на hover/active и возвращает исходные на mouseLeave', () => {
     render(<Button>Оформить</Button>)
     const button = screen.getByRole('button')
-    const defaultBackground = getComputedStyle(button).background
+    const defaultBackground = button.style.background
 
     fireEvent.mouseEnter(button)
-    expect(getComputedStyle(button).background).not.toBe(defaultBackground)
+    expect(button.style.background).not.toBe(defaultBackground)
 
     fireEvent.mouseDown(button)
     expect(getComputedStyle(button).transform).toContain('scale(0.97)')
@@ -125,6 +125,6 @@ describe('Button — focus/hover/active (SRS-UX-019)', () => {
     expect(getComputedStyle(button).transform).toBe('scale(1)')
 
     fireEvent.mouseLeave(button)
-    expect(getComputedStyle(button).background).toBe(defaultBackground)
+    expect(button.style.background).toBe(defaultBackground)
   })
 })

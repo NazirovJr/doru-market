@@ -84,8 +84,13 @@ export const OtpInput = ({
   const [isShaking, setIsShaking] = useState(false)
   const inputRefs = useRef<(HTMLInputElement | null)[]>([])
   const lastCompletedCode = useRef<string | null>(null)
+  const cellsLength = useRef<OtpLength>(length)
 
+  // Только при смене `length`: сброс ещё и при монтировании стирал первую цифру, если её успели ввести
+  // (или вставило автозаполнение SMS) до того, как React выполнит эффект.
   useEffect(() => {
+    if (cellsLength.current === length) return
+    cellsLength.current = length
     setCells(emptyCells(length))
     lastCompletedCode.current = null
   }, [length])

@@ -1,5 +1,7 @@
 # Общие location'ы проксирования API; подключается в каждый server-блок через include
 # (расширение .inc — чтобы nginx.conf не подхватил файл как самостоятельный конфиг).
+# X-Forwarded-For перезаписывается, а не дополняется: значение от клиента до apps/api не доходит
+# (по этому заголовку API считает лимиты на IP, см. apps/api/src/common/http/trusted-proxy.ts).
 # Каждый фронт ходит в API по своему же origin (same-origin), поэтому CORS в compose-стеке не нужен.
 #
 # X-SSL-Client-Verify задаётся в КАЖДОМ location: по нему PharmacyApiKeyGuard решает, предъявлен ли
@@ -14,6 +16,7 @@ location /api/v1/realtime {
     proxy_set_header Connection $connection_upgrade;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
     proxy_read_timeout 90s; # больше WS_HEARTBEAT_INTERVAL_MS (25s) с запасом на джиттер
@@ -25,6 +28,7 @@ location /api/v1/auth/otp/ {
     proxy_pass http://api_upstream;
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
 }
@@ -35,6 +39,7 @@ location /api/ {
     proxy_pass http://api_upstream;
     proxy_set_header Host $host; # по Host TenantResolutionMiddleware определяет тенанта
     proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
 }

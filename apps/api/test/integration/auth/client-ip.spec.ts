@@ -23,7 +23,10 @@ function uniquePhone(): string {
 }
 
 async function requestOtp(server: Server, forwardedFor: string): Promise<number> {
-  const res = await request(server).post('/api/v1/auth/otp/request').set(XFF, forwardedFor).send({ phone: uniquePhone() })
+  const res = await request(server)
+    .post('/api/v1/auth/otp/request')
+    .set(XFF, forwardedFor)
+    .send({ phone: uniquePhone() })
   return res.status
 }
 
@@ -54,17 +57,22 @@ describe('auth — реальный IP клиента (DTJ-447)', () => {
   })
 
   it('без доверенного прокси X-Forwarded-For игнорируется: IP = адрес сокета', async () => {
-    ctx = await createTestApp({ trustedProxyHops: 0 })
+    ctx = await createTestApp({ behindProxy: false })
     await exhaustIpLimit(ctx.httpServer, '198.51.100.30')
     expect(await requestOtp(ctx.httpServer, '198.51.100.31')).toBe(HTTP_TOO_MANY)
   })
 
   it('в auth_sessions пишется реальный IP клиента', async () => {
     ctx = await createTestApp()
-    const sms = ctx.app.get<unknown>(SMS_PROVIDER) as SmsProviderPort & { peekLast: () => { code: string } | null }
+    const sms = ctx.app.get<unknown>(SMS_PROVIDER) as SmsProviderPort & {
+      peekLast: () => { code: string } | null
+    }
     const phone = uniquePhone()
     const clientIp = '198.51.100.40'
-    const req = await request(ctx.httpServer).post('/api/v1/auth/otp/request').set(XFF, clientIp).send({ phone })
+    const req = await request(ctx.httpServer)
+      .post('/api/v1/auth/otp/request')
+      .set(XFF, clientIp)
+      .send({ phone })
     const otpRequestId = (req.body as { data: { otpRequestId: string } }).data.otpRequestId
     const code = sms.peekLast()?.code
     await request(ctx.httpServer)

@@ -2,7 +2,7 @@
  * Vitest config для `tests/security` (DTJ-425) — 1:1 приём `tests/invariants/vitest.config.ts`
  * (DTJ-255): этот пакет тоже реально импортирует и исполняет боевой код `apps/api`
  * (`createApp()`, реальные Nest-модули) против настоящего Postgres/Redis, не мока — см. её
- * подробный JSDoc для обоснования `package.json`/алиасов/`pool: 'vmThreads'`, не повторяемое
+ * подробный JSDoc для обоснования `package.json`/алиасов/`pool: 'threads'`, не повторяемое
  * здесь дословно.
  *
  * `fileParallelism: false` — файлы этого пакета делят один `dorutj_test` (те же
@@ -68,7 +68,7 @@ export default defineConfig({
     environment: 'node',
     testTimeout: SECURITY_TEST_TIMEOUT_MS,
     hookTimeout: SECURITY_TEST_TIMEOUT_MS,
-    pool: 'vmThreads',
+    pool: 'threads',
     fileParallelism: false,
     // `rate-limiting.spec.ts` runs через ОТДЕЛЬНЫЙ npm-скрипт (`test:rate-limit`, см.
     // `package.json`) — живым прогоном обнаружено (DTJ-425, не выдумано заранее): когда оно

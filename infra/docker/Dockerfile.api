@@ -9,8 +9,8 @@
 # Новый пакет в pnpm-workspace (apps/*, packages/*, tests/*) требует строки COPY его package.json
 # в стадии deps — frozen-lockfile сверяет манифесты всех участников workspace.
 
-# pnpm 11.23 требует Node >=22.13, поэтому не 22.12.
-ARG NODE_IMAGE=node:22.13.0-slim
+# Последний патч Node 22 с исправлениями безопасности; ту же версию держат ci.yml (NODE_VERSION) и .nvmrc.
+ARG NODE_IMAGE=node:22.24.0-slim
 
 FROM ${NODE_IMAGE} AS base
 # npm вместо corepack: corepack из node 22.12 не знает актуальных ключей подписи npm-реестра

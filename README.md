@@ -3,7 +3,7 @@
 Фармацевтический маркетплейс Республики Таджикистан: поиск лекарств с ценами и остатками аптек, подбор аналогов по действующему
 веществу, заказ с оплатой наличными и учётным escrow-ledger, доставка курьером. Он же — White-Label платформа для аптечных сетей
 (бренд, домен и палитра — в конфиге тенанта). Интерфейс: таджикский, русский, английский.
-Стек: монорепо pnpm + Turborepo, NestJS 11 на Fastify, PostgreSQL + Drizzle, Redis + BullMQ, React 19 + Vite, Node >= 22.13.
+Стек: монорепо pnpm + Turborepo, NestJS 11 на Fastify, PostgreSQL + Drizzle, Redis + BullMQ, React 19 + Vite, Node >= 22.22.2.
 
 ## Как это разработано
 
@@ -16,7 +16,7 @@
 
 ## Быстрый старт
 
-Нужны Node >= 22.13, pnpm >= 10 и Docker (для Postgres и Redis).
+Нужны Node >= 22.22.2, pnpm >= 10 и Docker (для Postgres и Redis).
 
 ```bash
 pnpm install
