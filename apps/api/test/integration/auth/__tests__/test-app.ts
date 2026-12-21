@@ -29,6 +29,7 @@ import { Test } from '@nestjs/testing'
 import { and, sql } from 'drizzle-orm'
 import type Redis from 'ioredis'
 import type { Pool } from 'pg'
+import { isTrustedProxy } from '@/common/http/trusted-proxy.js'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter.js'
 import { AuthModule } from '@/modules/auth/auth.module.js'
@@ -134,8 +135,6 @@ function applyTestEnv(): void {
   }
 }
 
-const DEFAULT_TRUSTED_PROXY_HOPS = 1
-
 export interface TestApp {
   readonly app: INestApplication
   readonly httpServer: Server
@@ -158,8 +157,8 @@ export interface TestApp {
 export interface CreateTestAppOptions {
   readonly overrideJwtSigner?: JwtSignerPort
   readonly overrideUserTelegramIdentitiesRepository?: UserTelegramIdentitiesRepository
-  /** Число доверенных прокси-хопов, как `trustProxy` в `main.ts` (по умолчанию 1); `0` — без прокси. */
-  readonly trustedProxyHops?: number
+  /** `false` — API доступен напрямую, без nginx; по умолчанию доверенный прокси, как в `main.ts`. */
+  readonly behindProxy?: boolean
 }
 
 /**
@@ -191,7 +190,7 @@ export async function createTestApp(options?: CreateTestAppOptions): Promise<Tes
   }
   const moduleRef = await builder.compile()
   const app = moduleRef.createNestApplication<NestFastifyApplication>(
-    new FastifyAdapter({ trustProxy: options?.trustedProxyHops ?? DEFAULT_TRUSTED_PROXY_HOPS }),
+    new FastifyAdapter({ trustProxy: options?.behindProxy === false ? false : isTrustedProxy }),
   )
   const config = app.get(AppConfigService)
   // Зеркалит `main.ts` (Ж13): все контроллеры объявлены с `version: '1'`, все спеки этого
