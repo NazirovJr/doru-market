@@ -328,14 +328,17 @@ jobs:
         run: |
           { echo "JWT_PRIVATE_KEY<<JWT_PRIVATE_KEY_EOF"; cat tests/e2e/fixtures/test-jwt-private-key.pem; echo "JWT_PRIVATE_KEY_EOF"; } >> "$GITHUB_ENV"
           { echo "JWT_PUBLIC_KEY<<JWT_PUBLIC_KEY_EOF"; cat tests/e2e/fixtures/test-jwt-public-key.pem; echo "JWT_PUBLIC_KEY_EOF"; } >> "$GITHUB_ENV"
+          # cuj-10 подписывает просроченный токен тем же приватным ключом; без переменной спек пропускается.
+          { echo "E2E_JWT_PRIVATE_KEY<<E2E_JWT_PRIVATE_KEY_EOF"; cat tests/e2e/fixtures/test-jwt-private-key.pem; echo "E2E_JWT_PRIVATE_KEY_EOF"; } >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 
-      # Тестам нужен только бэкенд; фронты и nginx не поднимаем (долгая сборка, не используются).
+      # UI-спеки (CUJ-1/2/6/9/12) ходят в apps/web, apps/admin, apps/pharmacy через граничный nginx
+      # (same-origin: web :80, admin :8081, pharmacy :8082, он же проксирует /api на api).
       - name: docker compose up -d --build (base + test overlay)
         run: >-
           docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml
-          up -d --build postgres redis minio migrate seed api worker
+          up -d --build postgres redis minio migrate seed api worker web admin pharmacy nginx
 
       - name: Wait for api readiness (http://localhost:3000/ready)
         run: |
@@ -362,14 +365,30 @@ jobs:
           fi
 
       # На чистом раннере браузер Playwright не установлен.
+      # Спеки импортируют @dorutj/testing-kit из dist: собрать workspace-зависимости e2e.
+      - run: pnpm exec turbo run build --filter=@dorutj/e2e^...
+
       - name: Install Playwright Chromium
         run: pnpm --filter @dorutj/e2e exec playwright install --with-deps chromium
 
-      - run: pnpm test:e2e
+      # Адреса живого стека: без них UI-спеки молча пропускаются (test.skip), то есть «зелёный» job ничего не проверял.
+      - name: pnpm test:e2e
+        run: pnpm test:e2e
+        env:
+          E2E_BASE_URL: http://localhost:3000
+          E2E_WEB_URL: http://localhost
+          E2E_ADMIN_URL: http://localhost:8081
+          E2E_PHARMACY_URL: http://localhost:8082
 
       # Smoke против поднятого стека (GET /health, /ready); отдельно от test:e2e, потому что
       # требует живой стек (E2E_REQUIRE_API=true).
       - run: pnpm --filter @dorutj/e2e test:smoke
+
+      - name: Логи api и worker при падении
+        if: failure()
+        run: >-
+          docker compose -f infra/docker/docker-compose.yml -f infra/docker/docker-compose.test.yml
+          logs --no-color --tail=300 api worker
 
       - name: docker compose down -v
         if: always()

@@ -101,9 +101,26 @@ describe('InventorySyncBatch (DTJ-144, SRS-DOM-145..150)', () => {
     it('переводит из processing в completed_full_success', () => {
       const batch = newQueuedBatch()
       batch.markProcessing()
-      batch.markCompletedFullSuccess()
+      batch.markCompletedFullSuccess(1000, COMPLETED_AT)
       expect(batch.status).toBe('completed_full_success')
       expect(batch.isTerminal).toBe(true)
+    })
+
+    it('фиксирует принятые строки и время завершения (отчёт не показывает «принято 0 из N»)', () => {
+      const batch = newQueuedBatch()
+      batch.markProcessing()
+      batch.markCompletedFullSuccess(1000, COMPLETED_AT)
+      expect(batch.acceptedRows).toBe(1000)
+      expect(batch.rejectedRows).toBe(0)
+      expect(batch.completedAt).toEqual(COMPLETED_AT)
+    })
+
+    it('бросает, если принятые строки не равны totalRows', () => {
+      const batch = newQueuedBatch()
+      batch.markProcessing()
+      expect(() => {
+        batch.markCompletedFullSuccess(999, COMPLETED_AT)
+      }).toThrow(/counters inconsistent/)
     })
   })
 
@@ -122,9 +139,9 @@ describe('InventorySyncBatch (DTJ-144, SRS-DOM-145..150)', () => {
     it('бросает, если счётчики не сходятся к totalRows', () => {
       const batch = newQueuedBatch()
       batch.markProcessing()
-      expect(() => { batch.markCompletedPartialSuccess(100, 12, COMPLETED_AT); }).toThrow(
-        /partial success counters inconsistent/,
-      )
+      expect(() => {
+        batch.markCompletedPartialSuccess(100, 12, COMPLETED_AT)
+      }).toThrow(/partial success counters inconsistent/)
     })
   })
 
@@ -132,10 +149,7 @@ describe('InventorySyncBatch (DTJ-144, SRS-DOM-145..150)', () => {
     it('переводит из processing в failed_validation с errorSummary', () => {
       const batch = newQueuedBatch()
       batch.markProcessing()
-      batch.markFailedValidation(
-        [{ rowIndex: 3, reason: 'barcode invalid' }],
-        COMPLETED_AT,
-      )
+      batch.markFailedValidation([{ rowIndex: 3, reason: 'barcode invalid' }], COMPLETED_AT)
       expect(batch.status).toBe('failed_validation')
       expect(batch.rejectedRows).toBe(1)
       expect(batch.errorSummary).not.toBeNull()
@@ -145,9 +159,9 @@ describe('InventorySyncBatch (DTJ-144, SRS-DOM-145..150)', () => {
     it('бросает, если передан пустой errors', () => {
       const batch = newQueuedBatch()
       batch.markProcessing()
-      expect(() => { batch.markFailedValidation([], COMPLETED_AT); }).toThrow(
-        /non-empty errors/,
-      )
+      expect(() => {
+        batch.markFailedValidation([], COMPLETED_AT)
+      }).toThrow(/non-empty errors/)
     })
   })
 
@@ -176,32 +190,39 @@ describe('InventorySyncBatch (DTJ-144, SRS-DOM-145..150)', () => {
         errorSummary: null,
         note: null,
       })
-      expect(() => { batch.markProcessing(); }).toThrow(IllegalBatchStatusTransitionError)
-      expect(() => { batch.markCompletedFullSuccess(); }).toThrow(IllegalBatchStatusTransitionError)
-      expect(() => { batch.markCompletedPartialSuccess(1000, 0, COMPLETED_AT); },
-      ).toThrow(IllegalBatchStatusTransitionError)
-      expect(() => { batch.markFailedValidation([{ rowIndex: 0, reason: 'x' }], COMPLETED_AT); },
-      ).toThrow(IllegalBatchStatusTransitionError)
+      expect(() => {
+        batch.markProcessing()
+      }).toThrow(IllegalBatchStatusTransitionError)
+      expect(() => {
+        batch.markCompletedFullSuccess(1000, COMPLETED_AT)
+      }).toThrow(IllegalBatchStatusTransitionError)
+      expect(() => {
+        batch.markCompletedPartialSuccess(1000, 0, COMPLETED_AT)
+      }).toThrow(IllegalBatchStatusTransitionError)
+      expect(() => {
+        batch.markFailedValidation([{ rowIndex: 0, reason: 'x' }], COMPLETED_AT)
+      }).toThrow(IllegalBatchStatusTransitionError)
     })
 
     it('queued → completed_full_success напрямую запрещён', () => {
       const batch = newQueuedBatch()
-      expect(() => { batch.markCompletedFullSuccess(); }).toThrow(
-        IllegalBatchStatusTransitionError,
-      )
+      expect(() => {
+        batch.markCompletedFullSuccess(1000, COMPLETED_AT)
+      }).toThrow(IllegalBatchStatusTransitionError)
     })
 
     it('queued → completed_partial_success напрямую запрещён', () => {
       const batch = newQueuedBatch()
-      expect(() => { batch.markCompletedPartialSuccess(1000, 0, COMPLETED_AT); }).toThrow(
-        IllegalBatchStatusTransitionError,
-      )
+      expect(() => {
+        batch.markCompletedPartialSuccess(1000, 0, COMPLETED_AT)
+      }).toThrow(IllegalBatchStatusTransitionError)
     })
 
     it('queued → failed_validation напрямую запрещён', () => {
       const batch = newQueuedBatch()
-      expect(() => { batch.markFailedValidation([{ rowIndex: 0, reason: 'x' }], COMPLETED_AT); },
-      ).toThrow(IllegalBatchStatusTransitionError)
+      expect(() => {
+        batch.markFailedValidation([{ rowIndex: 0, reason: 'x' }], COMPLETED_AT)
+      }).toThrow(IllegalBatchStatusTransitionError)
     })
   })
 

@@ -16,12 +16,18 @@ import { AuthModule } from '@/modules/auth/auth.module.js'
 import { JWT_SIGNER, type JwtClaims, type JwtSignerPort } from '@/modules/auth/index.js'
 import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
 import { PHARMACY_INVENTORY_REPOSITORY } from '@/modules/inventory/application/ports/pharmacy-inventory.repository.port.js'
+import { INVENTORY_SYNC_BATCH_REPOSITORY } from '@/modules/inventory/application/ports/inventory-sync-batch.repository.port.js'
+import { DrizzleInventorySyncBatchRepository } from '@/modules/inventory/infrastructure/adapters/drizzle-inventory-sync-batch.repository.js'
+import { DrizzleInventorySyncErrorsRepository } from '@/modules/inventory/infrastructure/adapters/drizzle-inventory-sync-errors.repository.js'
+import { DrizzleInventorySyncReportRepository } from '@/modules/inventory/infrastructure/adapters/drizzle-inventory-sync-report.repository.js'
 import { DrizzlePharmacyInventoryRepository } from '@/modules/inventory/infrastructure/adapters/drizzle-pharmacy-inventory.repository.js'
 import { ListPharmacyInventoryUseCase } from '@/modules/inventory/application/use-cases/list-pharmacy-inventory.use-case.js'
 import { InventoryListController } from '@/modules/inventory/presentation/controllers/inventory-list.controller.js'
 
 const TEST_DATABASE_URL =
-  process.env.INVENTORY_TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
+  process.env.INVENTORY_TEST_DATABASE_URL ??
+  process.env.DATABASE_URL ??
+  'postgres://test:test@localhost:5432/dorutj_test'
 const PROBE_TIMEOUT_MS = 1_500
 
 async function isPostgresReachable(url: string): Promise<boolean> {
@@ -79,6 +85,10 @@ function applyTestEnv(): void {
   providers: [
     { provide: PHARMACY_INVENTORY_REPOSITORY, useClass: DrizzlePharmacyInventoryRepository },
     ListPharmacyInventoryUseCase,
+    // Нужен резолву аптеки сетевого pharmacy_admin (findPharmacyChainId).
+    DrizzleInventorySyncErrorsRepository,
+    DrizzleInventorySyncReportRepository,
+    { provide: INVENTORY_SYNC_BATCH_REPOSITORY, useClass: DrizzleInventorySyncBatchRepository },
   ],
 })
 // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- модуль тест-харнесса
@@ -98,7 +108,14 @@ async function createTestApp(): Promise<TestApp> {
   const { DatabaseModule } = await import('@/infrastructure/database/database.module.js')
 
   const moduleRef = await Test.createTestingModule({
-    imports: [AppConfigModule, LoggerModule, SharedKernelModule, DatabaseModule, AuthModule, InventoryListTestModule],
+    imports: [
+      AppConfigModule,
+      LoggerModule,
+      SharedKernelModule,
+      DatabaseModule,
+      AuthModule,
+      InventoryListTestModule,
+    ],
   }).compile()
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
   const config = app.get(AppConfigService)
@@ -123,7 +140,13 @@ async function createTestApp(): Promise<TestApp> {
 
 interface SuccessBody<T> {
   readonly data: T
-  readonly meta?: { readonly pagination?: { readonly nextCursor: string | null; readonly hasMore: boolean; readonly limit: number } }
+  readonly meta?: {
+    readonly pagination?: {
+      readonly nextCursor: string | null
+      readonly hasMore: boolean
+      readonly limit: number
+    }
+  }
 }
 interface ErrorBody {
   readonly error: { readonly code: string; readonly message?: string }
@@ -145,6 +168,7 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
   let jwtSigner: JwtSignerPort
   const seededMedicineIds: string[] = []
   const seededPharmacyIds: string[] = []
+  const seededChainIds: string[] = []
 
   beforeAll(async () => {
     ctx = await createTestApp()
@@ -163,6 +187,10 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
       await pool.query('DELETE FROM pharmacies WHERE id = ANY($1)', [seededPharmacyIds])
       seededPharmacyIds.length = 0
     }
+    if (seededChainIds.length > 0) {
+      await pool.query('DELETE FROM pharmacy_chains WHERE id = ANY($1)', [seededChainIds])
+      seededChainIds.length = 0
+    }
     if (seededMedicineIds.length > 0) {
       await pool.query('DELETE FROM medicines WHERE id = ANY($1)', [seededMedicineIds])
       seededMedicineIds.length = 0
@@ -177,12 +205,23 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
     return sign({ sub: randomUUID(), role: 'pharmacist', tenantId: null, pharmacyId, chainId: null })
   }
 
-  async function seedPharmacy(): Promise<string> {
+  async function seedChain(): Promise<string> {
     const id = randomUUID()
     await pool.query(
-      `INSERT INTO pharmacies (id, name, address_text, latitude, longitude, phone)
-       VALUES ($1, 'Test Pharmacy DTJ-171', 'Dushanbe, test str. 1', 38.5598, 68.7870, '+992900000001')`,
-      [id],
+      `INSERT INTO pharmacy_chains (id, name, legal_entity_name, tin_inn, status, tenant_id)
+       VALUES ($1, 'Chain DTJ-171', 'LLC Chain DTJ-171', $2, 'active', NULL)`,
+      [id, id.replaceAll('-', '').slice(0, 20)],
+    )
+    seededChainIds.push(id)
+    return id
+  }
+
+  async function seedPharmacy(chainId: string | null = null): Promise<string> {
+    const id = randomUUID()
+    await pool.query(
+      `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone)
+       VALUES ($1, $2, 'Test Pharmacy DTJ-171', 'Dushanbe, test str. 1', 38.5598, 68.7870, '+992900000001')`,
+      [id, chainId],
     )
     seededPharmacyIds.push(id)
     return id
@@ -252,11 +291,17 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
 
   async function fetchInventoryListPage(token: string, cursor: string | null): Promise<InventoryPage> {
     const cursorQuery = cursor === null ? '' : `&cursor=${encodeURIComponent(cursor)}`
-    const response = await request(httpServer).get(`/api/v1/inventory?limit=50${cursorQuery}`).set('Authorization', `Bearer ${token}`)
+    const response = await request(httpServer)
+      .get(`/api/v1/inventory?limit=50${cursorQuery}`)
+      .set('Authorization', `Bearer ${token}`)
     expect(response.status).toBe(200)
     const body = response.body as SuccessBody<InventoryItemBody[]>
     const pagination = body.meta?.pagination
-    return { items: body.data, nextCursor: pagination?.nextCursor ?? null, hasMore: pagination?.hasMore ?? false }
+    return {
+      items: body.data,
+      nextCursor: pagination?.nextCursor ?? null,
+      hasMore: pagination?.hasMore ?? false,
+    }
   }
 
   it('критерий 1: 120 позиций, limit=50, два прохода по nextCursor — 50+50+20 без дублей/пропусков, hasMore=false на последней', async () => {
@@ -308,9 +353,17 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
 
   it('критерий 3: customer/аноним получают 403/401', async () => {
     const pharmacyId = await seedPharmacy()
-    const customerToken = sign({ sub: randomUUID(), role: 'customer', tenantId: null, pharmacyId: null, chainId: null })
+    const customerToken = sign({
+      sub: randomUUID(),
+      role: 'customer',
+      tenantId: null,
+      pharmacyId: null,
+      chainId: null,
+    })
 
-    const asCustomer = await request(httpServer).get('/api/v1/inventory').set('Authorization', `Bearer ${customerToken}`)
+    const asCustomer = await request(httpServer)
+      .get('/api/v1/inventory')
+      .set('Authorization', `Bearer ${customerToken}`)
     expect(asCustomer.status).toBe(403)
     expect((asCustomer.body as ErrorBody).error.code).toBe('INSUFFICIENT_ROLE')
 
@@ -325,7 +378,9 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
     const pharmacyId = await seedPharmacy()
     const token = pharmacistToken(pharmacyId)
 
-    const badLimit = await request(httpServer).get('/api/v1/inventory?limit=101').set('Authorization', `Bearer ${token}`)
+    const badLimit = await request(httpServer)
+      .get('/api/v1/inventory?limit=101')
+      .set('Authorization', `Bearer ${token}`)
     expect(badLimit.status).toBe(400)
     expect((badLimit.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
 
@@ -343,7 +398,9 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
     await seedInventoryRow({ pharmacyId, medicineId, price: 12_550 })
     const token = pharmacistToken(pharmacyId)
 
-    const response = await request(httpServer).get('/api/v1/inventory').set('Authorization', `Bearer ${token}`)
+    const response = await request(httpServer)
+      .get('/api/v1/inventory')
+      .set('Authorization', `Bearer ${token}`)
     expect(response.status).toBe(200)
     const body = response.body as SuccessBody<InventoryItemBody[]>
     expect(body.data[0]?.priceDiram).toBe(12_550)
@@ -351,8 +408,48 @@ describe.skipIf(!postgresAvailable)('InventoryListController — Supertest integ
 
   it('без pharmacyId в токене — 400 VALIDATION_ERROR', async () => {
     const token = pharmacistToken(null)
-    const response = await request(httpServer).get('/api/v1/inventory').set('Authorization', `Bearer ${token}`)
+    const response = await request(httpServer)
+      .get('/api/v1/inventory')
+      .set('Authorization', `Bearer ${token}`)
     expect(response.status).toBe(400)
     expect((response.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
+  })
+
+  describe('сетевой pharmacy_admin (pharmacyId=null в токене)', () => {
+    function chainAdminToken(chainId: string): string {
+      return sign({ sub: randomUUID(), role: 'pharmacy_admin', tenantId: null, pharmacyId: null, chainId })
+    }
+
+    it('?pharmacyId аптеки своей сети — 200 и остатки выбранной аптеки', async () => {
+      const chainId = await seedChain()
+      const pharmacyId = await seedPharmacy(chainId)
+      const medicineId = await seedMedicine('Chain-Medicine')
+      await seedInventoryRow({ pharmacyId, medicineId, price: 300 })
+
+      const response = await request(httpServer)
+        .get(`/api/v1/inventory?limit=50&pharmacyId=${pharmacyId}`)
+        .set('Authorization', `Bearer ${chainAdminToken(chainId)}`)
+
+      expect(response.status).toBe(200)
+      const body = response.body as SuccessBody<InventoryItemBody[]>
+      expect(body.data.map((item) => item.medicineId)).toEqual([medicineId])
+    })
+
+    it('без ?pharmacyId — 400 VALIDATION_ERROR; аптека чужой сети — 403', async () => {
+      const chainId = await seedChain()
+      const foreignPharmacyId = await seedPharmacy(await seedChain())
+      const token = chainAdminToken(chainId)
+
+      const missing = await request(httpServer)
+        .get('/api/v1/inventory')
+        .set('Authorization', `Bearer ${token}`)
+      expect(missing.status).toBe(400)
+      expect((missing.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
+
+      const foreign = await request(httpServer)
+        .get(`/api/v1/inventory?pharmacyId=${foreignPharmacyId}`)
+        .set('Authorization', `Bearer ${token}`)
+      expect(foreign.status).toBe(403)
+    })
   })
 })

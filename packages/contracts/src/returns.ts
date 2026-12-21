@@ -45,6 +45,8 @@ export type ReturnDisposition = (typeof RETURN_DISPOSITION_VALUES)[number]
 export interface OrderReturnDto {
   readonly id: string
   readonly orderId: string
+  /** Номер заказа для показа пользователю (`DTJ-…`); заполняется в списке входящих возвратов. */
+  readonly orderNumber?: string
   readonly status: ReturnStatus
   readonly reason: ReturnReason
   readonly disposition: ReturnDisposition | null

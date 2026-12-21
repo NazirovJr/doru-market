@@ -60,10 +60,7 @@ class FakePharmacyInventoryRepository implements PharmacyInventoryRepository {
     return `${pharmacyId}|${row.getMedicineId()}|${row.getBatchNumber() ?? ''}|${row.getExpiresAt()}`
   }
 
-  upsertMany(input: {
-    pharmacyId: string
-    rows: readonly InventoryBatchUpsertRow[]
-  }): Promise<UpsertResult> {
+  upsertMany(input: { pharmacyId: string; rows: readonly InventoryBatchUpsertRow[] }): Promise<UpsertResult> {
     let accepted = 0
     let updated = 0
     for (const row of input.rows) {
@@ -166,9 +163,7 @@ class FakeInventorySyncBatchRepository implements InventorySyncBatchRepository {
     throw new Error('not used in ingest tests')
   }
 
-  findIncompleteFullSyncSessions(
-    _olderThanMinutes: number,
-  ): Promise<readonly IncompleteFullSyncSession[]> {
+  findIncompleteFullSyncSessions(_olderThanMinutes: number): Promise<readonly IncompleteFullSyncSession[]> {
     throw new Error('not used in ingest tests')
   }
 
@@ -185,11 +180,15 @@ class FakeInventorySyncBatchRepository implements InventorySyncBatchRepository {
     throw new Error('not used in ingest tests')
   }
 
-  findRowErrorsByBatchId(_batchId: string): ReturnType<InventorySyncBatchRepository['findRowErrorsByBatchId']> {
+  findRowErrorsByBatchId(
+    _batchId: string,
+  ): ReturnType<InventorySyncBatchRepository['findRowErrorsByBatchId']> {
     throw new Error('not used in ingest tests')
   }
 
-  findBySourceUploadId(_sourceUploadId: string): ReturnType<InventorySyncBatchRepository['findBySourceUploadId']> {
+  findBySourceUploadId(
+    _sourceUploadId: string,
+  ): ReturnType<InventorySyncBatchRepository['findBySourceUploadId']> {
     throw new Error('not used in ingest tests')
   }
 
@@ -267,7 +266,6 @@ const BATCH_ID = '44444444-4444-4444-4444-444444444444'
 const VALID_GLOBAL_BARCODE = '4601234567893'
 
 class FixedClock implements Clock {
-   
   now(): Date {
     return new Date('2026-01-15T10:00:00.000Z')
   }
@@ -275,7 +273,6 @@ class FixedClock implements Clock {
 
 class NoopUnitOfWork implements UnitOfWorkPort {
   async run<T>(callback: Parameters<UnitOfWorkPort['run']>[0]): Promise<T> {
-     
     return (callback as (tx: UnitOfWorkTx) => Promise<T>)(null)
   }
 }
@@ -369,10 +366,7 @@ describe('IngestInventoryBatchWithMatchingUseCase (DTJ-148)', () => {
   it('все строки валидны и сматчены → completed_full_success', async () => {
     const { useCase, syncBatchRepository } = makeHarness()
     await seedQueuedBatch(syncBatchRepository, 2)
-    const rows = [
-      makeValidResolvedRow(0, 'SKU-1', MEDICINE_1),
-      makeValidResolvedRow(1, 'SKU-2', MEDICINE_1),
-    ]
+    const rows = [makeValidResolvedRow(0, 'SKU-1', MEDICINE_1), makeValidResolvedRow(1, 'SKU-2', MEDICINE_1)]
     const result = await useCase.execute({
       batchId: BATCH_ID,
       pharmacyId: PHARMACY_ID,
@@ -483,7 +477,7 @@ describe('IngestInventoryBatchWithMatchingUseCase (DTJ-148)', () => {
       new Date('2026-01-15T10:00:00.000Z'),
     )
     snapshotBatch.markProcessing()
-    snapshotBatch.markCompletedFullSuccess()
+    snapshotBatch.markCompletedFullSuccess(1, new Date('2026-01-15T10:01:00.000Z'))
     await syncBatchRepository.save(snapshotBatch)
     await expect(
       useCase.execute({
@@ -502,7 +496,7 @@ describe('IngestInventoryBatchWithMatchingUseCase (DTJ-148)', () => {
     class CountingUnitOfWork implements UnitOfWorkPort {
       async run<T>(callback: Parameters<UnitOfWorkPort['run']>[0]): Promise<T> {
         calls += 1
-         
+
         return (callback as (tx: UnitOfWorkTx) => Promise<T>)(null)
       }
     }

@@ -27,6 +27,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter.js'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { CatalogModule } from '@/modules/catalog/catalog.module.js'
+import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import { CATEGORIES_READ_REPOSITORY } from '@/modules/catalog/application/ports/categories-read.repository.port.js'
 import type { CategoryRecord } from '@/modules/catalog/application/ports/categories-read.repository.port.js'
 import { SharedKernelModule } from '@/shared-kernel/shared-kernel.module.js'
@@ -150,9 +151,7 @@ function applyTestEnv(): void {
  * `CATEGORIES_READ_REPOSITORY`. Тот же ENV, что в `auth/test-app.ts` — иначе
  * `AppConfigService` упадёт на Zod-валидации.
  */
-async function createTestAppWithCategories(
-  seed: readonly CategoryRecord[],
-): Promise<TestContext> {
+async function createTestAppWithCategories(seed: readonly CategoryRecord[]): Promise<TestContext> {
   applyTestEnv()
   // `SharedKernelModule` (`CLOCK`/`ID_GENERATOR`) и `LoggerModule` (`PINO_LOGGER`) —
   // оба `@Global()`, но `CatalogModule` (транзитивно через `AuthModule`, которую
@@ -169,7 +168,15 @@ async function createTestAppWithCategories(
   // в конструкторе — методы Drizzle-репозиториев этот тест не вызывает,
   // только конструкторы (которые лишь сохраняют ссылку на клиент).
   const moduleRef = await Test.createTestingModule({
-    imports: [AppConfigModule, SharedKernelModule, LoggerModule, DatabaseModule, RedisModule, CatalogModule],
+    imports: [
+      AppConfigModule,
+      SharedKernelModule,
+      LoggerModule,
+      DatabaseModule,
+      RedisModule,
+      InventoryModule,
+      CatalogModule,
+    ],
   })
     .overrideProvider(CATEGORIES_READ_REPOSITORY)
     .useFactory({ factory: (): SeededCategoriesReadRepository => new SeededCategoriesReadRepository(seed) })

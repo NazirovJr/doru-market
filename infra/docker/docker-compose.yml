@@ -37,6 +37,10 @@ x-api-env: &api-env
   JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:-}
   JWT_KID: ${JWT_KID:-v1}
   LOG_LEVEL: ${LOG_LEVEL:-debug}
+  # Worker вызывает внутренние эндпоинты api (обработка батчей импорта остатков, системная отмена
+  # заказов) по INTERNAL_API_KEY. Без ключа api отвергает вызов, и импорт Excel навсегда остаётся queued.
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:-dev-only-internal-api-key-change-me}
+  API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:3000}
 
 # Статика SPA отдаётся внутренним nginx контейнера; проверяем, что он отвечает.
 x-spa-healthcheck: &spa-healthcheck

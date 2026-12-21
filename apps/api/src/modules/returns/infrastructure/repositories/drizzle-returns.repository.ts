@@ -66,7 +66,7 @@ export class DrizzleReturnsRepository implements ReturnsRepositoryPort {
       conditions.push(eq(orders.pharmacyId, scope.pharmacyId))
     }
     const rows = await client
-      .select({ ret: orderReturns })
+      .select({ ret: orderReturns, orderNumber: orders.orderNumber })
       .from(orderReturns)
       .innerJoin(orders, eq(orders.id, orderReturns.orderId))
       .leftJoin(pharmacies, eq(pharmacies.id, orders.pharmacyId))
@@ -75,7 +75,8 @@ export class DrizzleReturnsRepository implements ReturnsRepositoryPort {
       .limit(fetchLimit)
     const hasMore = rows.length > scope.limit
     const page = hasMore ? rows.slice(0, scope.limit) : rows
-    return { items: page.map((row) => toDomain(row.ret)), hasMore }
+    const orderNumbers = new Map(page.map((row) => [row.ret.orderId, row.orderNumber] as const))
+    return { items: page.map((row) => toDomain(row.ret)), hasMore, orderNumbers }
   }
 
   public async save(orderReturn: OrderReturn, tx?: ReturnsUnitOfWorkTx): Promise<void> {
@@ -108,7 +109,10 @@ function buildCursorConditions(cursor: FindIncomingScope['cursor']) {
   const cursorDate = new Date(cursor.v)
   return [
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- or()/and() типизированы как возможно undefined, с непустыми аргументами всегда возвращают SQL
-    or(lt(orderReturns.requestedAt, cursorDate), and(eq(orderReturns.requestedAt, cursorDate), lt(orderReturns.id, cursor.id)))!,
+    or(
+      lt(orderReturns.requestedAt, cursorDate),
+      and(eq(orderReturns.requestedAt, cursorDate), lt(orderReturns.id, cursor.id)),
+    )!,
   ]
 }
 

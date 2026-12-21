@@ -25,17 +25,19 @@ import { AddRowControl, GridPlaceholder, buildGridColumns, makeRowId, todayIsoDa
 export interface BulkEditGridProps {
   /** Заголовок над таблицей. */
   readonly titleKey: TranslationKey
+  /** Аптека, выбранная сетевым `pharmacy_admin`; `null` — аптека из токена. */
+  readonly pharmacyId?: string | null
 }
 
-export const BulkEditGrid = ({ titleKey }: BulkEditGridProps): ReactElement => {
+export const BulkEditGrid = ({ titleKey, pharmacyId = null }: BulkEditGridProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const [rows, setRows] = useState<readonly BulkGridRow[]>([])
   const [page, setPage] = useState(0)
   const [isPickerOpen, setIsPickerOpen] = useState(false)
   const [saveState, setSaveState] = useState<'idle' | 'success' | 'error'>('idle')
-  const bulkSave = useBulkSave()
-  const inventoryList = useInventoryList()
+  const bulkSave = useBulkSave(pharmacyId)
+  const inventoryList = useInventoryList(pharmacyId)
   const today = todayIsoDate()
   const hasEditPermission = canSaveInventory(useAuthStore((state) => state.user?.role))
 
