@@ -1,3 +1,4 @@
+import './config/load-env-file.js'
 import 'reflect-metadata'
 import { Logger, type INestApplicationContext } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'

@@ -1,14 +1,10 @@
 /**
- * `ReturnsPolicy` (EP-11, `docs/architecture/clean-architecture.md` §3.4) — точная проверка владения
- * («своя сеть»/«свой заказ»/«назначен на доставку»), ОТДЕЛЬНО от грубой проверки роли
- * (`@Roles()`-декоратор на контроллере, DTJ-275). Имя файла (`*.guard.ts`) фиксировано текстом
- * DTJ-275 `files_owned`, хотя класс — application-политика (чистая функция), не NestJS `CanActivate`.
+ * `ReturnsPolicy` (`docs/architecture/clean-architecture.md` §3.4) — точная проверка владения («своя сеть», «свой
+ * заказ», «назначен на доставку») отдельно от грубой проверки роли (`@Roles()` на контроллере). Имя файла `*.guard.ts`
+ * историческое: класс — application-политика (чистые функции), а не NestJS `CanActivate`.
  *
- * `canOverride` создан РАНЬШЕ своего номинального `files_owned` (DTJ-275) — по необходимости
- * DTJ-273 п.6 (`AdminOverrideReturnUseCase`), вызывается ИЗ use case'а. Остальные методы
- * (`canRequest`/`canConfirmOrReject`/`canDispatch`/`canRead`) — DTJ-275, вызываются ИЗ
- * `OrderReturnsController` ДО делегирования в use case (владение заказом ещё не проверено самим
- * use case'ом — единственное исключение установлено DTJ-273 из необходимости, см. выше).
+ * `canOverride` вызывается из `AdminOverrideReturnUseCase`; `canRequest`/`canConfirmOrReject`/`canDispatch`/`canRead`
+ * — из `OrderReturnsController` до делегирования в use case.
  */
 import type { UserRole } from '@dorutj/contracts'
 import type { OrderReturnContext } from './application/ports/orders-facade.port.js'

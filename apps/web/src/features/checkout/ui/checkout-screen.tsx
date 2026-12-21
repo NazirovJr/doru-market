@@ -41,7 +41,13 @@ function buildPharmacyNameById(groups: readonly CartPharmacyGroupDto[]): Readonl
   return new Map(groups.map((group) => [group.pharmacyId, group.pharmacyName]))
 }
 
-const CheckoutUnauthenticated = ({ t, onLogin }: { readonly t: TranslateFunction; readonly onLogin: () => void }): ReactElement => (
+const CheckoutUnauthenticated = ({
+  t,
+  onLogin,
+}: {
+  readonly t: TranslateFunction
+  readonly onLogin: () => void
+}): ReactElement => (
   <div className="flex flex-col items-center gap-4 p-8 text-center" data-testid="checkout-unauthenticated">
     <p className="text-sm text-ink-muted">{t('checkout.unauthenticated_message')}</p>
     <button
@@ -61,8 +67,18 @@ const CheckoutLoading = ({ t }: { readonly t: TranslateFunction }): ReactElement
   </p>
 )
 
-const CheckoutLoadError = ({ t, onRetry }: { readonly t: TranslateFunction; readonly onRetry: () => void }): ReactElement => (
-  <div role="alert" data-testid="checkout-load-error" className="flex flex-col items-center gap-2 p-4 text-center text-sm text-ink">
+const CheckoutLoadError = ({
+  t,
+  onRetry,
+}: {
+  readonly t: TranslateFunction
+  readonly onRetry: () => void
+}): ReactElement => (
+  <div
+    role="alert"
+    data-testid="checkout-load-error"
+    className="flex flex-col items-center gap-2 p-4 text-center text-sm text-ink"
+  >
     <p>{t('ux.error.generic_500')}</p>
     <button
       type="button"
@@ -75,7 +91,13 @@ const CheckoutLoadError = ({ t, onRetry }: { readonly t: TranslateFunction; read
   </div>
 )
 
-const CheckoutEmptyCart = ({ t, onBrowse }: { readonly t: TranslateFunction; readonly onBrowse: () => void }): ReactElement => (
+const CheckoutEmptyCart = ({
+  t,
+  onBrowse,
+}: {
+  readonly t: TranslateFunction
+  readonly onBrowse: () => void
+}): ReactElement => (
   <div className="flex flex-col items-center gap-4 p-8 text-center" data-testid="checkout-empty-cart">
     <p className="text-sm text-ink-muted">{t('checkout.empty_cart')}</p>
     <button
@@ -89,31 +111,53 @@ const CheckoutEmptyCart = ({ t, onBrowse }: { readonly t: TranslateFunction; rea
   </div>
 )
 
-const SubmitErrorBanner = ({ error, t }: { readonly error: HttpError | null; readonly t: TranslateFunction }): ReactElement | null =>
+const SubmitErrorBanner = ({
+  error,
+  t,
+}: {
+  readonly error: HttpError | null
+  readonly t: TranslateFunction
+}): ReactElement | null =>
   error === null ? null : (
     <p role="alert" data-testid="checkout-submit-error" className="text-sm text-brand-danger">
       {t('ux.error.generic_500')}
     </p>
   )
 
-function useCheckoutNavigation(navigate: NavigateFunction): { readonly goHome: () => void; readonly goLogin: () => void } {
-  const goHome = useCallback(() => { void navigate('/') }, [navigate])
-  const goLogin = useCallback(() => { void navigate('/login') }, [navigate])
-  return { goHome, goLogin }
+function useCheckoutNavigation(navigate: NavigateFunction): {
+  readonly goHome: () => void
+  readonly goLogin: () => void
+  readonly goOrder: (orderId: string) => void
+} {
+  const goHome = useCallback(() => {
+    void navigate('/')
+  }, [navigate])
+  const goLogin = useCallback(() => {
+    void navigate('/login')
+  }, [navigate])
+  const goOrder = useCallback(
+    (orderId: string) => {
+      void navigate(`/orders/${encodeURIComponent(orderId)}`)
+    },
+    [navigate],
+  )
+  return { goHome, goLogin, goOrder }
 }
 
 export const CheckoutScreen = (): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const navigate = useNavigate()
-  const { goHome, goLogin } = useCheckoutNavigation(navigate)
+  const { goHome, goLogin, goOrder } = useCheckoutNavigation(navigate)
 
   const isAuthenticated = useAuthStore((authState) => authState.accessToken !== null)
   const cartQuery = useCheckoutCart(isAuthenticated)
   const createOrder = useCreateOrder()
   const form = useCheckoutForm(createOrder.invalidateIdempotencyKey)
 
-  const handleRetry = useCallback(() => { void cartQuery.refetch() }, [cartQuery])
+  const handleRetry = useCallback(() => {
+    void cartQuery.refetch()
+  }, [cartQuery])
 
   const handleSubmit = useCallback(() => {
     if (!form.isValid || cartQuery.data === undefined) {
@@ -125,7 +169,10 @@ export const CheckoutScreen = (): ReactElement => {
       return
     }
     const cartItemIds = cartQuery.data.items.map((item) => item.id)
-    const input = buildCreateOrderInput({ state: form.state, cartItemIds, pharmacyGroups: cartQuery.data.pharmacyGroups }, t)
+    const input = buildCreateOrderInput(
+      { state: form.state, cartItemIds, pharmacyGroups: cartQuery.data.pharmacyGroups },
+      t,
+    )
     if (input === null) {
       form.finishSubmit()
       return
@@ -152,14 +199,17 @@ export const CheckoutScreen = (): ReactElement => {
         pharmacyNameById={buildPharmacyNameById(cartQuery.data.pharmacyGroups)}
         locale={locale}
         onContinue={goHome}
+        onViewOrder={goOrder}
         t={t}
       />
     )
   }
 
   return (
-    <section className="flex flex-col gap-6" data-testid="checkout-screen">
-      <h1 className="text-lg font-bold text-ink">{t('checkout.title')}</h1>
+    <section className="flex flex-col gap-4" data-testid="checkout-screen">
+      <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-ink">
+        {t('checkout.title')}
+      </h1>
       <OrderSummarySection pharmacyGroups={cartQuery.data.pharmacyGroups} locale={locale} t={t} />
       <AddressPickerSection
         state={form.state}
@@ -182,7 +232,7 @@ export const CheckoutScreen = (): ReactElement => {
         data-testid="checkout-submit-cta"
         disabled={!form.isValid || form.isSubmitting}
         onClick={handleSubmit}
-        className="inline-flex min-h-12 items-center justify-center gap-2 rounded-md bg-brand-primary px-6 font-semibold text-white disabled:opacity-40"
+        className="inline-flex min-h-12 py-3.5 items-center justify-center gap-2 rounded-2xl bg-brand-primary px-6 text-base font-bold text-white shadow-sm hover:bg-brand-primary-hover disabled:opacity-40"
       >
         {form.isSubmitting ? (
           <span

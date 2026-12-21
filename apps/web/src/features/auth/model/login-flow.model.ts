@@ -56,10 +56,7 @@ export const initialState: LoginFlowState = {
   errorCode: null,
 }
 
-export function loginFlowReducer(
-  state: LoginFlowState,
-  event: LoginFlowEvent,
-): LoginFlowState {
+export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): LoginFlowState {
   switch (event.type) {
     case 'phoneSubmit':
       return {
@@ -125,6 +122,8 @@ export function loginFlowReducer(
   }
 }
 
+const HTTP_TOO_MANY_REQUESTS = 429
+
 /**
  * Маппинг `ErrorCode` → i18n-ключ для UI. Изолировано в модели, чтобы
  * UI-слой (`code-step.tsx`) не зависел от контрактов напрямую и был
@@ -141,12 +140,23 @@ export function errorCodeToI18nKey(
     case 'OTP_LOCKED':
       return { key: 'ux.error.otp_locked', params: {} }
     case 'OTP_REQUEST_RATE_LIMITED':
-      // Один ключ на все rate-limit ошибки (SMS-флуд). UI показывает
-      // дополнительно поле с `remainingTtlSeconds` если есть.
-      return { key: 'ux.error.otp_locked', params: {} }
+    case 'RATE_LIMITED':
+      // Лимит запросов кода (3 за 10 минут на телефон) — не «неверные попытки ввода».
+      return { key: 'ux.error.otp_request_rate_limited', params: {} }
+    case 'ACCOUNT_BLOCKED':
+      return { key: 'ux.error.account_blocked', params: {} }
     case 'INVALID_PHONE_FORMAT':
       return { key: 'ux.error.generic_500', params: {} } // Заглушка: на UI обрабатывается отдельно, до verify
     default:
       return code === null ? null : { key: 'ux.error.generic_500', params: {} }
   }
+}
+
+/** 429 при запросе кода: API отдаёт `OTP_REQUEST_RATE_LIMITED` или общий `RATE_LIMITED` (throttler). */
+export function isOtpRequestRateLimited(err: { readonly status: number; readonly code: string }): boolean {
+  return (
+    err.status === HTTP_TOO_MANY_REQUESTS ||
+    err.code === 'OTP_REQUEST_RATE_LIMITED' ||
+    err.code === 'RATE_LIMITED'
+  )
 }

@@ -20,7 +20,9 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function renderPage(): QueryClient {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
     <LocaleProvider>
       <QueryClientProvider client={queryClient}>
@@ -53,14 +55,13 @@ function makeItem(overrides: Partial<PharmacyTerminalQueueItemDto>): PharmacyTer
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'token',
-    refreshToken: 'refresh',
     user: { id: 'me', role: 'pharmacist', tenantId: 'tenant-1', phoneNumber: null, fullName: null },
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('<OrderQueuePage /> (DTJ-310)', () => {
@@ -72,7 +73,9 @@ describe('<OrderQueuePage /> (DTJ-310)', () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: items })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('order-queue-card')).toHaveLength(2) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('order-queue-card')).toHaveLength(2)
+    })
     expect(screen.getByTestId('order-card-accept-cta')).toBeInTheDocument()
     expect(screen.getByTestId('order-card-own-badge')).toBeInTheDocument()
   })
@@ -81,7 +84,9 @@ describe('<OrderQueuePage /> (DTJ-310)', () => {
     stubFetch(() => Promise.resolve(jsonResponse({ data: [] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getByTestId('order-queue-page')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('order-queue-page')).toBeInTheDocument()
+    })
     expect(screen.queryAllByTestId('order-queue-card')).toHaveLength(0)
   })
 
@@ -90,17 +95,32 @@ describe('<OrderQueuePage /> (DTJ-310)', () => {
     stubFetch((url) => {
       if (typeof url === 'string' && url.includes('/accept')) {
         return new Promise((resolve) => {
-          resolveAccept = () => { resolve(jsonResponse({ data: { id: 'order-1', status: 'processing', slaDeadlineAt: null, assignedPharmacistId: 'me' } })) }
+          resolveAccept = () => {
+            resolve(
+              jsonResponse({
+                data: {
+                  id: 'order-1',
+                  status: 'processing',
+                  slaDeadlineAt: null,
+                  assignedPharmacistId: 'me',
+                },
+              }),
+            )
+          }
         })
       }
       return Promise.resolve(jsonResponse({ data: [makeItem({ id: 'order-1', status: 'paid_escrow' })] }))
     })
     renderPage()
 
-    await waitFor(() => { expect(screen.getByTestId('order-card-accept-cta')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('order-card-accept-cta')).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByTestId('order-card-accept-cta'))
 
-    await waitFor(() => { expect(screen.queryByTestId('order-card-accept-cta')).not.toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.queryByTestId('order-card-accept-cta')).not.toBeInTheDocument()
+    })
     expect(screen.getByTestId('order-card-own-badge')).toBeInTheDocument()
     resolveAccept?.()
   })
@@ -112,7 +132,12 @@ describe('<OrderQueuePage /> (DTJ-310)', () => {
         alreadyClaimed = true
         return Promise.resolve(
           jsonResponse(
-            { error: { code: 'ORDER_ALREADY_CLAIMED', details: { assignedPharmacistId: 'colleague-1', assignedPharmacistName: 'Фарзона М.' } } },
+            {
+              error: {
+                code: 'ORDER_ALREADY_CLAIMED',
+                details: { assignedPharmacistId: 'colleague-1', assignedPharmacistName: 'Фарзона М.' },
+              },
+            },
             409,
           ),
         )
@@ -123,7 +148,12 @@ describe('<OrderQueuePage /> (DTJ-310)', () => {
           data: [
             makeItem(
               alreadyClaimed
-                ? { id: 'order-1', status: 'processing', assignedPharmacistId: 'colleague-1', assignedPharmacistName: 'Фарзона М.' }
+                ? {
+                    id: 'order-1',
+                    status: 'processing',
+                    assignedPharmacistId: 'colleague-1',
+                    assignedPharmacistName: 'Фарзона М.',
+                  }
                 : { id: 'order-1', status: 'paid_escrow' },
             ),
           ],
@@ -132,10 +162,48 @@ describe('<OrderQueuePage /> (DTJ-310)', () => {
     })
     renderPage()
 
-    await waitFor(() => { expect(screen.getByTestId('order-card-accept-cta')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('order-card-accept-cta')).toBeInTheDocument()
+    })
     fireEvent.click(screen.getByTestId('order-card-accept-cta'))
 
-    await waitFor(() => { expect(screen.queryByTestId('order-card-accept-cta')).not.toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.queryByTestId('order-card-accept-cta')).not.toBeInTheDocument()
+    })
     expect(screen.getByTestId('order-card-assigned-badge')).toHaveTextContent('Фарзона М.')
+  })
+
+  it('баннер «новый заказ» скрывается, когда заказ принят и новых больше нет', async () => {
+    let accepted = false
+    stubFetch((url) => {
+      if (typeof url === 'string' && url.includes('/accept')) {
+        accepted = true
+        return Promise.resolve(
+          jsonResponse({
+            data: { id: 'order-1', status: 'processing', slaDeadlineAt: null, assignedPharmacistId: 'me' },
+          }),
+        )
+      }
+      return Promise.resolve(
+        jsonResponse({
+          data: [
+            makeItem(
+              accepted
+                ? { id: 'order-1', status: 'processing', assignedPharmacistId: 'me' }
+                : { id: 'order-1', status: 'paid_escrow' },
+            ),
+          ],
+        }),
+      )
+    })
+    renderPage()
+
+    await waitFor(() => {
+      expect(screen.getByTestId('new-order-banner')).toBeInTheDocument()
+    })
+    fireEvent.click(screen.getByTestId('order-card-accept-cta'))
+    await waitFor(() => {
+      expect(screen.queryByTestId('new-order-banner')).not.toBeInTheDocument()
+    })
   })
 })

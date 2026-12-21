@@ -1,7 +1,17 @@
 // Тот же приём, что tenancy-facade.adapter.ts — узкий адаптер поверх чужого репозитория.
 import { Inject, Injectable } from '@nestjs/common'
 import type { PlatformRole, StaffRole } from '@dorutj/contracts'
-import { USERS_REPOSITORY, type User, type UnitOfWorkTx, type UsersRepository } from '@/modules/auth/index.js'
+import { CLOCK, type Clock } from '@/shared-kernel/index.js'
+import {
+  AUTH_SESSIONS_REPOSITORY,
+  UNIT_OF_WORK,
+  USERS_REPOSITORY,
+  type AuthSessionsRepository,
+  type UnitOfWorkPort,
+  type UnitOfWorkTx,
+  type User,
+  type UsersRepository,
+} from '@/modules/auth/index.js'
 import {
   IDENTITY_FACADE_PORT,
   type ChangeStaffRoleFacadeCommand,
@@ -16,7 +26,13 @@ import {
 
 @Injectable()
 export class IdentityFacadeAdapter implements IdentityFacadePort {
-  public constructor(@Inject(USERS_REPOSITORY) private readonly usersRepository: UsersRepository) {}
+  // eslint-disable-next-line max-params -- NestJS DI: 4 порта в конструкторе, группировка в объект сломала бы токены Nest.
+  public constructor(
+    @Inject(USERS_REPOSITORY) private readonly usersRepository: UsersRepository,
+    @Inject(AUTH_SESSIONS_REPOSITORY) private readonly authSessions: AuthSessionsRepository,
+    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
 
   public async listUsers(query: IdentityListQuery): Promise<IdentityListPage> {
     const page = await this.usersRepository.list({
@@ -39,8 +55,23 @@ export class IdentityFacadeAdapter implements IdentityFacadePort {
     return user === null ? null : toSummaryView(user)
   }
 
+  /**
+   * Блокировка и отзыв всех сессий — одна транзакция. Порядок важен: UPDATE строки пользователя
+   * дожидается начатых входов и refresh'ей (`findActiveByIdForShare`), поэтому отзыв видит и их сессии.
+   */
   public async deactivateUser(userId: string, _actor: IdentityFacadeActor): Promise<UserSummaryView | null> {
-    const updated = await this.usersRepository.setActive(userId, false)
+    const updated = await this.uow.run(async (tx) => {
+      const user = await this.usersRepository.setActive(userId, false, tx)
+      if (user !== null) {
+        await this.authSessions.revokeAllByUserId({
+          tx,
+          userId,
+          reason: 'admin_force',
+          now: this.clock.now(),
+        })
+      }
+      return user
+    })
     return updated === null ? null : toSummaryView(updated)
   }
 

@@ -17,6 +17,10 @@ const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers["x-pharmacy-api-key"]',
   'req.headers["x-cart-session-token"]',
+  // Refresh-токен браузера: входящая cookie и её установка в ответе.
+  'req.headers.cookie',
+  'res.headers["set-cookie"]',
+  'req.headers["x-application-token"]',
 ] as const
 
 /** Плоские поля SRS-NFR-038, подмешиваемые в каждую лог-запись внутри активного запроса. */

@@ -26,9 +26,14 @@ export const CORS_EXPOSED_HEADERS = ['x-cart-session-token', 'x-request-id'] as 
 export const CORS_ALLOWED_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] as const
 
 export interface CorsOptions {
-  readonly origin: (origin: string | undefined, callback: (error: Error | null, allow: boolean) => void) => void
+  readonly origin: (
+    origin: string | undefined,
+    callback: (error: Error | null, allow: boolean) => void,
+  ) => void
   readonly exposedHeaders: readonly string[]
   readonly methods: readonly string[]
+  /** Нужен фронту на другом origin: refresh-токен живёт в cookie. Origin при этом всегда из allowlist, не `*`. */
+  readonly credentials: boolean
 }
 
 export function buildCorsOptions(config: CorsOriginPolicyConfig): CorsOptions {
@@ -38,5 +43,6 @@ export function buildCorsOptions(config: CorsOriginPolicyConfig): CorsOptions {
     },
     exposedHeaders: CORS_EXPOSED_HEADERS,
     methods: CORS_ALLOWED_METHODS,
+    credentials: true,
   }
 }

@@ -2,7 +2,7 @@
  * `MockSmsProviderAdapter` (EP-01, DTJ-023) — dev-реализация `SmsProviderPort`.
  *
  * Поведение (Charter §2.7 — работает без внешнего API-ключа; безопасно в проде):
- *   - `NODE_ENV === 'production'`: НЕ логирует сырой код, маскирует хвост (`**34`).
+ *   - `NODE_ENV === 'production'`: не логирует код и не хранит его в памяти (аудит L6).
  *   - иначе: логирует код, если `MOCK_SMS_EXPOSE_CODE_IN_RESPONSE=true` (для
  *     Playwright-E2E), иначе — маскированный хвост.
  *
@@ -50,13 +50,11 @@ export class MockSmsProviderAdapter implements SmsProviderPort {
   }
 
   sendOtp(phone: PhoneNumber, code: string, purpose: OtpPurpose): Promise<void> {
+    // В проде код не логируем (SRS-API-021) и не держим в памяти процесса: читать его там некому.
+    if (this.config.isProduction) return Promise.resolve()
     const sentAt = new Date()
     this.lastSent = { phone: phone.value, code, purpose, sentAt }
     this.lastByPhone.set(phone.value, this.lastSent)
-    if (this.config.isProduction) {
-      // НЕ логируем сырой код в проде (SRS-API-021).
-      return Promise.resolve()
-    }
     if (this.config.mockSmsExposeCodeInResponse) {
       process.stdout.write(
         `[mock-sms] phone=${phone.value} purpose=${purpose} code=${code} sentAt=${sentAt.toISOString()}\n`,

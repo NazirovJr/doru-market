@@ -1,255 +1,167 @@
 /**
- * `PharmacyApplicationForm` (DTJ-076) — единая длинная форма заявки аптеки/сети.
- * Клиентская валидация ПЕРЕИСПОЛЬЗУЕТ zod-схемы из `@dorutj/contracts` —
- * единый источник истины на границе API.
- *
- * Поля соответствуют `SubmitChainApplicationRequestSchema` (юрлицо) +
- * `SubmitPharmacyApplicationRequestSchema` (точка). Условное
- * `isWhitelabelRequested=true` требует `legalAddress`.
+ * `PharmacyApplicationForm` (DTJ-076, DTJ-436) — заявка аптеки/сети: юрлицо + точка одной формой.
+ * Поля — компоненты `@dorutj/ui`, строки — i18n (значения полей переживают смену локали: состояние
+ * формы не зависит от языка). Клиентская валидация зеркалит zod-схемы контрактов; сервер получает
+ * цепочку «сеть → аптека → отправка на рассмотрение».
  */
-import { useCallback, useState, type ReactElement, type SyntheticEvent } from 'react'
+import { useCallback, useRef, useState, type ReactElement, type SyntheticEvent } from 'react'
 import { useNavigate } from 'react-router'
+import { Button } from '@dorutj/ui'
+import { useT, type TranslateFunction } from '@dorutj/i18n'
+import { useLocale } from '@/shared/config/locale-provider'
 import {
-  SubmitChainApplicationRequestSchema,
-  SubmitPharmacyApplicationRequestSchema,
-  type SubmitChainApplicationRequest,
-  type SubmitPharmacyApplicationRequest,
-} from '@dorutj/contracts'
-import type { ZodError } from 'zod'
-import { httpRequest } from '@/shared/api/http-client'
+  EMPTY_PROGRESS,
+  submitApplication,
+  type SubmissionProgress,
+  type SubmitResult,
+} from './api/submit-application'
+import {
+  INITIAL_APPLICATION_STATE,
+  validateApplication,
+  type ApplicationField,
+  type ApplicationFormErrors,
+  type ApplicationFormState,
+} from './model/application-form.model'
+import { FieldGroup, LEGAL_FIELDS, PHARMACY_FIELDS } from './ui/application-fields'
 
-interface FormState {
-  legalEntityName: string
-  tinInn: string
-  directorFullName: string
-  contactPhone: string
-  legalAddress: string
-  isWhitelabelRequested: boolean
-  name: string
-  addressText: string
-  latitude: string
-  longitude: string
-  licenseNumber: string
-  licenseExpiryDate: string
-  pharmacistInChargeName: string
+const P = 'web.pharmacy_application.'
+
+const SuccessPanel = ({
+  id,
+  t,
+  onHome,
+}: {
+  readonly id: string
+  readonly t: TranslateFunction
+  readonly onHome: () => void
+}): ReactElement => (
+  <section
+    className="mx-auto flex w-full max-w-xl flex-col items-start gap-3 py-6"
+    data-testid="pharmacy-application-success"
+    role="status"
+  >
+    <h1 className="text-2xl font-semibold text-ink">{t(`${P}success.title`)}</h1>
+    <p className="text-base text-ink-muted">{t(`${P}success.description`)}</p>
+    <p className="text-sm text-ink-muted">{t(`${P}success.reference`, { id })}</p>
+    <Button onClick={onHome}>{t(`${P}success.cta`)}</Button>
+  </section>
+)
+
+function resolveSubmitErrorKey(result: Extract<SubmitResult, { kind: 'error' }>): string {
+  return result.stage === 'submit' ? `${P}error.partial` : `${P}error.submit`
 }
 
-const INITIAL_STATE: FormState = {
-  legalEntityName: '',
-  tinInn: '',
-  directorFullName: '',
-  contactPhone: '',
-  legalAddress: '',
-  isWhitelabelRequested: false,
-  name: '',
-  addressText: '',
-  latitude: '38.5598',
-  longitude: '68.7870',
-  licenseNumber: '',
-  licenseExpiryDate: '',
-  pharmacistInChargeName: '',
+interface FormController {
+  readonly state: ApplicationFormState
+  readonly errors: ApplicationFormErrors
+  readonly submitting: boolean
+  readonly errorKey: string | null
+  readonly successId: string | null
+  readonly update: (field: ApplicationField, value: string) => void
+  readonly submit: (event: SyntheticEvent<HTMLFormElement>) => void
 }
 
-export const PharmacyApplicationForm = (): ReactElement => {
-  const [state, setState] = useState<FormState>(INITIAL_STATE)
+function useApplicationForm(): FormController {
+  const [state, setState] = useState<ApplicationFormState>(INITIAL_APPLICATION_STATE)
+  const [errors, setErrors] = useState<ApplicationFormErrors>({})
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [errorKey, setErrorKey] = useState<string | null>(null)
   const [successId, setSuccessId] = useState<string | null>(null)
-  const navigate = useNavigate()
+  const progress = useRef<SubmissionProgress>(EMPTY_PROGRESS)
 
-  function update<K extends keyof FormState>(key: K, value: FormState[K]): void {
-    setState((prev) => ({ ...prev, [key]: value }))
-  }
+  const update = useCallback((field: ApplicationField, value: string): void => {
+    setState((prev) => ({ ...prev, [field]: value }))
+    setErrors((prev) => ({ ...prev, [field]: undefined }))
+  }, [])
 
-  const handleSubmit = useCallback(
-    async (event: SyntheticEvent<HTMLFormElement>): Promise<void> => {
+  const submit = useCallback(
+    (event: SyntheticEvent<HTMLFormElement>): void => {
       event.preventDefault()
       if (submitting) {
         return
       }
-      setSubmitting(true)
-      setError(null)
-      try {
-        const result = await submitApplication(state)
-        if (result.kind === 'ok') {
-          setSuccessId(result.pharmacyId)
-        } else {
-          setError(result.message)
-        }
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Неизвестная ошибка')
-      } finally {
-        setSubmitting(false)
+      const found = validateApplication(state)
+      setErrors(found)
+      if (Object.keys(found).length > 0) {
+        setErrorKey(`${P}error.summary`)
+        return
       }
+      setErrorKey(null)
+      setSubmitting(true)
+      submitApplication(state, progress.current, {
+        onChainCreated: (chain) => {
+          progress.current = { ...progress.current, chain }
+        },
+        onPharmacyCreated: (pharmacyId) => {
+          progress.current = { ...progress.current, pharmacyId }
+        },
+      })
+        .then((result) => {
+          if (result.kind === 'ok') {
+            setSuccessId(result.pharmacyId)
+          } else {
+            setErrorKey(resolveSubmitErrorKey(result))
+          }
+        })
+        .catch(() => {
+          setErrorKey(`${P}error.submit`)
+        })
+        .finally(() => {
+          setSubmitting(false)
+        })
     },
     [state, submitting],
   )
 
-  if (successId !== null) {
-    return <SuccessPanel id={successId} onHome={() => { void navigate('/') }} />
+  return { state, errors, submitting, errorKey, successId, update, submit }
+}
+
+export const PharmacyApplicationForm = (): ReactElement => {
+  const { locale } = useLocale()
+  const { t } = useT(locale)
+  const navigate = useNavigate()
+  const form = useApplicationForm()
+
+  if (form.successId !== null) {
+    return (
+      <SuccessPanel
+        id={form.successId}
+        t={t}
+        onHome={() => {
+          void navigate('/')
+        }}
+      />
+    )
   }
 
+  const groupProps = {
+    state: form.state,
+    errors: form.errors,
+    disabled: form.submitting,
+    t,
+    onChange: form.update,
+  }
   return (
     <form
-      onSubmit={(e) => {
-        void handleSubmit(e)
-      }}
-      className="pharmacy-application-form"
+      noValidate
+      onSubmit={form.submit}
+      className="mx-auto flex w-full max-w-xl flex-col gap-5 py-4"
       data-testid="pharmacy-application-form"
     >
-      <h1>Подать заявку</h1>
-      <WhitelabelField state={state} update={update} />
-      <fieldset>
-        <legend>Контакт</legend>
-        <FieldInput
-          label="Телефон*"
-          type="tel"
-          value={state.contactPhone}
-          onChange={(v) => { update('contactPhone', v) }}
-        />
-      </fieldset>
-      <fieldset>
-        <legend>Точка</legend>
-        <FieldInput label="Название*" value={state.name} onChange={(v) => { update('name', v) }} />
-        <FieldInput label="Адрес*" value={state.addressText} onChange={(v) => { update('addressText', v) }} />
-        <FieldInput
-          label="Номер лицензии*"
-          value={state.licenseNumber}
-          onChange={(v) => { update('licenseNumber', v) }}
-        />
-        <FieldInput
-          label="Срок лицензии*"
-          type="date"
-          value={state.licenseExpiryDate}
-          onChange={(v) => { update('licenseExpiryDate', v) }}
-        />
-      </fieldset>
-      {error !== null ? (
-        <p role="alert" data-testid="pharmacy-application-error">
-          {error}
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold text-ink">{t(`${P}title`)}</h1>
+        <p className="text-sm text-ink-muted">{t(`${P}subtitle`)}</p>
+      </div>
+      <FieldGroup titleKey={`${P}section.legal`} fields={LEGAL_FIELDS} {...groupProps} />
+      <FieldGroup titleKey={`${P}section.pharmacy`} fields={PHARMACY_FIELDS} {...groupProps} />
+      {form.errorKey === null ? null : (
+        <p role="alert" data-testid="pharmacy-application-error" className="text-sm text-brand-danger">
+          {t(form.errorKey)}
         </p>
-      ) : null}
-      <button type="submit" disabled={submitting} data-testid="pharmacy-application-submit">
-        {submitting ? 'Отправка...' : 'Отправить заявку'}
-      </button>
+      )}
+      <Button type="submit" loading={form.submitting} data-testid="pharmacy-application-submit" size="lg">
+        {form.submitting ? t(`${P}submitting`) : t(`${P}submit`)}
+      </Button>
     </form>
   )
-}
-
-const WhitelabelField = ({
-  state,
-  update,
-}: {
-  state: FormState
-  update: <K extends keyof FormState>(key: K, value: FormState[K]) => void
-}): ReactElement | null =>
-  state.isWhitelabelRequested ? (
-    <fieldset>
-      <legend>Юридическое лицо</legend>
-      <FieldInput
-        label="Юр. адрес*"
-        value={state.legalAddress}
-        onChange={(v) => { update('legalAddress', v) }}
-      />
-    </fieldset>
-  ) : null
-
-const FieldInput = ({
-  label,
-  value,
-  onChange,
-  type = 'text',
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-  type?: 'text' | 'tel' | 'date'
-}): ReactElement => (
-  <label>
-    {label}
-    <input
-      type={type}
-      value={value}
-      required
-      onChange={(e) => { onChange(e.target.value) }}
-    />
-  </label>
-)
-
-const SuccessPanel = ({ id, onHome }: { id: string; onHome: () => void }): ReactElement => (
-  <section className="pharmacy-application-success" data-testid="pharmacy-application-success">
-    <h1>Заявка #{id} отправлена</h1>
-    <p>Рассмотрение занимает до 2 рабочих дней. Ожидайте уведомления.</p>
-    <button type="button" onClick={onHome}>
-      На главную
-    </button>
-  </section>
-)
-
-type SubmitResult = { kind: 'ok'; pharmacyId: string } | { kind: 'error'; message: string }
-
-async function submitApplication(state: FormState): Promise<SubmitResult> {
-  const chainPayload: SubmitChainApplicationRequest = {
-    legalEntityName: state.legalEntityName,
-    tinInn: state.tinInn,
-    directorFullName: state.directorFullName,
-    contactPhone: state.contactPhone,
-    legalAddress: state.legalAddress.length > 0 ? state.legalAddress : null,
-    isWhitelabelRequested: state.isWhitelabelRequested,
-  }
-  const chainParsed = SubmitChainApplicationRequestSchema.safeParse(chainPayload)
-  if (!chainParsed.success) {
-    return { kind: 'error', message: formatZodError(chainParsed.error) }
-  }
-  const chainId = await postJson<{ id: string }>('/api/v1/pharmacy-chains', chainParsed.data)
-  if (chainId.kind === 'error') {
-    return chainId
-  }
-  const pharmacyPayload: SubmitPharmacyApplicationRequest = {
-    chainId: chainId.value.id,
-    name: state.name,
-    addressText: state.addressText,
-    latitude: Number.parseFloat(state.latitude),
-    longitude: Number.parseFloat(state.longitude),
-    phone: state.contactPhone,
-    isOpen247: false,
-    licenseNumber: state.licenseNumber,
-    licenseExpiryDate: state.licenseExpiryDate,
-    pharmacistInChargeName: state.pharmacistInChargeName,
-  }
-  const pharmacyParsed = SubmitPharmacyApplicationRequestSchema.safeParse(pharmacyPayload)
-  if (!pharmacyParsed.success) {
-    return { kind: 'error', message: formatZodError(pharmacyParsed.error) }
-  }
-  const pharmacyId = await postJson<{ id: string }>('/api/v1/pharmacy-accounts', pharmacyParsed.data)
-  if (pharmacyId.kind === 'error') {
-    return pharmacyId
-  }
-  const submit = await postJson<unknown>(
-    `/api/v1/pharmacy-accounts/${pharmacyId.value.id}/submit`,
-    {},
-  )
-  if (submit.kind === 'error') {
-    return { kind: 'error', message: `Заявка создана, но submit провалился: ${submit.message}` }
-  }
-  return { kind: 'ok', pharmacyId: pharmacyId.value.id }
-}
-
-type ApiResult<T> = { kind: 'ok'; value: T } | { kind: 'error'; message: string }
-
-async function postJson<T>(path: string, payload: unknown): Promise<ApiResult<T>> {
-  const res = await httpRequest(path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  })
-  if (!res.ok) {
-    return { kind: 'error', message: String(res.status) }
-  }
-  const body = (await res.json()) as { data: T }
-  return { kind: 'ok', value: body.data }
-}
-
-function formatZodError(error: ZodError): string {
-  return error.issues.map((it) => `${it.path.join('.')}: ${it.message}`).join('; ')
 }

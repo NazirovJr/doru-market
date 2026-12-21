@@ -12,6 +12,7 @@ import { redisConnectionProvider, REDIS_CONNECTION } from './redis-connection.pr
   imports: [
     NestConfigModule.forRoot({
       isGlobal: true,
+      ignoreEnvFile: true, // .env читает load-env-file.ts в main.ts, тесты его не видят
       validate: validateWorkerEnv,
     }),
   ],

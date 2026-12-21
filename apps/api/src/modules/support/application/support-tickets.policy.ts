@@ -1,22 +1,14 @@
 /**
- * `SupportTicketsPolicy` (EP-14, DTJ-281, SRS-API-038) — `application/` (тот же слой, что уже
- * установленные `OrderPolicy`/`StaffAccountPolicy`, `02` §3.4: policy — в application, guard —
- * только грубая роль presentation). Переиспользуется DTJ-282
- * (`presentation/support-tickets.controller.ts`) для авторизации `GET /:id`/`POST /:id/messages`/
- * `POST /:id/status` — единая точка правил, не разрозненные проверки внутри контроллера.
+ * `SupportTicketsPolicy` (SRS-API-038) — правила авторизации обращений в `application/` (policy — application, guard —
+ * только грубая роль, `02` §3.4); используется `SupportTicketsController` для `GET /:id`, `POST /:id/messages`,
+ * `POST /:id/status`.
  *
- * `actor.tenantId` — ДОБАВЛЕНО DTJ-282 (было отсутствовать в заготовке DTJ-281): без него
- * `canRespond`/`canResolve` пропускали ЛЮБОГО `support_agent`/`super_admin` к ЛЮБОМУ тикету
- * ЛЮБОГО тенанта (роль — единственное условие) — межтенантная утечка (ticket text «всё тикеты
- * СВОЕГО тенанта», DTJ-282 п.1/AC2). `findById` в `SupportTicketsRepositoryPort` не фильтрует по
- * тенанту (используется и `EscalateTicketPriorityUseCase`, где тенант заранее неизвестен) —
- * единственный рубеж для одиночного тикета (`GET /:id`/`.../messages`/`.../status`) — эта
- * политика, поэтому она обязана сверять `actor.tenantId === ticket.tenantId` САМА, не полагаясь
- * на репозиторий. Владелец (`createdBy`) тенант неявно совпадает (`users.tenant_id` фиксирован),
- * но сверяется явно — defense-in-depth, не расчёт на инвариант чужого модуля.
+ * `actor.tenantId` обязателен: `SupportTicketsRepositoryPort.findById` не фильтрует по тенанту (им пользуется и
+ * `EscalateTicketPriorityUseCase`, где тенант заранее неизвестен), поэтому политика сама сверяет
+ * `actor.tenantId === ticket.tenantId`; иначе любой `support_agent`/`super_admin` видел бы тикеты чужих тенантов.
+ * Для владельца (`createdBy`) тенант сверяется тоже — defense-in-depth.
  *
- * Чистые функции без side-effects, `boolean` — ошибку с `ErrorCode` (`403 FORBIDDEN`) формирует
- * вызывающий код (тот же приём, что `OrderPolicy.canCancel`).
+ * Чистые функции, возвращают `boolean`; ошибку `403 FORBIDDEN` формирует вызывающий код (как `OrderPolicy.canCancel`).
  */
 import type { UserRole } from '@dorutj/contracts'
 import type { SupportTicket } from '../domain/index.js'

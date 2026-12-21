@@ -28,15 +28,13 @@ import { randomUUID } from 'node:crypto'
 import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  JWT_SIGNER,
-  type JwtSignerPort,
-} from '@/modules/auth/application/ports/jwt-signer.port.js'
+import { JWT_SIGNER, type JwtSignerPort } from '@/modules/auth/application/ports/jwt-signer.port.js'
 import { SMS_PROVIDER, type SmsProviderPort } from '@/modules/auth/application/ports/sms-provider.port.js'
 import {
   USERS_REPOSITORY,
   type UsersRepository,
 } from '@/modules/auth/application/ports/users.repository.port.js'
+import { inTenant } from './__tests__/in-tenant.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 import { seedPharmacyInChain } from './__tests__/seed-pharmacy.js'
 
@@ -164,18 +162,18 @@ describe('auth.create-staff-account (DTJ-030, SRS-API-035/036)', () => {
     expect(create.status).toBe(201)
 
     // 2) pharmacist запрашивает OTP
-    const otpReq = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: targetPhone })
+    const otpReq = await inTenant(TENANT_ID, async () =>
+      request(httpServer).post('/api/v1/auth/otp/request').send({ phone: targetPhone }),
+    )
     expect(otpReq.status).toBe(202)
     const otpRequestId = (otpReq.body as RequestOtpBody).data.otpRequestId
     const code = sms.peekLast()?.code
     expect(code).toBeDefined()
 
     // 3) pharmacist верифицирует OTP
-    const verify = await request(httpServer)
-      .post('/api/v1/auth/otp/verify')
-      .send({ otpRequestId, code })
+    const verify = await inTenant(TENANT_ID, async () =>
+      request(httpServer).post('/api/v1/auth/otp/verify').send({ otpRequestId, code }),
+    )
     expect(verify.status).toBe(200)
     const vBody = (verify.body as VerifyOtpBody).data
     expect(vBody.user.role).toBe('pharmacist')
@@ -225,7 +223,13 @@ describe('auth.create-staff-account (DTJ-030, SRS-API-035/036)', () => {
     const response = await request(httpServer)
       .post('/api/v1/staff-accounts')
       .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ phone: '+992917222444', fullName: 'X', role: 'pharmacist', pharmacyId: randomUUID(), chainId: CHAIN_A })
+      .send({
+        phone: '+992917222444',
+        fullName: 'X',
+        role: 'pharmacist',
+        pharmacyId: randomUUID(),
+        chainId: CHAIN_A,
+      })
     expect(response.status).toBe(403)
     expect((response.body as ErrorBody).error.code).toBe('CROSS_TENANT_ACCESS_DENIED')
   })
@@ -296,14 +300,12 @@ describe('auth.create-staff-account (DTJ-030, SRS-API-035/036)', () => {
   })
 
   it('G. без Authorization → 401 UNAUTHENTICATED (AuthGuard)', async () => {
-    const response = await request(httpServer)
-      .post('/api/v1/staff-accounts')
-      .send({
-        phone: '+992917555555',
-        fullName: 'X',
-        role: 'pharmacist',
-        chainId: CHAIN_A,
-      })
+    const response = await request(httpServer).post('/api/v1/staff-accounts').send({
+      phone: '+992917555555',
+      fullName: 'X',
+      role: 'pharmacist',
+      chainId: CHAIN_A,
+    })
     expect(response.status).toBe(401)
     const body = response.body as ErrorBody
     expect(body.error.code).toBe('UNAUTHENTICATED')

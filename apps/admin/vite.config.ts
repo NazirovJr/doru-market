@@ -37,6 +37,11 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    // Порты фронтов зафиксированы (web 5173, pharmacy 5174, admin 5175): CORS и README на них опираются.
+    port: 5175,
+    strictPort: true,
+  },
   test: {
     passWithNoTests: true,
     environment: 'jsdom',

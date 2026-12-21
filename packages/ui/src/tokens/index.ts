@@ -8,6 +8,7 @@ import './typography.css'
 import './spacing.css'
 import './radii.css'
 import './shadows.css'
+import './focus.css'
 
 export {
   BRAND_COLOR_KEYS,

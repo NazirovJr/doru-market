@@ -32,6 +32,17 @@ export {
 } from './application/ports/payment-invoice.port.js'
 
 /**
+ * `OrderPaymentStatusPort` — реализуется `payments`-модулем (`OrderPaymentStatusAdapter`), читается
+ * `GET /orders/:id/payment-status`. Ре-экспорт по той же причине, что `PAYMENT_INVOICE_PORT`.
+ */
+export {
+  ORDER_PAYMENT_STATUS_PORT,
+  type OrderPaymentStatusPort,
+  type OrderPaymentOperationsSnapshot,
+  type OrderPaymentInvoiceRecord,
+} from './application/ports/order-payment-status.port.js'
+
+/**
  * `RefundFacadePort` (DTJ-232, EP-09; реализуется `payments`-модулем — DTJ-245,
  * `RefundFacadeAdapter`). Ре-экспорт токена + типов через фасад (`02` §1.2) — тот же приём,
  * что `PAYMENT_INVOICE_PORT` выше: без этого `payments/infrastructure/adapters/

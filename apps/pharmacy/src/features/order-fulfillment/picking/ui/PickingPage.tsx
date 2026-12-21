@@ -3,7 +3,7 @@ import { useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
-import { CountdownTimer, PriceTag } from '@dorutj/ui'
+import { CountdownTimer, ErrorState, PriceTag, Skeleton } from '@dorutj/ui'
 import type { HandoverOtpDto, OrderDto } from '@dorutj/contracts'
 import { orderDetailQueryKey, useOrderDetail } from '@/features/order-fulfillment/api/order-items.api'
 import { useCompletePicking } from '@/features/order-fulfillment/api/complete-picking.api'
@@ -21,7 +21,10 @@ import {
 } from '@/features/order-fulfillment/partial-fulfillment/model/partial-fulfillment.model'
 import { useProposePartialFulfillment } from '@/features/order-fulfillment/partial-fulfillment/api/propose-partial-fulfillment.api'
 import { PartialFulfillmentBanner } from '@/features/order-fulfillment/partial-fulfillment/ui/PartialFulfillmentBanner'
-import { HandoverOtpScreen, type HandoverOtpScreenProps } from '@/features/order-fulfillment/handover/ui/HandoverOtpScreen'
+import {
+  HandoverOtpScreen,
+  type HandoverOtpScreenProps,
+} from '@/features/order-fulfillment/handover/ui/HandoverOtpScreen'
 import { CompletePickingSection } from './CompletePickingSection'
 import { ItemRow } from './ItemRow'
 import { OrderCancelledDialog } from './OrderCancelledDialog'
@@ -30,12 +33,19 @@ import { OrderCancelledDialog } from './OrderCancelledDialog'
 const SLA_WARNING_THRESHOLD_SECONDS = 120
 const SLA_DANGER_THRESHOLD_SECONDS = 0
 
-function shouldShowHandoverScreen(order: Pick<OrderDto, 'status'>, completedOtp: HandoverOtpDto | null): boolean {
+function shouldShowHandoverScreen(
+  order: Pick<OrderDto, 'status'>,
+  completedOtp: HandoverOtpDto | null,
+): boolean {
   return completedOtp !== null || order.status === 'picked_up'
 }
 
 // `initialOtp` — `exactOptionalPropertyTypes` не допускает явный `undefined`, свойство должно ЦЕЛИКОМ отсутствовать (тот же приём, что `note` в `ReportIssueModal`).
-function buildHandoverOtpScreenProps(orderId: string, completedOtp: HandoverOtpDto | null, onNextOrder: () => void): HandoverOtpScreenProps {
+function buildHandoverOtpScreenProps(
+  orderId: string,
+  completedOtp: HandoverOtpDto | null,
+  onNextOrder: () => void,
+): HandoverOtpScreenProps {
   return completedOtp !== null ? { orderId, initialOtp: completedOtp, onNextOrder } : { orderId, onNextOrder }
 }
 
@@ -65,7 +75,11 @@ const SlaCountdown = ({ deadlineAt }: { readonly deadlineAt: string | null }): R
   )
 }
 
-const AllItemsResolvedBanner = ({ items }: { readonly items: Parameters<typeof areAllItemsResolved>[0] }): ReactElement | null => {
+const AllItemsResolvedBanner = ({
+  items,
+}: {
+  readonly items: Parameters<typeof areAllItemsResolved>[0]
+}): ReactElement | null => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   if (!areAllItemsResolved(items)) return null
@@ -90,15 +104,37 @@ export const PickingPage = (): ReactElement => {
   const completePicking = useCompletePicking(orderId ?? '')
 
   if (orderId === undefined) {
-    return <p role="alert" className="p-8 text-sm text-brand-danger">{t('pharmacy.picking.error')}</p>
+    return <ErrorState t={t} titleKey="pharmacy.picking.error" variant="inline" />
   }
 
   if (query.isPending) {
-    return <p className="p-8 text-sm text-ink-muted" data-testid="picking-loading">{t('pharmacy.picking.loading')}</p>
+    return (
+      <div
+        role="status"
+        aria-label={t('pharmacy.picking.loading')}
+        className="mx-auto flex w-full max-w-2xl flex-col gap-3 py-2 md:py-4"
+        data-testid="picking-loading"
+      >
+        <Skeleton variant="text" width="50%" />
+        <Skeleton variant="card" />
+        <Skeleton variant="card" />
+      </div>
+    )
   }
 
   if (query.isError && query.data === undefined) {
-    return <p role="alert" className="p-8 text-sm text-brand-danger" data-testid="picking-error">{t('pharmacy.picking.error')}</p>
+    return (
+      <div data-testid="picking-error">
+        <ErrorState
+          t={t}
+          titleKey="pharmacy.picking.error"
+          variant="inline"
+          onRetry={() => {
+            void query.refetch()
+          }}
+        />
+      </div>
+    )
   }
 
   // isPending/isError уже отфильтрованы выше — query.data здесь гарантированно определён.
@@ -106,7 +142,13 @@ export const PickingPage = (): ReactElement => {
   const cancelled = isOrderCancelled(order)
 
   if (shouldShowHandoverScreen(order, completedOtp)) {
-    return <HandoverOtpScreen {...buildHandoverOtpScreenProps(order.id, completedOtp, () => { void navigate('/') })} />
+    return (
+      <HandoverOtpScreen
+        {...buildHandoverOtpScreenProps(order.id, completedOtp, () => {
+          void navigate('/')
+        })}
+      />
+    )
   }
 
   // `partialFulfillment` — точный статус с сервера (DTJ-312 доработка), не клиентская эвристика — см. JSDoc `derivePartialFulfillmentUiStatus`.
@@ -115,13 +157,17 @@ export const PickingPage = (): ReactElement => {
   function handlePropose(): void {
     proposePartialFulfillment.mutate(undefined, {
       // Сразу подтягиваем актуальный `partialFulfillment` — не ждём следующего тика опроса (до 4с).
-      onSuccess: () => { void queryClient.invalidateQueries({ queryKey: orderDetailQueryKey(order.id) }) },
+      onSuccess: () => {
+        void queryClient.invalidateQueries({ queryKey: orderDetailQueryKey(order.id) })
+      },
     })
   }
 
   function handleCompletePicking(): void {
     completePicking.mutate(sealConfirmed, {
-      onSuccess: (result) => { setCompletedOtp(result.handoverOtp) },
+      onSuccess: (result) => {
+        setCompletedOtp(result.handoverOtp)
+      },
       onError: (error) => {
         // Гонка (SRS-PHT-026) — рефетч подтянет актуальный partialFulfillment, баннер ожидания вместо сырой ошибки.
         if (error instanceof HttpError && error.code === 'PARTIAL_FULFILLMENT_PENDING') {
@@ -131,13 +177,18 @@ export const PickingPage = (): ReactElement => {
     })
   }
 
-  const completePickingErrorMessage = resolveCompletePickingBannerErrorMessage(t, extractHttpErrorCode(completePicking.error))
+  const completePickingErrorMessage = resolveCompletePickingBannerErrorMessage(
+    t,
+    extractHttpErrorCode(completePicking.error),
+  )
   const expiredStockItemIds = resolveExpiredStockItemIds(completePicking.error)
 
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-8" data-testid="picking-page">
-      <header className="flex items-center justify-between">
-        <h1 className="text-lg font-semibold text-ink">{t('pharmacy.picking.page.title', { orderNumber: order.orderNumber })}</h1>
+    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4 py-2 md:py-4" data-testid="picking-page">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-lg font-semibold text-ink">
+          {t('pharmacy.picking.page.title', { orderNumber: order.orderNumber })}
+        </h1>
         <SlaCountdown deadlineAt={order.slaDeadlineAt} />
       </header>
 

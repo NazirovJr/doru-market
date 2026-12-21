@@ -6,9 +6,7 @@
  *     опубликованных medicines, опционально по категории. Hard ceiling `limit=100`,
  *     default `limit=20`. `offset` ≥ 0.
  *   - `GET /api/v1/medicines/:id` — детальная карточка товара (DTJ-095, SRS-CAT-049).
- *     Содержит `description` с резолвом fallback tj→ru, `offers: []`/`hasAnalogs: false`
- *     пока — временная заглушка для EP-07 (DTJ-101, `AnalogOfferLookupPort` +
- *     `FindAnalogsUseCase`). Эти поля будут наполнены в DTJ-101, а не здесь
+ *     Содержит `description` с резолвом fallback tj→ru, `offers` и `hasAnalogs`
  *     (см. JSDoc `GetMedicineDetailUseCase`).
  *
  * Endpoints маркера `@Public()` (для DTJ-060/120 — R1-3 публичный поиск
@@ -35,7 +33,9 @@ import { GetMedicineDetailUseCase } from '@/modules/catalog/application/use-case
 import { ListMedicinesUseCase } from '@/modules/catalog/application/use-cases/list-medicines.use-case.js'
 import { toMedicineDetailDto, type MedicineDetailResponseDto } from '../dto/medicine-detail.dto.js'
 
-const ID_PARSE_UUID = new ParseUUIDPipe({ version: '4' })
+// Без `version`: любой синтаксически корректный UUID (в т.ч. nil) доходит до репозитория и даёт 404,
+// а не 400 — несуществующий ресурс не отличается от «чужого».
+const ID_PARSE_UUID = new ParseUUIDPipe()
 
 /** Дефолт и жёсткий потолок, чтобы клиент не вытащил всю БД одним запросом. */
 const DEFAULT_LIST_LIMIT = 20
@@ -85,7 +85,7 @@ export class MedicinesController {
   /**
    * Детальная карточка товара (DTJ-095). Принимает опциональные query-параметры:
    *   - `locale` — `tj` (default) или `ru` (SRS-CAT-008).
-   *   - `radiusMeters`, `lat`, `lon` — зарезервированы для DTJ-101 (offers), сейчас не используются.
+   *   - `lat`, `lon`, `radiusMeters` — гео для `offers`/`hasAnalogs`; без гео — без фильтра дистанции.
    *   - `bypassVisibilityCheck` — НЕ принимается от клиента; всегда `false` для публичного
    *     маршрута. Флаг будет использоваться admin-эндпоинтом после появления ролевого гарда
    *     (EP-15).
@@ -96,16 +96,37 @@ export class MedicinesController {
   @Get(':id')
   async getById(
     @Param('id', ID_PARSE_UUID) id: string,
-    @Query('locale') localeRaw: string | undefined,
+    @Query() rawQuery: Record<string, unknown>,
   ): Promise<MedicineDetailResponseDto> {
-    const locale = parseLocale(localeRaw)
+    const locale = parseLocale(queryString(rawQuery.locale))
+    const lat = parseCoordinate(queryString(rawQuery.lat))
+    const lon = parseCoordinate(queryString(rawQuery.lon))
+    const radiusMeters = parseRadius(queryString(rawQuery.radiusMeters))
     const detail = await this.getMedicineDetail.execute({
       medicineId: id,
       locale,
       bypassVisibilityCheck: false,
+      ...(lat !== undefined && lon !== undefined ? { geo: { lat, lon } } : {}),
+      ...(radiusMeters !== undefined ? { radiusMeters } : {}),
     })
     return { data: toMedicineDetailDto(detail) }
   }
+}
+
+function queryString(raw: unknown): string | undefined {
+  return typeof raw === 'string' ? raw : undefined
+}
+
+function parseCoordinate(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw === '') return undefined
+  const n = Number.parseFloat(raw)
+  return Number.isFinite(n) ? n : undefined
+}
+
+function parseRadius(raw: string | undefined): number | undefined {
+  if (raw === undefined || raw === '') return undefined
+  const n = Number.parseInt(raw, 10)
+  return Number.isFinite(n) && n > 0 ? n : undefined
 }
 
 function parseLimit(raw: string | undefined): number {

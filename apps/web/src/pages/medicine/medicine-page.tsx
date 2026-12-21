@@ -1,6 +1,6 @@
 import { useMemo, type ReactElement } from 'react'
-import { useParams } from 'react-router'
-import { ErrorState, Skeleton } from '@dorutj/ui'
+import { useNavigate, useParams } from 'react-router'
+import { EmptyState, ErrorState, Skeleton } from '@dorutj/ui'
 import { useT, type Locale, type TranslateFunction } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useUserGeo } from '@/shared/geo/use-user-geo'
@@ -60,13 +60,32 @@ const MedicinePage = (): ReactElement => {
   const medicineId = id ?? ''
   const detail = useMedicineDetail(medicineId)
   const addToCart = useAddToCart()
+  const navigate = useNavigate()
 
   if (medicineId.length === 0 || detail.isError) {
-    const notFound = medicineId.length > 0 && detail.error?.status === HTTP_STATUS_NOT_FOUND
+    const notFound = medicineId.length === 0 || detail.error?.status === HTTP_STATUS_NOT_FOUND
     return (
-      <p role="alert" data-testid="medicine-page-error" className="text-sm text-ink">
-        {notFound ? t('catalog.medicine.not_found') : t('ux.error.generic_500')}
-      </p>
+      <div data-testid="medicine-page-error">
+        {notFound ? (
+          <EmptyState
+            t={t}
+            titleKey="catalog.medicine.not_found"
+            descriptionKey="catalog.medicine.not_found_hint"
+            ctaLabelKey="web.not_found.cta"
+            onCtaClick={() => {
+              void navigate('/')
+            }}
+          />
+        ) : (
+          <ErrorState
+            t={t}
+            titleKey="ux.error.generic_500"
+            onRetry={() => {
+              void detail.refetch()
+            }}
+          />
+        )}
+      </div>
     )
   }
 

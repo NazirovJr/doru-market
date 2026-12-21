@@ -20,11 +20,7 @@
  */
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  RefreshTokenInvalidError,
-  RefreshTokenReuseDetectedError,
-  type UserRole,
-} from '@dorutj/contracts'
+import { RefreshTokenInvalidError, RefreshTokenReuseDetectedError, type UserRole } from '@dorutj/contracts'
 import { type Logger } from 'pino'
 import { RefreshTokenUseCase } from './refresh-token.use-case.js'
 import type {
@@ -32,7 +28,12 @@ import type {
   RevokeReason,
   RotateAuthSessionInput,
 } from '../ports/auth-sessions.repository.port.js'
-import type { CreateUserInput, UsersListPage, UsersListQuery, UsersRepository } from '../ports/users.repository.port.js'
+import type {
+  CreateUserInput,
+  UsersListPage,
+  UsersListQuery,
+  UsersRepository,
+} from '../ports/users.repository.port.js'
 import type { JwtClaims, JwtSignerPort } from '../ports/jwt-signer.port.js'
 import type { RefreshTokenGeneratorPort } from '../ports/refresh-token-generator.port.js'
 import type { UnitOfWorkPort, UnitOfWorkTx } from '../ports/unit-of-work.port.js'
@@ -43,7 +44,7 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   public readonly byId = new Map<string, AuthSession>()
   public readonly byRefreshHash = new Map<string, AuthSession>()
   public rotationCalls: RotateAuthSessionInput[] = []
-  public familyRevokeCalls: { familyId: string; reason: RevokeReason; now: Date }[] = []
+  public familyRevokeCalls: { familyId: string; userId: string; reason: RevokeReason; now: Date }[] = []
 
   /** Утилита для тестов — посеять существующую сессию. */
   seed(session: AuthSession): void {
@@ -51,12 +52,13 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
     this.byRefreshHash.set(session.refreshTokenHash, session)
   }
 
-   
   create(_input: never): Promise<AuthSession> {
     throw new Error('not used in refresh-token tests')
   }
 
-   
+  /** Имитация параллельного запроса: срабатывает между чтением сессии и её ротацией. */
+  public beforeRotation: (() => void) | null = null
+
   findById(id: string): Promise<AuthSession | null> {
     return Promise.resolve(this.byId.get(id) ?? null)
   }
@@ -65,7 +67,6 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
     return Promise.resolve(this.byRefreshHash.get(hash) ?? null)
   }
 
-   
   findActiveByUserId(_userId: string, _now: Date): Promise<readonly AuthSession[]> {
     return Promise.resolve([])
   }
@@ -74,11 +75,12 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
     _tx: UnitOfWorkTx,
     previousId: string,
     input: RotateAuthSessionInput,
-  ): Promise<AuthSession> {
+  ): Promise<AuthSession | null> {
+    this.beforeRotation?.()
     this.rotationCalls.push(input)
     const previous = this.byId.get(previousId)
-    if (previous === undefined) {
-      throw new Error(`AuthSession not found: ${previousId}`)
+    if (previous === undefined || previous.isRotated() || previous.isRevoked()) {
+      return Promise.resolve(null)
     }
     // `AuthSession.restore(...)` (не spread + `as AuthSession`): и `previous`,
     // и `next` дальше проходят через `execute()` СЛЕДУЮЩЕГО вызова, который
@@ -115,11 +117,12 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   async revokeAllByFamilyId(input: {
     tx: UnitOfWorkTx
     familyId: string
+    userId: string
     reason: RevokeReason
     now: Date
   }): Promise<number> {
-    const { familyId, reason, now } = input
-    this.familyRevokeCalls.push({ familyId, reason, now })
+    const { familyId, userId, reason, now } = input
+    this.familyRevokeCalls.push({ familyId, userId, reason, now })
     let count = 0
     for (const session of this.byId.values()) {
       if (session.familyId === familyId && session.revokedAt === null) {
@@ -137,7 +140,7 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   // DTJ-026: новые методы logout/logout-all/revoke — в тестах refresh-token
   // не используются. Noop-стабы для компиляции; реальная логика покрыта
   // `logout.use-case.spec.ts` и `revoke-session.use-case.spec.ts`.
-   
+
   async revokeOneById(_input: {
     tx: UnitOfWorkTx
     sessionId: string
@@ -165,7 +168,6 @@ class StubUsersRepository implements UsersRepository {
     this.byId.set(user.id, user)
   }
 
-   
   findByTenantAndPhone(_tenantId: string, _phoneNumber: string): Promise<User | null> {
     return Promise.resolve(null)
   }
@@ -174,22 +176,19 @@ class StubUsersRepository implements UsersRepository {
     return Promise.resolve(this.byId.get(id) ?? null)
   }
 
-   
   create(_input: CreateUserInput): Promise<User> {
     throw new Error('not used in refresh-token tests')
   }
 
-   
   findOrCreateByTenantAndPhone(_input: CreateUserInput): Promise<User> {
     throw new Error('not used in refresh-token tests')
   }
 
-  // [Task 5] Глобальный поиск по phone — заглушка для refresh-token тестов.
-  findActiveByPhone(_phoneNumber: string): Promise<User | null> {
-    return Promise.resolve(null)
+  findActiveByIdForShare(id: string, _tx: UnitOfWorkTx): Promise<User | null> {
+    const user = this.byId.get(id)
+    return Promise.resolve(user?.isActive === true && user.deletedAt === null ? user : null)
   }
 
-   
   update(_id: string, _patch: never): Promise<User> {
     throw new Error('not used in refresh-token tests')
   }
@@ -244,7 +243,6 @@ class NoopUnitOfWork implements UnitOfWorkPort {
   // Тип `run<T>(...)` — generic. Чтобы вывести T из callback в stub,
   // мы явно кастим callback к ожидаемой форме.
   async run<T>(callback: Parameters<UnitOfWorkPort['run']>[0]): Promise<T> {
-     
     return (callback as (tx: UnitOfWorkTx) => Promise<T>)(null)
   }
 }
@@ -395,6 +393,7 @@ describe('RefreshTokenUseCase (DTJ-025, SRS-API-026/027/028)', () => {
     // ВСЯ family отозвана
     expect(bundle.sessions.familyRevokeCalls).toHaveLength(1)
     expect(bundle.sessions.familyRevokeCalls[0]?.familyId).toBe(FAMILY_ID)
+    expect(bundle.sessions.familyRevokeCalls[0]?.userId).toBe(USER_ID)
     expect(bundle.sessions.familyRevokeCalls[0]?.reason).toBe('reuse_detected')
     // warn-лог содержит userId/sessionFamilyId/ipAddress (DoD п.4)
     expect(bundle.logger.warnCalls).toHaveLength(1)
@@ -511,5 +510,42 @@ describe('RefreshTokenUseCase (DTJ-025, SRS-API-026/027/028)', () => {
     if (reuse3.ok) return
     expect(reuse3.error).toBeInstanceOf(RefreshTokenInvalidError)
     expect(reuse3.error).not.toBeInstanceOf(RefreshTokenReuseDetectedError)
+  })
+
+  it('7. заблокированный пользователь → RefreshTokenInvalidError, новой сессии и JWT нет', async () => {
+    bundle.sessions.seed(makeSession())
+    bundle.users.seed({ ...makeUser(), isActive: false })
+    const result = await bundle.useCase.execute({ refreshToken: ORIGINAL_TOKEN, ipAddress: IP })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toBeInstanceOf(RefreshTokenInvalidError)
+    expect(bundle.sessions.rotationCalls).toHaveLength(0)
+    expect(bundle.jwt.callCount).toBe(0)
+  })
+
+  it('8. звено параллельно ротировал другой запрос → REUSE_DETECTED, family отозвана, JWT не выдан', async () => {
+    bundle.sessions.seed(makeSession())
+    bundle.sessions.beforeRotation = () => {
+      bundle.sessions.seed(makeSession({ rotatedAt: NOW }))
+    }
+    const result = await bundle.useCase.execute({ refreshToken: ORIGINAL_TOKEN, ipAddress: IP })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toBeInstanceOf(RefreshTokenReuseDetectedError)
+    expect(bundle.sessions.familyRevokeCalls).toHaveLength(1)
+    expect(bundle.jwt.callCount).toBe(0)
+  })
+
+  it('9. звено параллельно отозвал logout → RefreshTokenInvalidError без reuse-алерта', async () => {
+    bundle.sessions.seed(makeSession())
+    bundle.sessions.beforeRotation = () => {
+      bundle.sessions.seed(makeSession({ revokedAt: NOW, revokeReason: 'user_logout' }))
+    }
+    const result = await bundle.useCase.execute({ refreshToken: ORIGINAL_TOKEN, ipAddress: IP })
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toBeInstanceOf(RefreshTokenInvalidError)
+    expect(bundle.sessions.familyRevokeCalls).toHaveLength(0)
+    expect(bundle.logger.warnCalls).toHaveLength(0)
   })
 })

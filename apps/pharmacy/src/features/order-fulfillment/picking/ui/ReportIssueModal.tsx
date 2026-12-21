@@ -22,24 +22,43 @@ export const ReportIssueModal = ({ orderId, itemId, onClose }: ReportIssueModalP
     if (reason === null) return
     const trimmedNote = note.trim()
     reportIssue.mutate(
-      { itemId, reason, idempotencyKey: crypto.randomUUID(), ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}) },
+      {
+        itemId,
+        reason,
+        idempotencyKey: crypto.randomUUID(),
+        ...(trimmedNote.length > 0 ? { note: trimmedNote } : {}),
+      },
       { onSuccess: onClose },
     )
   }
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-ink/60 p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="report-issue-title" data-testid="report-issue-modal" className="flex w-full max-w-sm flex-col gap-3 rounded-md bg-surface p-4">
-        <p id="report-issue-title" className="text-sm font-semibold text-ink">{t('pharmacy.picking.report_issue.title')}</p>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="report-issue-title"
+        data-testid="report-issue-modal"
+        className="flex w-full max-w-sm flex-col gap-3 rounded-md bg-surface p-4"
+      >
+        <p id="report-issue-title" className="text-sm font-semibold text-ink">
+          {t('pharmacy.picking.report_issue.title')}
+        </p>
 
-        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t('pharmacy.picking.report_issue.reason_label')}>
+        <div
+          className="flex flex-wrap gap-2"
+          role="radiogroup"
+          aria-label={t('pharmacy.picking.report_issue.reason_label')}
+        >
           {REPORT_ITEM_ISSUE_REASON_VALUES.map((value) => (
             <button
               key={value}
               type="button"
               role="radio"
               aria-checked={reason === value}
-              onClick={() => { setReason(value) }}
+              onClick={() => {
+                setReason(value)
+              }}
               data-testid={`report-issue-reason-${value}`}
               className={`min-h-[48px] rounded-full border px-3 text-sm font-medium ${
                 reason === value ? 'border-brand-primary bg-brand-primary text-white' : 'border-line text-ink'
@@ -54,7 +73,9 @@ export const ReportIssueModal = ({ orderId, itemId, onClose }: ReportIssueModalP
           {t('pharmacy.picking.report_issue.note_label')}
           <textarea
             value={note}
-            onChange={(event) => { setNote(event.target.value) }}
+            onChange={(event) => {
+              setNote(event.target.value)
+            }}
             data-testid="report-issue-note"
             rows={2}
             className="rounded-md border border-line px-2 py-1 text-sm text-ink"
@@ -75,7 +96,9 @@ export const ReportIssueModal = ({ orderId, itemId, onClose }: ReportIssueModalP
             data-testid="report-issue-submit"
             className="min-h-[56px] flex-1 rounded-md bg-brand-danger px-3 text-sm font-semibold text-white disabled:opacity-50"
           >
-            {reportIssue.isPending ? t('pharmacy.picking.report_issue.submit_pending') : t('pharmacy.picking.report_issue.submit')}
+            {reportIssue.isPending
+              ? t('pharmacy.picking.report_issue.submit_pending')
+              : t('pharmacy.picking.report_issue.submit')}
           </button>
           <button
             type="button"

@@ -1,31 +1,13 @@
 /**
- * `AllExceptionsFilter` (EP-01, DTJ-018 + DTJ-029) — глобальный exception filter.
+ * `AllExceptionsFilter` — единственный глобальный exception filter: маппит `DomainError` в HTTP `ErrorEnvelope`
+ * (`{ error: { code, message, details } }`), контроллеры просто делают `throw result.error`.
  *
- * Единая точка маппинга `DomainError` → HTTP `ErrorEnvelope` (`{ error: { code,
- * message, details } }`). Каждый контроллер может спокойно `throw result.error` —
- * фильтр перехватывает и формирует ответ.
+ * Статус берётся из `ERROR_HTTP_STATUS` (`@dorutj/contracts`); `Record<ErrorCode, number>` гарантирует статус для каждого кода.
+ * Прочие исключения (`TypeError`, `Error`) → `500 INTERNAL_ERROR`: наружу уходит только `requestId`, stack trace не попадает в HTTP.
  *
- * Источник истины для маппинга `ErrorCode → HTTP-статус` — `ERROR_HTTP_STATUS`
- * из `@dorutj/contracts` (DTJ-005). `Record<ErrorCode, number>` гарантирует
- * компилятором, что статус указан для КАЖДОГО кода.
- *
- * Не-`DomainError` исключения (`TypeError`, `Error` от плохого use case'а)
- * маппятся в `500 INTERNAL_ERROR`: наружу уходит только `requestId` (по нему ops
- * находит запись в логе), stack trace в HTTP не попадает никогда.
- *
- * **Это ЕДИНСТВЕННЫЙ фильтр приложения.** Раньше рядом были зарегистрированы ещё два —
- * `DomainExceptionFilter` (`@Catch(DomainError)`) и `TransportExceptionFilter` (`@Catch()`)
- * через `APP_FILTER` в `app.module.ts`. Оба были НЕДОСТИЖИМЫ: NestJS отдаёт исключение первому
- * подходящему фильтру, и им всегда оказывался этот. Доказано интеграционно —
- * `test/integration/auth/cross-tenant-leakage.spec.ts` получает `403 CROSS_TENANT_ACCESS_DENIED`,
- * тогда как `TransportExceptionFilter` на том же исключении отдал бы `401 UNAUTHENTICATED`.
- * Их юнит-тесты при этом были зелёными и описывали поведение, которого не видел ни один клиент, —
- * то есть работали ловушкой: правка «фильтра ошибок» ничего не меняла в проде. Удалены
- * (решение CTO, волна 6); из `DomainExceptionFilter` сюда перенесена маскировка статуса 500.
- *
- * Регистрация:
- *   `app.useGlobalFilters(new AllExceptionsFilter())` в main.ts и в тестовых харнессах
- *   (`test/integration/.../test-app.ts`) — НЕ через `APP_FILTER`.
+ * Фильтр должен оставаться единственным: Nest отдаёт исключение первому подходящему, и второй фильтр был бы недостижим,
+ * а его юнит-тесты описывали бы поведение, которого не видит клиент (`test/integration/auth/cross-tenant-leakage.spec.ts`).
+ * Регистрация — `app.useGlobalFilters(new AllExceptionsFilter())` в `main.ts` и тестовых харнессах, не через `APP_FILTER`.
  */
 import {
   ArgumentsHost,

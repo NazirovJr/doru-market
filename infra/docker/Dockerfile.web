@@ -1,17 +1,21 @@
 # syntax=docker/dockerfile:1
 #
-# DoruTJ — multi-stage образ для SPA-приложений (DTJ-412, SRS-NFR-050).
-# Параметризован ARG APP — ОДИН Dockerfile для web/admin/pharmacy/courier (Charter: без SSR,
-# финальная стадия — статика за Nginx). На момент DTJ-412 (волна 1) реально существует только
-# apps/web (см. риски тикета) — apps/admin/pharmacy/courier появятся в последующих волнах,
-# используют этот же Dockerfile без изменений (только другое значение --build-arg APP).
+# Образ SPA-приложения (web/admin/pharmacy): сборка Vite, затем статика за nginx. Приложение
+# выбирается ARG APP, контекст сборки — корень монорепозитория.
+#
+# VITE_API_BASE_URL вшивается в бандл при сборке и должен быть origin БЕЗ суффикса /api:
+# клиенты сами добавляют путь вида /api/v1/... Compose передаёт origin граничного nginx для
+# каждого приложения (same-origin, nginx проксирует /api/ на api).
 
 # pnpm 11.23 требует Node >=22.13; ставится через npm — corepack не проходит проверку подписи реестра.
 FROM node:22.13.0-slim AS build
 ARG APP
-# Обязателен для сборки apps/web (vite.config.ts падает без него); для выката передавать --build-arg.
-ARG VITE_API_BASE_URL=http://localhost:3000
+# apps/web падает на сборке без этой переменной.
+ARG VITE_API_BASE_URL=http://localhost
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
+# Слаг тенанта для стенда без своих доменов (Host localhost не резолвит тенанта). В проде пусто.
+ARG VITE_TENANT_SLUG=
+ENV VITE_TENANT_SLUG=${VITE_TENANT_SLUG}
 WORKDIR /app
 RUN npm install --global pnpm@11.23.0
 COPY . .

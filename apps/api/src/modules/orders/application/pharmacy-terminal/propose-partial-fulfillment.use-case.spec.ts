@@ -7,17 +7,28 @@
 import { randomUUID } from 'node:crypto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { isOk } from '@dorutj/domain-kernel'
-import { BusinessRuleViolationError, ForbiddenError, NotFoundError, PendingCustomerConfirmationError } from '@dorutj/contracts'
+import {
+  BusinessRuleViolationError,
+  ForbiddenError,
+  NotFoundError,
+  PendingCustomerConfirmationError,
+} from '@dorutj/contracts'
 import type { Clock } from '@/shared-kernel/application/ports/clock.port.js'
 import type { IdGenerator } from '@/shared-kernel/application/ports/id-generator.port.js'
 import { InMemoryOrderRepository } from '@/modules/orders/testing/fixtures/in-memory-order-repository.fixture.js'
-import { validOrderCreateCommand, validOrderItemCommand } from '@/modules/orders/testing/fixtures/order-create-command.fixture.js'
+import {
+  validOrderCreateCommand,
+  validOrderItemCommand,
+} from '@/modules/orders/testing/fixtures/order-create-command.fixture.js'
 import { Order } from '@/modules/orders/domain/order.entity.js'
 import type { OrderItemSnapshot } from '@/modules/orders/domain/order-item.entity.js'
 import type { OrdersUnitOfWorkPort } from '@/modules/orders/application/ports/unit-of-work.port.js'
 import type { OrdersOutboxPort } from '@/modules/orders/application/ports/orders-outbox.port.js'
 import type { TenancyFacadePort } from '@/modules/orders/application/ports/tenancy-facade.port.js'
-import type { CatalogFacadePort, MedicineOrderSnapshot } from '@/modules/orders/application/ports/catalog-facade.port.js'
+import type {
+  CatalogFacadePort,
+  MedicineOrderSnapshot,
+} from '@/modules/orders/application/ports/catalog-facade.port.js'
 import type {
   CreatePartialFulfillmentRequestInput,
   PartialFulfillmentRequestRecord,
@@ -27,7 +38,10 @@ import type {
   PartialFulfillmentTimeoutQueuePort,
   SchedulePartialFulfillmentTimeoutInput,
 } from '@/modules/orders/application/ports/partial-fulfillment-timeout-queue.port.js'
-import { ProposePartialFulfillmentUseCase, type ProposePartialFulfillmentActor } from './propose-partial-fulfillment.use-case.js'
+import {
+  ProposePartialFulfillmentUseCase,
+  type ProposePartialFulfillmentActor,
+} from './propose-partial-fulfillment.use-case.js'
 
 const NOW = new Date('2026-09-16T12:00:00.000Z')
 const TENANT_ID = 'tenant-1'
@@ -56,14 +70,24 @@ class SequentialIdGenerator implements IdGenerator {
   }
 }
 
-const PHARMACIST_OWN: ProposePartialFulfillmentActor = { userId: 'pharmacist-1', role: 'pharmacist', tenantId: TENANT_ID, pharmacyId: PHARMACY_ID }
+const PHARMACIST_OWN: ProposePartialFulfillmentActor = {
+  userId: 'pharmacist-1',
+  role: 'pharmacist',
+  tenantId: TENANT_ID,
+  pharmacyId: PHARMACY_ID,
+}
 const PHARMACIST_OTHER: ProposePartialFulfillmentActor = {
   userId: 'pharmacist-2',
   role: 'pharmacist',
   tenantId: TENANT_ID,
   pharmacyId: 'pharmacy-2',
 }
-const PHARMACY_ADMIN: ProposePartialFulfillmentActor = { userId: 'admin-1', role: 'pharmacy_admin', tenantId: TENANT_ID, pharmacyId: PHARMACY_ID }
+const PHARMACY_ADMIN: ProposePartialFulfillmentActor = {
+  userId: 'admin-1',
+  role: 'pharmacy_admin',
+  tenantId: TENANT_ID,
+  pharmacyId: PHARMACY_ID,
+}
 
 /** Заказ на 2 позиции — `unitPrice=10_000, quantity=2` каждая (см. `validOrderItemCommand`), т.е. `totalPrice=20_000` на позицию. */
 function makeTwoItemOrder(): Order {
@@ -71,7 +95,10 @@ function makeTwoItemOrder(): Order {
     validOrderCreateCommand({
       tenantId: TENANT_ID,
       pharmacyId: PHARMACY_ID,
-      items: [validOrderItemCommand({ pharmacyId: PHARMACY_ID }), validOrderItemCommand({ pharmacyId: PHARMACY_ID })],
+      items: [
+        validOrderItemCommand({ pharmacyId: PHARMACY_ID }),
+        validOrderItemCommand({ pharmacyId: PHARMACY_ID }),
+      ],
     }),
   )
   if (!isOk(created)) throw new Error('fixture: expected Ok')
@@ -96,8 +123,12 @@ interface Harness {
   readonly appendAll: ReturnType<typeof vi.fn<OrdersOutboxPort['appendAll']>>
   readonly schedule: ReturnType<typeof vi.fn<PartialFulfillmentTimeoutQueuePort['schedule']>>
   readonly createRequest: ReturnType<typeof vi.fn<PartialFulfillmentRequestRepositoryPort['create']>>
-  readonly getTimeoutMinutes: ReturnType<typeof vi.fn<TenancyFacadePort['getPartialFulfillmentConfirmationTimeoutMinutes']>>
-  readonly findLatestByOrderId: ReturnType<typeof vi.fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>>
+  readonly getTimeoutMinutes: ReturnType<
+    typeof vi.fn<TenancyFacadePort['getPartialFulfillmentConfirmationTimeoutMinutes']>
+  >
+  readonly findLatestByOrderId: ReturnType<
+    typeof vi.fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>
+  >
 }
 
 function toRecord(input: CreatePartialFulfillmentRequestInput): PartialFulfillmentRequestRecord {
@@ -115,6 +146,7 @@ function makeHarness(): Harness {
     resolveCommissionRate: vi.fn(),
     getCodLimitDiram: vi.fn(),
     getEnabledPaymentMethods: vi.fn(),
+    getBrandName: vi.fn(),
     getPickupSlaMinutes: vi.fn(),
     getPickupSlaBufferMinutes: vi.fn(),
     getPartialFulfillmentConfirmationTimeoutMinutes: getTimeoutMinutes,
@@ -122,14 +154,19 @@ function makeHarness(): Harness {
     getHandoverOtpRegenerateMinIntervalSeconds: vi.fn(),
   }
   const catalogFacade: CatalogFacadePort = {
-    getMedicineSnapshot: vi.fn<CatalogFacadePort['getMedicineSnapshot']>().mockResolvedValue(new Map<string, MedicineOrderSnapshot>()),
+    getMedicineSnapshot: vi
+      .fn<CatalogFacadePort['getMedicineSnapshot']>()
+      .mockResolvedValue(new Map<string, MedicineOrderSnapshot>()),
+    getPharmacyUnitPrices: vi.fn(),
     getSubstanceSet: vi.fn(),
     resolveMedicineIdByBarcode: vi.fn(),
   }
-  const createRequest = vi.fn<PartialFulfillmentRequestRepositoryPort['create']>().mockImplementation((input) =>
-    Promise.resolve(toRecord(input)),
-  )
-  const findLatestByOrderId = vi.fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>().mockResolvedValue(null)
+  const createRequest = vi
+    .fn<PartialFulfillmentRequestRepositoryPort['create']>()
+    .mockImplementation((input) => Promise.resolve(toRecord(input)))
+  const findLatestByOrderId = vi
+    .fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>()
+    .mockResolvedValue(null)
   const requestRepository: PartialFulfillmentRequestRepositoryPort = {
     create: createRequest,
     findById: vi.fn(),
@@ -162,7 +199,11 @@ describe('ProposePartialFulfillmentUseCase — успешный путь (SRS-PH
     const order = withItemStatuses(makeTwoItemOrder(), ['scanned_ok', 'unavailable'])
     repo.seed(order)
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
     expect(result.status).toBe('awaiting_customer')
     expect(result.orderId).toBe(order.id)
@@ -172,7 +213,11 @@ describe('ProposePartialFulfillmentUseCase — успешный путь (SRS-PH
     expect(result.itemsSnapshot).toHaveLength(1)
     expect(result.itemsSnapshot[0]?.reason).toBe('out_of_stock')
     expect(createRequest).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ idempotencyKey: IDEMPOTENCY_KEY, orderId: order.id, refundAmountDiram: 20_000n }),
+      expect.objectContaining({
+        idempotencyKey: IDEMPOTENCY_KEY,
+        orderId: order.id,
+        refundAmountDiram: 20_000n,
+      }),
       undefined,
     )
   })
@@ -193,7 +238,11 @@ describe('ProposePartialFulfillmentUseCase — успешный путь (SRS-PH
     const order = withItemStatuses(makeTwoItemOrder(), ['unavailable', 'unavailable'])
     repo.seed(order)
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
     expect(result.itemsTotalAfterDiram).toBe(0n)
     expect(result.refundAmountDiram).toBe(40_000n)
@@ -205,9 +254,17 @@ describe('ProposePartialFulfillmentUseCase — успешный путь (SRS-PH
     const order = withItemStatuses(makeTwoItemOrder(), ['scanned_ok', 'unavailable'])
     repo.seed(order)
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
-    const expected: SchedulePartialFulfillmentTimeoutInput = { requestId: result.id, tenantId: TENANT_ID, timeoutMinutes: TIMEOUT_MINUTES }
+    const expected: SchedulePartialFulfillmentTimeoutInput = {
+      requestId: result.id,
+      tenantId: TENANT_ID,
+      timeoutMinutes: TIMEOUT_MINUTES,
+    }
     expect(schedule).toHaveBeenCalledExactlyOnceWith(expected)
   })
 
@@ -216,7 +273,11 @@ describe('ProposePartialFulfillmentUseCase — успешный путь (SRS-PH
     const order = withItemStatuses(makeTwoItemOrder(), ['scanned_ok', 'unavailable'])
     repo.seed(order)
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
     expect(appendAll).toHaveBeenCalledExactlyOnceWith(
       TENANT_ID,
@@ -319,7 +380,11 @@ describe('ProposePartialFulfillmentUseCase — гейт против дубля 
       respondedAt: NOW,
     })
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
     expect(result.status).toBe('awaiting_customer')
     expect(createRequest).toHaveBeenCalledOnce()
@@ -340,7 +405,11 @@ describe('ProposePartialFulfillmentUseCase — авторизация и сущ�
     repo.seed(order)
 
     await expect(
-      useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: { ...PHARMACIST_OWN, tenantId: 'tenant-2' } }),
+      useCase.execute({
+        orderId: order.id,
+        idempotencyKey: IDEMPOTENCY_KEY,
+        actor: { ...PHARMACIST_OWN, tenantId: 'tenant-2' },
+      }),
     ).rejects.toBeInstanceOf(NotFoundError)
   })
 
@@ -363,7 +432,11 @@ describe('ProposePartialFulfillmentUseCase — снэпшот названия �
     const unavailableItem = order.items[1]
     if (unavailableItem === undefined) throw new Error('fixture: expected item')
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
     expect(result.itemsSnapshot[0]?.medicineName).toBe(unavailableItem.medicineId)
   })
@@ -379,6 +452,7 @@ describe('ProposePartialFulfillmentUseCase — снэпшот названия �
       resolveCommissionRate: vi.fn(),
       getCodLimitDiram: vi.fn(),
       getEnabledPaymentMethods: vi.fn(),
+      getBrandName: vi.fn(),
       getPickupSlaMinutes: vi.fn(),
       getPickupSlaBufferMinutes: vi.fn(),
       getPartialFulfillmentConfirmationTimeoutMinutes: vi.fn().mockResolvedValue(TIMEOUT_MINUTES),
@@ -388,7 +462,13 @@ describe('ProposePartialFulfillmentUseCase — снэпшот названия �
     const snapshotMap = new Map<string, MedicineOrderSnapshot>([
       [
         unavailableItem.medicineId,
-        { medicineId: unavailableItem.medicineId, tradeName: 'Panadol', unitPriceDiram: 1_000n, isPrescriptionRequired: false, controlCategory: 'none' },
+        {
+          medicineId: unavailableItem.medicineId,
+          tradeName: 'Panadol',
+          unitPriceDiram: 1_000n,
+          isPrescriptionRequired: false,
+          controlCategory: 'none',
+        },
       ],
     ])
     const catalogFacade: CatalogFacadePort = {
@@ -396,12 +476,18 @@ describe('ProposePartialFulfillmentUseCase — снэпшот названия �
       getSubstanceSet: vi.fn(),
     } as unknown as CatalogFacadePort
     const requestRepository: PartialFulfillmentRequestRepositoryPort = {
-      create: vi.fn().mockImplementation((input: CreatePartialFulfillmentRequestInput) => Promise.resolve(toRecord(input))),
+      create: vi
+        .fn()
+        .mockImplementation((input: CreatePartialFulfillmentRequestInput) =>
+          Promise.resolve(toRecord(input)),
+        ),
       findById: vi.fn(),
       findLatestByOrderId: vi.fn(),
       transitionStatus: vi.fn(),
     }
-    const timeoutQueue: PartialFulfillmentTimeoutQueuePort = { schedule: vi.fn().mockResolvedValue(undefined) }
+    const timeoutQueue: PartialFulfillmentTimeoutQueuePort = {
+      schedule: vi.fn().mockResolvedValue(undefined),
+    }
     const useCase = new ProposePartialFulfillmentUseCase(
       repo,
       new PassthroughUnitOfWork(),
@@ -414,7 +500,11 @@ describe('ProposePartialFulfillmentUseCase — снэпшот названия �
       new SequentialIdGenerator(),
     )
 
-    const result = await useCase.execute({ orderId: order.id, idempotencyKey: IDEMPOTENCY_KEY, actor: PHARMACIST_OWN })
+    const result = await useCase.execute({
+      orderId: order.id,
+      idempotencyKey: IDEMPOTENCY_KEY,
+      actor: PHARMACIST_OWN,
+    })
 
     expect(result.itemsSnapshot[0]?.medicineName).toBe('Panadol')
   })

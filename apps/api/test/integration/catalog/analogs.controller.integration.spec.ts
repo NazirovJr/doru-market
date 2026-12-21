@@ -68,6 +68,7 @@ import { AllExceptionsFilter } from '@/common/filters/all-exceptions.filter.js'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { AppConfigModule } from '@/config/config.module.js'
 import { CatalogModule } from '@/modules/catalog/catalog.module.js'
+import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import { SharedKernelModule } from '@/shared-kernel/shared-kernel.module.js'
 import { LoggerModule } from '@/common/logging/logger.module.js'
 import { DatabaseModule } from '@/infrastructure/database/database.module.js'
@@ -78,7 +79,10 @@ import {
   type AnalogOfferLookupInput,
   type AnalogOfferLookupPort,
 } from '@/modules/catalog/application/ports/analog-offer-lookup.port.js'
-import { seedI18nOverridesCatalog, I18N_SEED_NEUTRAL_TENANT_ID } from '@/db/seed/i18n-overrides-catalog.seed.js'
+import {
+  seedI18nOverridesCatalog,
+  I18N_SEED_NEUTRAL_TENANT_ID,
+} from '@/db/seed/i18n-overrides-catalog.seed.js'
 
 const TEST_DATABASE_URL =
   process.env.CATALOG_TEST_DATABASE_URL ??
@@ -108,7 +112,10 @@ function buildMigratorUrl(appUrl: string): string {
 }
 
 const MIGRATIONS_URL = new URL('../../../migrations/', import.meta.url)
-const MIGRATION_0024_SQL = readFileSync(new URL('0024_i18n_overrides_review_status.sql', MIGRATIONS_URL), 'utf8')
+const MIGRATION_0024_SQL = readFileSync(
+  new URL('0024_i18n_overrides_review_status.sql', MIGRATIONS_URL),
+  'utf8',
+)
 
 // Тестовая пара RS256 — тот же приём files_owned-изоляции, что
 // `catalog-read-endpoints.integration.spec.ts` (CatalogModule импортирует AuthModule транзитивно).
@@ -249,7 +256,9 @@ class FakeAnalogOfferLookupAdapter implements AnalogOfferLookupPort {
     this.offersByMedicineId.clear()
   }
 
-  getOffersForMedicines(input: AnalogOfferLookupInput): Promise<ReadonlyMap<string, readonly PharmacyOfferPublic[]>> {
+  getOffersForMedicines(
+    input: AnalogOfferLookupInput,
+  ): Promise<ReadonlyMap<string, readonly PharmacyOfferPublic[]>> {
     const result = new Map<string, readonly PharmacyOfferPublic[]>()
     for (const id of input.medicineIds) {
       const offers = this.offersByMedicineId.get(id)
@@ -280,6 +289,7 @@ async function createRealCatalogApp(fakeOfferLookup: FakeAnalogOfferLookupAdapte
       DatabaseModule,
       RedisModule,
       FixedTenantContextModule,
+      InventoryModule,
       CatalogModule,
     ],
   })
@@ -315,213 +325,260 @@ const PHARMACY_REF = '00000000-0000-4000-8000-0000000000c1'
 const PHARMACY_OTC = '00000000-0000-4000-8000-0000000000c2'
 const PHARMACY_RX = '00000000-0000-4000-8000-0000000000c3'
 
-describe.skipIf(!postgresAvailable || !migratorAvailable)('AnalogsController — GET /api/v1/medicines/:id/analogs (integration, DTJ-102)', () => {
-  let pool: Pool
-  let db: NodePgDatabase
-  let migratorPool: Pool
-  let fakeOfferLookup: FakeAnalogOfferLookupAdapter
-  let ctx: TestContext | undefined
-  let categoryId: number
+describe.skipIf(!postgresAvailable || !migratorAvailable)(
+  'AnalogsController — GET /api/v1/medicines/:id/analogs (integration, DTJ-102)',
+  () => {
+    let pool: Pool
+    let db: NodePgDatabase
+    let migratorPool: Pool
+    let fakeOfferLookup: FakeAnalogOfferLookupAdapter
+    let ctx: TestContext | undefined
+    let categoryId: number
 
-  beforeAll(async () => {
-    pool = new Pool({ connectionString: TEST_DATABASE_URL })
-    db = drizzle(pool)
-    migratorPool = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
-    // DDL — под ролью-владельцем объектов `public` (`dorutj_migrator`), не под `test`
-    // (см. блок «ИСПРАВЛЕНО» у объявления MIGRATOR_DATABASE_URL). Прямое исполнение SQL
-    // миграции (не бухгалтерский `migrate()`) — остальное обоснование см. JSDoc файла.
-    await migratorPool.query(MIGRATION_0024_SQL)
-    // DTJ-103: контент дисклеймера — тот же путь, что боевой `pnpm db:seed` (см. его JSDoc).
-    // Сид — DML, остаётся под `test` (`db`), как и раньше.
-    await seedI18nOverridesCatalog(db)
-  })
-
-  afterAll(async () => {
-    await pool.end().catch(() => undefined)
-    await migratorPool.end().catch(() => undefined)
-  })
-
-  afterEach(async () => {
-    if (ctx) await ctx.close()
-    ctx = undefined
-    // Убирает мусор и после ПОСЛЕДНЕГО теста файла (иначе beforeEach следующего запуска
-    // чистит его, но между прогонами в БД остаются посторонние строки) — тот же приём,
-    // что `postgres-pharmacy-map.adapter.integration.spec.ts` (cleanupOwnRows в обоих хуках).
-    await cleanupOwnRows()
-  })
-
-  beforeEach(async () => {
-    fakeOfferLookup = new FakeAnalogOfferLookupAdapter()
-    await cleanupOwnRows()
-    categoryId = await seedCategory()
-    await seedSubstance(SUBSTANCE_ID, 'Paracetamol')
-    await seedSubstance(NO_ANALOGS_SUBSTANCE_ID, 'UniqueSubstanceEP07')
-    await seedMedicine({
-      id: REFERENCE_ID,
-      tradeName: 'Reference-EP07',
-      isPrescriptionRequired: false,
-      substanceId: SUBSTANCE_ID,
+    beforeAll(async () => {
+      pool = new Pool({ connectionString: TEST_DATABASE_URL })
+      db = drizzle(pool)
+      migratorPool = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
+      // DDL — под ролью-владельцем объектов `public` (`dorutj_migrator`), не под `test`
+      // (см. блок «ИСПРАВЛЕНО» у объявления MIGRATOR_DATABASE_URL). Прямое исполнение SQL
+      // миграции (не бухгалтерский `migrate()`) — остальное обоснование см. JSDoc файла.
+      await migratorPool.query(MIGRATION_0024_SQL)
+      // DTJ-103: контент дисклеймера — тот же путь, что боевой `pnpm db:seed` (см. его JSDoc).
+      // Сид — DML, остаётся под `test` (`db`), как и раньше.
+      await seedI18nOverridesCatalog(db)
     })
-    await seedMedicine({
-      id: ANALOG_OTC_ID,
-      tradeName: 'Analog-OTC-EP07',
-      isPrescriptionRequired: false,
-      substanceId: SUBSTANCE_ID,
-    })
-    await seedMedicine({
-      id: ANALOG_RX_ID,
-      tradeName: 'Analog-RX-EP07',
-      isPrescriptionRequired: true,
-      substanceId: SUBSTANCE_ID,
-    })
-    await seedMedicine({
-      id: NO_ANALOGS_MEDICINE_ID,
-      tradeName: 'Solo-EP07',
-      isPrescriptionRequired: false,
-      substanceId: NO_ANALOGS_SUBSTANCE_ID,
-    })
-  })
 
-  async function cleanupOwnRows(): Promise<void> {
-    await pool.query('DELETE FROM medicine_substances WHERE medicine_id = ANY($1::uuid[])', [
-      [REFERENCE_ID, ANALOG_OTC_ID, ANALOG_RX_ID, NO_ANALOGS_MEDICINE_ID],
-    ])
-    await pool.query('DELETE FROM medicines WHERE id = ANY($1::uuid[])', [
-      [REFERENCE_ID, ANALOG_OTC_ID, ANALOG_RX_ID, NO_ANALOGS_MEDICINE_ID],
-    ])
-    await pool.query('DELETE FROM substances WHERE id = ANY($1::uuid[])', [[SUBSTANCE_ID, NO_ANALOGS_SUBSTANCE_ID]])
-    await pool.query('DELETE FROM categories WHERE slug = $1', [CATEGORY_SLUG])
-  }
+    afterAll(async () => {
+      await pool.end().catch(() => undefined)
+      await migratorPool.end().catch(() => undefined)
+    })
 
-  async function seedCategory(): Promise<number> {
-    const result = await pool.query<{ id: number }>(
-      `INSERT INTO categories (slug, name_tj, name_ru, name_en, commission_category, sort_order, is_active)
+    afterEach(async () => {
+      if (ctx) await ctx.close()
+      ctx = undefined
+      // Убирает мусор и после ПОСЛЕДНЕГО теста файла (иначе beforeEach следующего запуска
+      // чистит его, но между прогонами в БД остаются посторонние строки) — тот же приём,
+      // что `postgres-pharmacy-map.adapter.integration.spec.ts` (cleanupOwnRows в обоих хуках).
+      await cleanupOwnRows()
+    })
+
+    beforeEach(async () => {
+      fakeOfferLookup = new FakeAnalogOfferLookupAdapter()
+      await cleanupOwnRows()
+      categoryId = await seedCategory()
+      await seedSubstance(SUBSTANCE_ID, 'ParacetamolAnalogsSpecEP07')
+      await seedSubstance(NO_ANALOGS_SUBSTANCE_ID, 'UniqueSubstanceEP07')
+      await seedMedicine({
+        id: REFERENCE_ID,
+        tradeName: 'Reference-EP07',
+        isPrescriptionRequired: false,
+        substanceId: SUBSTANCE_ID,
+      })
+      await seedMedicine({
+        id: ANALOG_OTC_ID,
+        tradeName: 'Analog-OTC-EP07',
+        isPrescriptionRequired: false,
+        substanceId: SUBSTANCE_ID,
+      })
+      await seedMedicine({
+        id: ANALOG_RX_ID,
+        tradeName: 'Analog-RX-EP07',
+        isPrescriptionRequired: true,
+        substanceId: SUBSTANCE_ID,
+      })
+      await seedMedicine({
+        id: NO_ANALOGS_MEDICINE_ID,
+        tradeName: 'Solo-EP07',
+        isPrescriptionRequired: false,
+        substanceId: NO_ANALOGS_SUBSTANCE_ID,
+      })
+    })
+
+    async function cleanupOwnRows(): Promise<void> {
+      await pool.query('DELETE FROM medicine_substances WHERE medicine_id = ANY($1::uuid[])', [
+        [REFERENCE_ID, ANALOG_OTC_ID, ANALOG_RX_ID, NO_ANALOGS_MEDICINE_ID],
+      ])
+      await pool.query('DELETE FROM medicines WHERE id = ANY($1::uuid[])', [
+        [REFERENCE_ID, ANALOG_OTC_ID, ANALOG_RX_ID, NO_ANALOGS_MEDICINE_ID],
+      ])
+      await pool.query('DELETE FROM substances WHERE id = ANY($1::uuid[])', [
+        [SUBSTANCE_ID, NO_ANALOGS_SUBSTANCE_ID],
+      ])
+      await pool.query('DELETE FROM categories WHERE slug = $1', [CATEGORY_SLUG])
+    }
+
+    async function seedCategory(): Promise<number> {
+      const result = await pool.query<{ id: number }>(
+        `INSERT INTO categories (slug, name_tj, name_ru, name_en, commission_category, sort_order, is_active)
        VALUES ($1, 'тадж', 'рус', 'en', 'otc', 0, true) RETURNING id`,
-      [CATEGORY_SLUG],
-    )
-    const row = result.rows[0]
-    if (row === undefined) throw new Error('seedCategory: no row returned')
-    return row.id
-  }
+        [CATEGORY_SLUG],
+      )
+      const row = result.rows[0]
+      if (row === undefined) throw new Error('seedCategory: no row returned')
+      return row.id
+    }
 
-  async function seedSubstance(id: string, innName: string): Promise<void> {
-    await pool.query('INSERT INTO substances (id, inn_name) VALUES ($1, $2)', [id, innName])
-  }
+    async function seedSubstance(id: string, innName: string): Promise<void> {
+      await pool.query('INSERT INTO substances (id, inn_name) VALUES ($1, $2)', [id, innName])
+    }
 
-  async function seedMedicine(opts: {
-    id: string
-    tradeName: string
-    isPrescriptionRequired: boolean
-    substanceId: string
-  }): Promise<void> {
-    await pool.query(
-      `INSERT INTO medicines
+    async function seedMedicine(opts: {
+      id: string
+      tradeName: string
+      isPrescriptionRequired: boolean
+      substanceId: string
+    }): Promise<void> {
+      await pool.query(
+        `INSERT INTO medicines
          (id, trade_name, inn_name, category_id, dosage_form, dosage_form_class, dosage_strength,
           manufacturer_country, manufacturer_name, is_prescription_required, control_category,
           is_published, requires_cold_chain, is_globally_identifiable_by_barcode)
        VALUES ($1, $2, $3, $4, 'таблетки', 'tablet', '500 мг', 'Tajikistan', 'Test Pharma',
                $5, $6, true, false, true)`,
-      [
-        opts.id,
-        opts.tradeName,
-        `INN-${opts.tradeName}`,
-        categoryId,
-        opts.isPrescriptionRequired,
-        opts.isPrescriptionRequired ? 'prescription_only' : 'none',
-      ],
-    )
-    await pool.query(
-      'INSERT INTO medicine_substances (medicine_id, substance_id, strength_value, strength_unit) VALUES ($1, $2, 500, $3)',
-      [opts.id, opts.substanceId, 'mg'],
-    )
-  }
+        [
+          opts.id,
+          opts.tradeName,
+          `INN-${opts.tradeName}`,
+          categoryId,
+          opts.isPrescriptionRequired,
+          opts.isPrescriptionRequired ? 'prescription_only' : 'none',
+        ],
+      )
+      await pool.query(
+        'INSERT INTO medicine_substances (medicine_id, substance_id, strength_value, strength_unit) VALUES ($1, $2, 500, $3)',
+        [opts.id, opts.substanceId, 'mg'],
+      )
+    }
 
-  it('TC-CAT-015: disclaimer присутствует независимо от savingsDiram (список непуст)', async () => {
-    fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
-    fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it('TC-CAT-015: disclaimer присутствует независимо от savingsDiram (список непуст)', async () => {
+      fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
+      fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
-    expect(res.status).toBe(200)
-    const data = (res.body as { data: { disclaimer: string; items: unknown[] } }).data
-    expect(typeof data.disclaimer).toBe('string')
-    expect(data.disclaimer.length).toBeGreaterThan(0)
-    expect(data.items.length).toBeGreaterThan(0)
-  })
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
+      expect(res.status).toBe(200)
+      const data = (res.body as { data: { disclaimer: string; items: unknown[] } }).data
+      expect(typeof data.disclaimer).toBe('string')
+      expect(data.disclaimer.length).toBeGreaterThan(0)
+      expect(data.items.length).toBeGreaterThan(0)
+    })
 
-  it('TC-CAT-015: disclaimer присутствует и при ПУСТОМ списке аналогов (решение CTO D-EP07-2)', async () => {
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it('TC-CAT-015: disclaimer присутствует и при ПУСТОМ списке аналогов (решение CTO D-EP07-2)', async () => {
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NO_ANALOGS_MEDICINE_ID}/analogs`)
-    expect(res.status).toBe(200)
-    const data = (res.body as { data: { disclaimer: string; items: unknown[] } }).data
-    expect(data.items).toEqual([])
-    expect(typeof data.disclaimer).toBe('string')
-    expect(data.disclaimer.length).toBeGreaterThan(0)
-  })
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NO_ANALOGS_MEDICINE_ID}/analogs`)
+      expect(res.status).toBe(200)
+      const data = (res.body as { data: { disclaimer: string; items: unknown[] } }).data
+      expect(data.items).toEqual([])
+      expect(typeof data.disclaimer).toBe('string')
+      expect(data.disclaimer.length).toBeGreaterThan(0)
+    })
 
-  it('TC-CAT-016: isPrescriptionRequired присутствует ТОЛЬКО у Rx-элемента (микс OTC/Rx)', async () => {
-    fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
-    fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
-    fakeOfferLookup.setOffers(ANALOG_RX_ID, [offer(PHARMACY_RX, 2000)])
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it('TC-CAT-016: isPrescriptionRequired присутствует ТОЛЬКО у Rx-элемента (микс OTC/Rx)', async () => {
+      fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
+      fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
+      fakeOfferLookup.setOffers(ANALOG_RX_ID, [offer(PHARMACY_RX, 2000)])
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
-    expect(res.status).toBe(200)
-    const items = (
-      res.body as {
-        data: { items: readonly { medicineId: string; isPrescriptionRequired: boolean }[] }
-      }
-    ).data.items
-    expect(items).toHaveLength(2)
-    const otcItem = items.find((i) => i.medicineId === ANALOG_OTC_ID)
-    const rxItem = items.find((i) => i.medicineId === ANALOG_RX_ID)
-    expect(otcItem?.isPrescriptionRequired).toBe(false)
-    expect(rxItem?.isPrescriptionRequired).toBe(true)
-  })
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
+      expect(res.status).toBe(200)
+      const items = (
+        res.body as {
+          data: { items: readonly { medicineId: string; isPrescriptionRequired: boolean }[] }
+        }
+      ).data.items
+      expect(items).toHaveLength(2)
+      const otcItem = items.find((i) => i.medicineId === ANALOG_OTC_ID)
+      const rxItem = items.find((i) => i.medicineId === ANALOG_RX_ID)
+      expect(otcItem?.isPrescriptionRequired).toBe(false)
+      expect(rxItem?.isPrescriptionRequired).toBe(true)
+    })
 
-  it('savingsDiram > 0 → titleKey = catalog.analogs.title_savings', async () => {
-    fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
-    fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it('savingsDiram > 0 → titleKey = catalog.analogs.title_savings', async () => {
+      fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
+      fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
-    const data = (res.body as { data: { savingsDiram: number | null; titleKey: string } }).data
-    expect(data.savingsDiram).toBe(1200)
-    expect(data.titleKey).toBe('catalog.analogs.title_savings')
-  })
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
+      const data = (res.body as { data: { savingsDiram: number | null; titleKey: string } }).data
+      expect(data.savingsDiram).toBe(1200)
+      expect(data.titleKey).toBe('catalog.analogs.title_savings')
+    })
 
-  it('savingsDiram <= 0 (референс дешевле аналога) → titleKey = catalog.analogs.title_neutral, items непусты', async () => {
-    fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 1000)])
-    fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it('savingsDiram <= 0 (референс дешевле аналога) → titleKey = catalog.analogs.title_neutral, items непусты', async () => {
+      fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 1000)])
+      fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 1800)])
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
-    const data = (res.body as { data: { savingsDiram: number | null; titleKey: string; items: unknown[] } }).data
-    expect(data.savingsDiram).toBeNull()
-    expect(data.titleKey).toBe('catalog.analogs.title_neutral')
-    expect(data.items.length).toBeGreaterThan(0)
-  })
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}/analogs`)
+      const data = (res.body as { data: { savingsDiram: number | null; titleKey: string; items: unknown[] } })
+        .data
+      expect(data.savingsDiram).toBeNull()
+      expect(data.titleKey).toBe('catalog.analogs.title_neutral')
+      expect(data.items.length).toBeGreaterThan(0)
+    })
 
-  it.each([
-    ['en', 'This is not medical advice.'],
-    ['ru', 'Это не медицинская рекомендация.'],
-    ['tj', 'Ин тавсияи тиббӣ нест.'],
-  ] as const)('Accept-Language: %s → disclaimer на соответствующем языке', async (lang, expectedPrefix) => {
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it.each([
+      ['en', 'This is not medical advice.'],
+      ['ru', 'Это не медицинская рекомендация.'],
+      ['tj', 'Ин тавсияи тиббӣ нест.'],
+    ] as const)('Accept-Language: %s → disclaimer на соответствующем языке', async (lang, expectedPrefix) => {
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer)
-      .get(`/api/v1/medicines/${NO_ANALOGS_MEDICINE_ID}/analogs`)
-      .set('Accept-Language', lang)
-    expect(res.status).toBe(200)
-    const disclaimer = (res.body as { data: { disclaimer: string } }).data.disclaimer
-    expect(disclaimer.startsWith(expectedPrefix)).toBe(true)
-  })
+      const res = await request(ctx.httpServer)
+        .get(`/api/v1/medicines/${NO_ANALOGS_MEDICINE_ID}/analogs`)
+        .set('Accept-Language', lang)
+      expect(res.status).toBe(200)
+      const disclaimer = (res.body as { data: { disclaimer: string } }).data.disclaimer
+      expect(disclaimer.startsWith(expectedPrefix)).toBe(true)
+    })
 
-  it('несуществующий medicineId → 404', async () => {
-    ctx = await createRealCatalogApp(fakeOfferLookup)
+    it('несуществующий medicineId → 404', async () => {
+      ctx = await createRealCatalogApp(fakeOfferLookup)
 
-    const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NONEXISTENT_ID}/analogs`)
-    expect(res.status).toBe(404)
-  })
-})
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NONEXISTENT_ID}/analogs`)
+      expect(res.status).toBe(404)
+    })
+
+    it('GET /medicines/:id: офферы из порта и hasAnalogs=true (карточка не заглушка)', async () => {
+      fakeOfferLookup.setOffers(REFERENCE_ID, [offer(PHARMACY_REF, 3000)])
+      fakeOfferLookup.setOffers(ANALOG_OTC_ID, [offer(PHARMACY_OTC, 2000)])
+      ctx = await createRealCatalogApp(fakeOfferLookup)
+
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${REFERENCE_ID}`)
+      expect(res.status).toBe(200)
+      const data = (
+        res.body as { data: { offers: { pharmacyId: string; priceDiram: number }[]; hasAnalogs: boolean } }
+      ).data
+      expect(data.offers.map((o) => [o.pharmacyId, o.priceDiram])).toEqual([[PHARMACY_REF, 3000]])
+      expect(data.hasAnalogs).toBe(true)
+    })
+
+    it('GET /medicines/:id: без офферов у препарата и аналогов → offers [], hasAnalogs false', async () => {
+      ctx = await createRealCatalogApp(fakeOfferLookup)
+
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${NO_ANALOGS_MEDICINE_ID}`)
+      expect(res.status).toBe(200)
+      const data = (res.body as { data: { offers: unknown[]; hasAnalogs: boolean } }).data
+      expect(data.offers).toEqual([])
+      expect(data.hasAnalogs).toBe(false)
+    })
+
+    it.each([
+      ['несуществующий UUID v4', NONEXISTENT_ID],
+      ['nil-UUID', '00000000-0000-0000-0000-000000000000'],
+    ])('GET /medicines/:id: %s → 404, не 400', async (_name, id) => {
+      ctx = await createRealCatalogApp(fakeOfferLookup)
+
+      const res = await request(ctx.httpServer).get(`/api/v1/medicines/${id}`)
+      expect(res.status).toBe(404)
+    })
+
+    it('GET /medicines/:id: не UUID → 400', async () => {
+      ctx = await createRealCatalogApp(fakeOfferLookup)
+
+      const res = await request(ctx.httpServer).get('/api/v1/medicines/not-a-uuid')
+      expect(res.status).toBe(400)
+    })
+  },
+)

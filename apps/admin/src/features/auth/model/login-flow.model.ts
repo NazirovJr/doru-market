@@ -48,7 +48,12 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
         errorCode: null,
       }
     case 'codeMismatch':
-      return { ...state, step: 'code', attemptsLeft: Math.max(0, state.attemptsLeft - 1), errorCode: 'OTP_MISMATCH' }
+      return {
+        ...state,
+        step: 'code',
+        attemptsLeft: Math.max(0, state.attemptsLeft - 1),
+        errorCode: 'OTP_MISMATCH',
+      }
     case 'codeExpired':
       return { ...state, step: 'code', errorCode: 'OTP_EXPIRED' }
     case 'codeLocked':
@@ -56,9 +61,23 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
     case 'codeSuccess':
       return { ...state, step: 'code', errorCode: null }
     case 'resendRequested':
-      return { ...state, step: 'phone', otpRequestId: null, attemptsLeft: MAX_VERIFY_ATTEMPTS, resendCooldownSeconds: 0, errorCode: null }
+      return {
+        ...state,
+        step: 'phone',
+        otpRequestId: null,
+        attemptsLeft: MAX_VERIFY_ATTEMPTS,
+        resendCooldownSeconds: 0,
+        errorCode: null,
+      }
     case 'goBackToPhone':
-      return { ...state, step: 'phone', otpRequestId: null, attemptsLeft: MAX_VERIFY_ATTEMPTS, resendCooldownSeconds: 0, errorCode: null }
+      return {
+        ...state,
+        step: 'phone',
+        otpRequestId: null,
+        attemptsLeft: MAX_VERIFY_ATTEMPTS,
+        resendCooldownSeconds: 0,
+        errorCode: null,
+      }
     case 'tick':
       if (state.resendCooldownSeconds <= 0) {
         return state
@@ -66,6 +85,8 @@ export function loginFlowReducer(state: LoginFlowState, event: LoginFlowEvent): 
       return { ...state, resendCooldownSeconds: state.resendCooldownSeconds - 1 }
   }
 }
+
+const HTTP_TOO_MANY_REQUESTS = 429
 
 export function errorCodeToI18nKey(
   code: string | null,
@@ -78,10 +99,23 @@ export function errorCodeToI18nKey(
     case 'OTP_LOCKED':
       return { key: 'ux.error.otp_locked', params: {} }
     case 'OTP_REQUEST_RATE_LIMITED':
-      return { key: 'ux.error.otp_locked', params: {} }
+    case 'RATE_LIMITED':
+      // Лимит запросов кода (3 за 10 минут на телефон) — не «неверные попытки ввода».
+      return { key: 'ux.error.otp_request_rate_limited', params: {} }
+    case 'ACCOUNT_BLOCKED':
+      return { key: 'ux.error.account_blocked', params: {} }
     case 'INVALID_PHONE_FORMAT':
       return { key: 'ux.error.generic_500', params: {} }
     default:
       return code === null ? null : { key: 'ux.error.generic_500', params: {} }
   }
+}
+
+/** 429 при запросе кода: API отдаёт `OTP_REQUEST_RATE_LIMITED` или общий `RATE_LIMITED` (throttler). */
+export function isOtpRequestRateLimited(err: { readonly status: number; readonly code: string }): boolean {
+  return (
+    err.status === HTTP_TOO_MANY_REQUESTS ||
+    err.code === 'OTP_REQUEST_RATE_LIMITED' ||
+    err.code === 'RATE_LIMITED'
+  )
 }

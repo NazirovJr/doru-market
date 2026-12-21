@@ -6,6 +6,7 @@ import { useLocale } from '@/shared/config/locale-provider'
 import { PhoneStep } from '@/features/auth/ui/phone-step'
 import { CodeStep } from '@/features/auth/ui/code-step'
 import { useAuthStore } from '@/shared/auth/auth-store'
+import { logout } from '@/shared/api/http-client'
 import { isAdminRole } from '@/shared/auth/auth-guard'
 import { initialState, loginFlowReducer } from '@/features/auth/model/login-flow.model'
 
@@ -26,7 +27,7 @@ const LoginPage = (): ReactElement => {
   const handleCodeSuccess = useCallback((): void => {
     const user = useAuthStore.getState().user
     if (user !== null && !isAdminRole(user.role)) {
-      useAuthStore.getState().clear()
+      logout()
       setAccessDeniedMessage(t('auth.login.admin_role_denied'))
       dispatch({ type: 'goBackToPhone' })
       return
@@ -39,10 +40,15 @@ const LoginPage = (): ReactElement => {
   }, [])
 
   return (
-    <section className="mx-auto flex w-full max-w-md flex-col gap-6 py-8" data-testid="login-page">
-      <h1 className="text-center text-xl font-semibold text-ink">{t('auth.login.admin_heading')}</h1>
+    <section
+      className="mx-auto mt-8 flex w-full max-w-md flex-col gap-6 rounded-2xl border border-line bg-surface px-6 py-8 shadow-sm md:mt-16"
+      data-testid="login-page"
+    >
+      <h1 className="text-center text-2xl font-extrabold tracking-tight text-ink">
+        {t('auth.login.admin_heading')}
+      </h1>
       {accessDeniedMessage !== null ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="role-denied-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="role-denied-error">
           {accessDeniedMessage}
         </p>
       ) : null}
@@ -69,7 +75,11 @@ const LoginPage = (): ReactElement => {
           }}
         />
       ) : (
-        <LockedScreen errorText={t('ux.error.otp_locked')} resendLabel={t('auth.login.resend_code')} onResend={handleLockedResend} />
+        <LockedScreen
+          errorText={t('ux.error.otp_locked')}
+          resendLabel={t('auth.login.resend_code')}
+          onResend={handleLockedResend}
+        />
       )}
     </section>
   )

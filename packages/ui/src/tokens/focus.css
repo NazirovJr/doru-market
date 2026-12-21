@@ -1,0 +1,15 @@
+/*
+ * Базовая a11y-обвязка: видимый фокус с клавиатуры для всех нативных интерактивных элементов
+ * (ссылки, «сырые» кнопки и поля приложений). Компоненты пакета рисуют своё кольцо `--focus-ring`
+ * и подавляют outline inline-стилем — на них это правило не влияет (inline сильнее).
+ * `:where` обнуляет специфичность, чтобы приложение могло переопределить правило любым селектором.
+ */
+:where(a, button, input, select, textarea, summary, [role='button'], [tabindex]):focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+/* Цель skip-link (`<main tabIndex={-1}>`) получает фокус программно — кольцо вокруг всей страницы не нужно. */
+:where(main[tabindex='-1']):focus-visible {
+  outline: none;
+}

@@ -7,6 +7,7 @@
  * Глобальный `ValidationPipe` НЕ регистрируется: валидация DTO — Zod в `packages/contracts`,
  * заводится вместе с первыми контроллерами следующих эпиков, не `class-validator`.
  */
+import './config/load-env-file.js'
 import 'reflect-metadata'
 import { fileURLToPath } from 'node:url'
 import { NestFactory } from '@nestjs/core'

@@ -1,34 +1,10 @@
 /**
- * `otp-bruteforce.spec.ts` (DTJ-425, `TC-NFR-011`/`TC-NFR-012`, `SRS-NFR-011`/`SRS-NFR-012`).
+ * `otp-bruteforce.spec.ts` (TC-NFR-011, SRS-NFR-011/012).
  *
- * **TC-NFR-011 (логин, login OTP verify) — НЕ дублируется.** Полное покрытие (5 неверных попыток
- * → `OTP_MISMATCH` с убывающим `attemptsLeft`, 6-я → `423 OTP_LOCKED`, И — критично для этого
- * тикета — 6-я попытка с ПРАВИЛЬНЫМ кодом ПОСЛЕ лока ТОЖЕ `423 OTP_LOCKED` (fail-closed, не
- * «code сработал бы, если бы не счётчик»)) уже существует буквально: `apps/api/test/integration/
- * auth/otp-brute-force.spec.ts`, сценарий №3 «ПОСЛЕ 423 даже ПРАВИЛЬНЫЙ код → 423 OTP_LOCKED».
- * AGENTS.md §12 («прежде чем создать — найди») запрещает вторую независимую копию того же
- * сценария. Ниже — ОДИН тонкий smoke-тест (не 5+1 повтор всех попыток) как самостоятельное
- * доказательство ИМЕННО в `security-audit` CI-стадии (`integration-tests`/`security-audit` —
- * РАЗНЫЕ job'ы, `pnpm test:security` не запускает `apps/api`'s `test:integration`) — если этот
- * инвариант когда-нибудь сломается, стадия `security-audit` обязана покраснеть независимо от
- * того, попадёт ли в тот же PR прогон `integration-tests`.
- *
- * **TC-NFR-012 (вручение курьером, `delivery_assignment.picked_up_from_pharmacy`,
- * `markDelivered(otp)`, `ReissueHandoverOtpUseCase`) — БЛОКЕР, НЕ РЕАЛИЗОВАНО, НЕ ВЫДУМАНО.**
- * Прочитан весь `apps/api/src/modules/delivery/**`: `DeliveryAssignment.markDelivered()`
- * (`domain/delivery-assignment.entity.ts:205-213`) — доменный метод СУЩЕСТВУЕТ (переход
- * `en_route_to_customer → delivered`, JSDoc: «Верификация OtpCode — вызывающий use case, не эта
- * сущность»), но НИ ОДИН presentation-контроллер/use case его НЕ вызывает (`grep -rn
- * "markDelivered\|confirm-delivery\|ConfirmDelivery" apps/api/src` — ноль совпадений вне самой
- * сущности) — HTTP-эндпоинт верификации OTP для вручения клиенту курьером ФИЗИЧЕСКИ ОТСУТСТВУЕТ.
- * Класс `ReissueHandoverOtpUseCase`, названный тикетом, не существует; ближайший реальный
- * аналог — `RegenerateHandoverOtpUseCase` (`orders/application/pharmacy-terminal/
- * regenerate-handover-otp.use-case.ts`), но он про ДРУГОЙ OTP (вручение аптека→курьер при
- * заборе заказа, `picked_up_from_pharmacy`), не про вручение курьер→клиент при доставке
- * (`delivered`) — два разных потока с похожими названиями (см. `handover-otp.controller.ts`'s
- * собственный JSDoc, только про PHT §A.5). AGENTS.md §7/§10: «зависишь от несделанного тикета —
- * не изобретай, верни blocker со ссылкой» — тест на несуществующий HTTP-контракт НЕ написан.
- * Эскалировано как отдельный бэкенд-дефект (см. отчёт сдачи, «БЛОКЕРЫ»/«НУЖНЫЕ ЗАВИСИМОСТИ»).
+ * TC-NFR-011 (login OTP verify): полный сценарий (5 неверных попыток с убывающим `attemptsLeft`, 6-я — `423 OTP_LOCKED`,
+ * затем даже правильный код — `423`, fail-closed) уже есть в `apps/api/test/integration/auth/otp-brute-force.spec.ts`
+ * (правило 12 AGENTS.md запрещает копию). Здесь один тонкий smoke-тест: `security-audit` и `integration-tests` —
+ * разные CI-job'ы, и `pnpm test:security` не запускает `test:integration` `apps/api`.
  */
 import { Pool } from 'pg'
 import type { Server } from 'node:http'
@@ -109,7 +85,5 @@ describe.skipIf(!postgresAvailable)('tests/security/otp-bruteforce (DTJ-425, TC-
     expect(body.error.code).toBe('OTP_LOCKED')
   })
 
-  // TC-NFR-012 (вручение курьером клиенту, `markDelivered(otp)`) — НЕ РЕАЛИЗОВАНО в продуктовом
-  // коде (см. JSDoc файла выше), тест на него НЕ пишется (AGENTS.md §10/§15 — не изобретать
-  // чужой API и не маскировать пробел `it.skip`'ом). Зафиксировано как БЛОКЕР в отчёте сдачи.
+  // TODO(DTJ-425): TC-NFR-012 (OTP вручения курьером клиенту) не покрыт; эндпоинты `delivery` теперь существуют, тест можно добавить.
 })

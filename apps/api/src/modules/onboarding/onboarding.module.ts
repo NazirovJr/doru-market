@@ -7,10 +7,23 @@
  * последующими тикетами.
  */
 import { Module } from '@nestjs/common'
+import { ConfigService } from '@nestjs/config'
+import { deriveHmacKey } from '@/common/crypto/derive-key.js'
+import { CLOCK, type Clock } from '@/shared-kernel/index.js'
+import type { EnvConfig } from '@/config/env.schema.js'
 import { AuthModule } from '@/modules/auth/auth.module.js'
 import { PHARMACY_CHAIN_REPOSITORY } from './application/ports/pharmacy-chain.repository.port.js'
 import { PHARMACY_ACCOUNT_REPOSITORY } from './application/ports/pharmacy-account.repository.port.js'
 import { OBJECT_STORAGE } from './application/ports/object-storage.port.js'
+import { APPLICATION_TOKEN } from './application/ports/application-token.port.js'
+import { ApplicationAccessService } from './application/services/application-access.service.js'
+import { UploadOnboardingDocumentUseCase } from './application/use-cases/upload-onboarding-document.use-case.js'
+import {
+  APPLICATION_TOKEN_KEY_PURPOSE,
+  HmacApplicationTokenAdapter,
+} from './infrastructure/adapters/hmac-application-token.adapter.js'
+import { PharmacyReactivationController } from './presentation/controllers/pharmacy-reactivation.controller.js'
+import { ApplicationAccessGuard } from './presentation/guards/application-access.guard.js'
 import { OTP_PORT } from './application/ports/otp.port.js'
 import { PHARMACY_CHAIN_STATUS } from './application/ports/pharmacy-chain-status.port.js'
 import { ORDERS_CANCELLATION } from './application/ports/orders-cancellation.port.js'
@@ -50,6 +63,8 @@ import { PharmacySuspensionController } from './presentation/controllers/pharmac
 import { PharmacyVerificationRevocationController } from './presentation/controllers/pharmacy-verification-revocation.controller.js'
 import { PharmacyAccountsAdminController } from './presentation/controllers/pharmacy-accounts-admin.controller.js'
 
+const STORAGE_LINK_KEY_PURPOSE = 'onboarding-document-link'
+
 @Module({
   // Контроллеры этого модуля защищены `@UseGuards(AuthGuard)`. Nest создаёт guard в контексте
   // ТОГО модуля, где он применён, поэтому `JWT_SIGNER` должен быть виден именно здесь —
@@ -62,7 +77,27 @@ import { PharmacyAccountsAdminController } from './presentation/controllers/phar
     { provide: PHARMACY_ACCOUNT_REPOSITORY, useClass: DrizzlePharmacyAccountRepository },
     { provide: PHARMACY_VERIFICATION_REPOSITORY, useClass: DrizzlePharmacyVerificationRepository },
     { provide: ONBOARDING_REVIEW_LOG_REPOSITORY, useClass: DrizzleOnboardingReviewLogRepository },
-    { provide: OBJECT_STORAGE, useClass: LocalObjectStorageAdapter },
+    {
+      provide: OBJECT_STORAGE,
+      useFactory: (config: ConfigService<EnvConfig, true>): LocalObjectStorageAdapter =>
+        new LocalObjectStorageAdapter(
+          config.get('LOCAL_STORAGE_DIR', { infer: true }),
+          deriveHmacKey(config.get('JWT_PRIVATE_KEY', { infer: true }), STORAGE_LINK_KEY_PURPOSE),
+        ),
+      inject: [ConfigService],
+    },
+    {
+      provide: APPLICATION_TOKEN,
+      useFactory: (config: ConfigService<EnvConfig, true>, clock: Clock): HmacApplicationTokenAdapter =>
+        new HmacApplicationTokenAdapter(
+          deriveHmacKey(config.get('JWT_PRIVATE_KEY', { infer: true }), APPLICATION_TOKEN_KEY_PURPOSE),
+          clock,
+        ),
+      inject: [ConfigService, CLOCK],
+    },
+    ApplicationAccessService,
+    ApplicationAccessGuard,
+    UploadOnboardingDocumentUseCase,
     { provide: OTP_PORT, useClass: AuthOtpAdapter },
     { provide: PHARMACY_CHAIN_STATUS, useClass: PharmacyChainStatusAdapter },
     { provide: ORDERS_CANCELLATION, useClass: OrdersCancellationAdapter },
@@ -91,6 +126,7 @@ import { PharmacyAccountsAdminController } from './presentation/controllers/phar
     PharmacySuspensionController,
     PharmacyVerificationRevocationController,
     PharmacyAccountsAdminController,
+    PharmacyReactivationController,
   ],
   // DTJ-227 (EP-09 checkout) — первый межмодульный DI-потребитель `OnboardingFacade`
   // (`orders.module.ts` импортирует `OnboardingModule`, инжектит `OnboardingFacade` напрямую

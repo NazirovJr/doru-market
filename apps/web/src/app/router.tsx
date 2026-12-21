@@ -1,5 +1,6 @@
 import { createBrowserRouter, type RouteObject } from 'react-router'
 import { AppLayout } from '@/app/layout'
+import { RouteErrorPage } from '@/pages/not-found/route-error-page'
 
 /**
  * DTJ-003: каркас маршрутизации. `/login` подключён DTJ-028 как
@@ -15,6 +16,7 @@ const routes: RouteObject[] = [
   {
     path: '/',
     element: <AppLayout />,
+    errorElement: <RouteErrorPage />,
     children: [
       {
         index: true,
@@ -80,6 +82,29 @@ const routes: RouteObject[] = [
         },
       },
       {
+        // Мои заказы покупателя: список и карточка заказа (`GET /orders/mine`).
+        path: 'orders',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/orders/orders-page')
+          return { Component }
+        },
+      },
+      {
+        path: 'orders/:id',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/orders/order-detail-page')
+          return { Component }
+        },
+      },
+      {
+        // Пункт назначения `RequestReturnButton`/кнопки возврата на карточке заказа (`?orderId=`).
+        path: 'order-returns/new',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/order-returns/order-return-new-page')
+          return { Component }
+        },
+      },
+      {
         // DTJ-284: список своих обращений в поддержку + вход в создание нового.
         path: 'support',
         lazy: async () => {
@@ -93,6 +118,14 @@ const routes: RouteObject[] = [
         path: 'support/new',
         lazy: async () => {
           const { default: Component } = await import('@/pages/support/create-ticket-page')
+          return { Component }
+        },
+      },
+      {
+        // Неизвестный адрес: страница внутри шапки приложения вместо дефолтной ошибки React Router.
+        path: '*',
+        lazy: async () => {
+          const { default: Component } = await import('@/pages/not-found/not-found-page')
           return { Component }
         },
       },

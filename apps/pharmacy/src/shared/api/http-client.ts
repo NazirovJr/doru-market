@@ -1,4 +1,10 @@
-import { useAuthStore, type AuthUser } from '@/shared/api/auth-store'
+import { AUTH_CLIENT_HEADER, type AuthBrowserClient } from '@dorutj/contracts'
+import { useAuthStore } from '@/shared/api/auth-store'
+import {
+  parseRefreshPayload,
+  type ParsedRefreshPayload,
+  type RefreshResponseBody,
+} from '@/shared/api/refresh-response'
 
 /**
  * `http-client.ts` (DTJ-166) — тонкая обёртка над fetch, единственный слой, которому разрешено
@@ -20,23 +26,45 @@ import { useAuthStore, type AuthUser } from '@/shared/api/auth-store'
  * `.dependency-cruiser.cjs` §5) — жёсткая навигация браузера остаётся единственным способом
  * инициировать переход отсюда, не нарушая направление зависимостей фронтенда.
  *
+ * Refresh-токен живёт в HttpOnly-cookie (`X-Auth-Client`), здесь его не видно.
+ *
  * `VITE_API_BASE_URL` — безопасный дефолт `http://localhost:3000` вместо fail-fast `apps/web`
  * (см. `vite.config.ts`, комментарий про паттерн `apps/admin`).
  */
 
 const HTTP_STATUS_UNAUTHORIZED = 401
 const TOKEN_EXPIRED_ERROR_CODE = 'TOKEN_EXPIRED'
-const AUTH_REFRESH_PATH = '/api/v1/auth/refresh'
+const AUTH_PATH_PREFIX = '/api/v1/auth/'
+const AUTH_REFRESH_PATH = `${AUTH_PATH_PREFIX}refresh`
+const AUTH_LOGOUT_PATH = `${AUTH_PATH_PREFIX}browser/logout`
+const AUTH_CLIENT: AuthBrowserClient = 'pharmacy'
+const SESSION_LOCK_NAME = `dorutj.session.${AUTH_CLIENT}`
 const LOGIN_PATH = '/login'
 const DEFAULT_API_BASE_URL = 'http://localhost:3000'
 
+const TENANT_SLUG_HEADER = 'X-Tenant-Slug'
+
 interface ClientEnv {
   readonly apiBaseUrl: string
+  /** Только dev: на localhost Host не резолвит тенанта, слот задаётся явно (`VITE_TENANT_SLUG`). */
+  readonly tenantSlug: string | null
 }
 
 function getClientEnv(): ClientEnv {
   const raw: unknown = import.meta.env.VITE_API_BASE_URL
-  return { apiBaseUrl: typeof raw === 'string' && raw.length > 0 ? raw : DEFAULT_API_BASE_URL }
+  const slug: unknown = import.meta.env.VITE_TENANT_SLUG
+  return {
+    apiBaseUrl: typeof raw === 'string' && raw.length > 0 ? raw : DEFAULT_API_BASE_URL,
+    tenantSlug: typeof slug === 'string' && slug.length > 0 ? slug : null,
+  }
+}
+
+function withTenantHeader(headers: Headers): Headers {
+  const { tenantSlug } = getClientEnv()
+  if (tenantSlug !== null) {
+    headers.set(TENANT_SLUG_HEADER, tenantSlug)
+  }
+  return headers
 }
 
 type HttpClientOptions = RequestInit
@@ -44,24 +72,6 @@ type HttpClientOptions = RequestInit
 interface ApiErrorBody {
   readonly error?: { readonly code?: string }
 }
-
-interface RefreshResponseUser {
-  readonly id?: string
-  readonly role?: string
-  readonly tenantId?: string | null
-  readonly phoneNumber?: string | null
-  readonly fullName?: string | null
-}
-
-interface RefreshResponsePayload {
-  readonly accessToken?: string
-  readonly refreshToken?: string
-  readonly user?: RefreshResponseUser
-}
-
-/** Продовый бэкенд оборачивает payload в envelope `{ data: {...} }` — упрощённые эндпоинты могут
- * вернуть тот же payload плоским; поддерживаем обе формы (см. apps/web, тот же комментарий). */
-type RefreshResponseBody = RefreshResponsePayload & { readonly data?: RefreshResponsePayload }
 
 async function readErrorCode(response: Response): Promise<string | undefined> {
   try {
@@ -85,80 +95,68 @@ function buildHeaders(init?: HeadersInit): Headers {
   if (accessToken !== null) {
     headers.set('Authorization', `Bearer ${accessToken}`)
   }
-  return headers
+  return withTenantHeader(headers)
+}
+
+/** Эндпоинтам auth называем приложение и разрешаем cookie: refresh-токен живёт в HttpOnly-cookie. */
+function withAuthClient(path: string, init: RequestInit & { readonly headers: Headers }): RequestInit {
+  if (!path.startsWith(AUTH_PATH_PREFIX)) {
+    return init
+  }
+  init.headers.set(AUTH_CLIENT_HEADER, AUTH_CLIENT)
+  return { ...init, credentials: 'include' }
 }
 
 function performRequest(path: string, init: HttpClientOptions): Promise<Response> {
   const url = `${getClientEnv().apiBaseUrl}${path}`
   // eslint-disable-next-line no-restricted-globals -- этот файл И ЕСТЬ разрешённый слой api (§5).
-  return fetch(url, { ...init, headers: buildHeaders(init.headers) })
-}
-
-interface ParsedRefreshPayload {
-  readonly accessToken: string
-  readonly refreshToken: string | null
-  readonly user: AuthUser | null
-}
-
-function parseRefreshUser(user: RefreshResponseUser | undefined): AuthUser | null {
-  if (user === undefined || typeof user.id !== 'string' || typeof user.role !== 'string') {
-    return null
-  }
-  return {
-    id: user.id,
-    role: user.role,
-    tenantId: user.tenantId ?? null,
-    phoneNumber: user.phoneNumber ?? null,
-    fullName: user.fullName ?? null,
-  }
-}
-
-function parseRefreshPayload(
-  body: RefreshResponseBody,
-  currentRefresh: string | null,
-): ParsedRefreshPayload | null {
-  const payload = body.data ?? body
-  if (typeof payload.accessToken !== 'string') {
-    return null
-  }
-  return {
-    accessToken: payload.accessToken,
-    refreshToken: payload.refreshToken ?? currentRefresh,
-    user: parseRefreshUser(payload.user),
-  }
+  return fetch(url, withAuthClient(path, { ...init, headers: buildHeaders(init.headers) }))
 }
 
 function applyRefreshResult(parsed: ParsedRefreshPayload): void {
-  const resolvedUser = parsed.user ?? useAuthStore.getState().user
-  if (resolvedUser !== null && parsed.refreshToken !== null) {
-    useAuthStore.getState().setSession({
-      accessToken: parsed.accessToken,
-      refreshToken: parsed.refreshToken,
-      user: resolvedUser,
-    })
+  const { user, setSession, setAccessToken } = useAuthStore.getState()
+  const resolvedUser = parsed.user ?? user
+  if (resolvedUser === null) {
+    setAccessToken(parsed.accessToken)
   } else {
-    // Минимальный ответ (нет refresh-токена и/или user) — обновляем только access-токен.
-    useAuthStore.getState().setAccessToken(parsed.accessToken)
+    setSession({ accessToken: parsed.accessToken, user: resolvedUser })
   }
 }
 
-/** `POST /api/v1/auth/refresh` с persisted refreshToken из стора. */
+/** POST на эндпоинт auth с пустым телом: всё нужное серверу — в cookie. */
+function postAuth(path: string): Promise<Response> {
+  const headers = withTenantHeader(new Headers({ 'Content-Type': 'application/json' }))
+  // eslint-disable-next-line no-restricted-globals -- см. performRequest.
+  return fetch(
+    `${getClientEnv().apiBaseUrl}${path}`,
+    withAuthClient(path, { method: 'POST', headers, body: '{}' }),
+  )
+}
+
+/**
+ * Вкладки делят одну cookie, а сервер принимает повторно предъявленный refresh-токен за кражу и отзывает
+ * сессию. Поэтому обращения к cookie из разных вкладок идут по очереди; без Web Locks (не HTTPS) — как есть.
+ */
+async function withSessionLock(task: () => Promise<boolean>): Promise<boolean> {
+  const locks = (navigator as { readonly locks?: LockManager }).locks
+  return locks === undefined ? task() : locks.request(SESSION_LOCK_NAME, task)
+}
+
+/** Сколько раз пользователь вышел: refresh, начатый до выхода, не должен воскресить сессию. */
+let logoutCount = 0
+
+/** `POST /api/v1/auth/refresh` по HttpOnly-cookie: обновляет стор, при 401 очищает его. */
 async function refreshAccessToken(): Promise<boolean> {
-  const currentRefresh = useAuthStore.getState().refreshToken
+  const logoutCountAtStart = logoutCount
   try {
-    // eslint-disable-next-line no-restricted-globals -- см. performRequest.
-    const response = await fetch(`${getClientEnv().apiBaseUrl}${AUTH_REFRESH_PATH}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: currentRefresh }),
-    })
+    const response = await postAuth(AUTH_REFRESH_PATH)
     if (!response.ok) {
-      useAuthStore.getState().clear()
+      // 429 и 5xx — временный отказ: сервер сессию не отзывал, забывать вход нельзя.
+      if (response.status === HTTP_STATUS_UNAUTHORIZED) useAuthStore.getState().clear()
       return false
     }
-    const body = (await response.json()) as RefreshResponseBody
-    const parsed = parseRefreshPayload(body, currentRefresh)
-    if (parsed === null) {
+    const parsed = parseRefreshPayload((await response.json()) as RefreshResponseBody)
+    if (parsed === null || logoutCount !== logoutCountAtStart) {
       return false
     }
     applyRefreshResult(parsed)
@@ -166,6 +164,21 @@ async function refreshAccessToken(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+async function closeServerSession(): Promise<boolean> {
+  const response = await postAuth(AUTH_LOGOUT_PATH)
+  return response.ok
+}
+
+/**
+ * Выход: интерфейс сразу гостевой, сервер отзывает сессию по cookie в фоне. Если сети нет, cookie
+ * останется, но без сохранённого профиля приложение её не использует.
+ */
+export function logout(): void {
+  logoutCount += 1
+  useAuthStore.getState().clear()
+  withSessionLock(closeServerSession).catch(() => false)
 }
 
 /** Реальный редирект (критерий приёмки 3) — очищаем стор, чтобы AuthGuard не увидел протухшую
@@ -180,7 +193,7 @@ function redirectToLogin(): void {
 let inFlightRefresh: Promise<boolean> | null = null
 
 function refreshAccessTokenOnce(): Promise<boolean> {
-  inFlightRefresh ??= refreshAccessToken().finally(() => {
+  inFlightRefresh ??= withSessionLock(refreshAccessToken).finally(() => {
     inFlightRefresh = null
   })
   return inFlightRefresh
@@ -191,6 +204,14 @@ async function requestWithAuthRetry(
   init: HttpClientOptions,
   alreadyRetried: boolean,
 ): Promise<Response> {
+  // accessToken живёт только в памяти: после перезагрузки страницы есть лишь сохранённый user — обновляем
+  // сессию до первого запроса, иначе он уйдёт без Authorization и получит 401 без TOKEN_EXPIRED.
+  const state = useAuthStore.getState()
+  if (!alreadyRetried && state.accessToken === null && state.user !== null) {
+    if (!(await refreshAccessTokenOnce())) {
+      redirectToLogin()
+    }
+  }
   const response = await performRequest(path, init)
   if (!(await isTokenExpired(response))) {
     return response
@@ -282,7 +303,10 @@ export interface JsonEnvelopeResult<T> {
   readonly meta: SuccessEnvelope<T>['meta']
 }
 
-export async function requestJsonEnvelope<T>(path: string, init: HttpClientOptions = {}): Promise<JsonEnvelopeResult<T>> {
+export async function requestJsonEnvelope<T>(
+  path: string,
+  init: HttpClientOptions = {},
+): Promise<JsonEnvelopeResult<T>> {
   const headers = new Headers(init.headers)
   // FormData-тело — boundary расставляет fetch сам, ручной Content-Type сломал бы парсинг.
   const isFormDataBody = init.body instanceof FormData

@@ -6,6 +6,7 @@ import { IconButton, MapView, type BBox, type MapPoint } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import type { HttpError } from '@/shared/api/http-client'
 import { usePharmacyMapPins } from '@/features/pharmacy-map/api/use-pharmacy-map-pins'
+import { PharmacyListFallback } from '@/features/pharmacy-map/ui/pharmacy-list-fallback'
 import { PharmacyPinPopup } from '@/features/pharmacy-map/ui/pharmacy-pin-popup'
 
 // MapView домен-агностичен: маппинг PharmacyMapPinDto -> MapPoint и попап выбранной аптеки
@@ -43,11 +44,21 @@ interface MapPageBannerProps {
   readonly onRetry: () => void
 }
 
-/** Ровно один баннер поверх карты — приоритет: bbox слишком большой > ошибка > пусто > лимит. */
-const MapPageBanner = ({ isInitialLoading, error, pinsCount, t, onRetry }: MapPageBannerProps): ReactElement | null => {
+/** Ровно один баннер над картой — приоритет: bbox слишком большой > ошибка > пусто > лимит. */
+const MapPageBanner = ({
+  isInitialLoading,
+  error,
+  pinsCount,
+  t,
+  onRetry,
+}: MapPageBannerProps): ReactElement | null => {
   if (isInitialLoading) {
     return (
-      <div role="status" data-testid="map-page-loading" className="absolute inset-x-0 top-0 p-3 text-center text-sm text-ink-muted">
+      <div
+        role="status"
+        data-testid="map-page-loading"
+        className="shrink-0 border-b border-line p-3 text-center text-sm text-ink-muted"
+      >
         …
       </div>
     )
@@ -58,7 +69,7 @@ const MapPageBanner = ({ isInitialLoading, error, pinsCount, t, onRetry }: MapPa
       <div
         role="alert"
         data-testid={isBboxTooLarge ? 'map-page-bbox-too-large' : 'map-page-error'}
-        className="absolute inset-x-0 top-0 flex flex-col items-center gap-2 bg-surface p-3 text-center text-sm text-ink"
+        className="flex shrink-0 flex-col items-center gap-2 border-b border-line bg-surface p-3 text-center text-sm text-ink"
       >
         <p>{isBboxTooLarge ? t('map.bbox_too_large') : t('ux.error.generic_500')}</p>
         {isBboxTooLarge ? null : (
@@ -76,14 +87,22 @@ const MapPageBanner = ({ isInitialLoading, error, pinsCount, t, onRetry }: MapPa
   }
   if (pinsCount === 0) {
     return (
-      <div role="status" data-testid="map-page-empty" className="absolute inset-x-0 top-0 p-3 text-center text-sm text-ink-muted">
+      <div
+        role="status"
+        data-testid="map-page-empty"
+        className="shrink-0 border-b border-line p-3 text-center text-sm text-ink-muted"
+      >
         {t('map.empty')}
       </div>
     )
   }
   if (pinsCount >= MAX_MAP_PINS_PER_RESPONSE) {
     return (
-      <div role="status" data-testid="map-page-truncated" className="absolute inset-x-0 top-0 p-3 text-center text-sm text-ink-muted">
+      <div
+        role="status"
+        data-testid="map-page-truncated"
+        className="shrink-0 border-b border-line p-3 text-center text-sm text-ink-muted"
+      >
         {t('map.results_truncated', { limit: MAX_MAP_PINS_PER_RESPONSE })}
       </div>
     )
@@ -133,21 +152,7 @@ const MapPage = (): ReactElement => {
   const isInitialLoading = query.isPending
 
   return (
-    <section className="relative h-[70vh] w-full" data-testid="map-page">
-      <MapView
-        points={points}
-        center={DEFAULT_MAP_CENTER}
-        zoom={DEFAULT_MAP_ZOOM}
-        mode="full"
-        tileStyleUrl={import.meta.env.VITE_TILESERVER_URL}
-        onSelect={setSelectedPharmacyId}
-        onViewportChange={handleViewportChange}
-        unavailableSlot={
-          <div role="status" data-testid="map-view-unavailable" className="flex h-full w-full items-center justify-center bg-surface p-4 text-center text-sm text-ink-muted">
-            {t('map.unavailable')}
-          </div>
-        }
-      />
+    <section className="flex h-[70vh] min-h-[24rem] w-full flex-col" data-testid="map-page">
       <MapPageBanner
         isInitialLoading={isInitialLoading}
         error={query.error}
@@ -155,15 +160,27 @@ const MapPage = (): ReactElement => {
         t={t}
         onRetry={handleRetry}
       />
-      {selectedPin !== null ? (
-        <SelectedPharmacyPanel
-          pin={selectedPin}
-          t={t}
-          onClose={() => {
-            setSelectedPharmacyId(null)
-          }}
+      <div className="relative min-h-0 flex-1">
+        <MapView
+          points={points}
+          center={DEFAULT_MAP_CENTER}
+          zoom={DEFAULT_MAP_ZOOM}
+          mode="full"
+          tileStyleUrl={import.meta.env.VITE_TILESERVER_URL}
+          onSelect={setSelectedPharmacyId}
+          onViewportChange={handleViewportChange}
+          unavailableSlot={<PharmacyListFallback pins={pins} t={t} />}
         />
-      ) : null}
+        {selectedPin !== null ? (
+          <SelectedPharmacyPanel
+            pin={selectedPin}
+            t={t}
+            onClose={() => {
+              setSelectedPharmacyId(null)
+            }}
+          />
+        ) : null}
+      </div>
     </section>
   )
 }

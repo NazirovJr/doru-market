@@ -23,6 +23,7 @@
  * `mg_per_ml`). Никакой ручной нормализации camelCase→snake_case не нужно — `enum`
  * в TypeScript со строковыми значениями напрямую сериализуется в нужную форму.
  */
+import type { PharmacyOfferPublic } from '@dorutj/contracts'
 import type { MedicineDetail } from '@/modules/catalog/application/use-cases/get-medicine-detail.use-case.js'
 
 /** Формат ответа карточки товара (`{ data: MedicineDetailDto }`). */
@@ -45,7 +46,7 @@ export interface MedicineDetailDto {
   readonly imageUrl: string | null
   readonly description: string | null
   readonly substances: readonly SubstanceSummaryDto[]
-  readonly offers: readonly unknown[]
+  readonly offers: readonly PharmacyOfferPublic[]
   readonly hasAnalogs: boolean
 }
 

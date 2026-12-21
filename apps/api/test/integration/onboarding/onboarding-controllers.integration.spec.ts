@@ -1,5 +1,5 @@
 // Supertest-интеграция контроллеров онбординга против реальных Postgres/Redis: все маршруты с :id и телом.
-import { randomUUID } from 'node:crypto'
+import { randomInt, randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +13,12 @@ import { createTestApp, type TestApp } from './__tests__/onboarding-test-app.js'
 
 const TEST_DATABASE_URL = process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
 const PROBE_TIMEOUT_MS = 1_500
-const LICENSE_PDF_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../../tests/fixtures/onboarding/license-valid.pdf')
+const LICENSE_PDF_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../../../tests/fixtures/onboarding/license-valid.pdf',
+)
+const TIN_MIN = 100_000_000
+const TIN_MAX = 1_000_000_000
 const HTTP_UNAUTHORIZED = 401
 const HTTP_OK = 200
 const HTTP_REDIRECT_MIN = 300
@@ -67,9 +72,39 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
   const superAdminId = randomUUID()
 
-  function sign(role: 'super_admin' | 'pharmacy_admin', sub = randomUUID()): string {
+  function sign(
+    role: 'super_admin' | 'pharmacy_admin',
+    sub = randomUUID(),
+    chainId: string | null = null,
+  ): string {
     const signer = app.get<JwtSignerPort>(JWT_SIGNER)
-    return signer.sign({ sub, role, tenantId: null, pharmacyId: null, chainId: null, sessionId: randomUUID() })
+    return signer.sign({
+      sub,
+      role,
+      tenantId: null,
+      pharmacyId: null,
+      chainId,
+      sessionId: randomUUID(),
+    })
+  }
+
+  /** Токен `pharmacy_admin` сети — владельца её заявок. */
+  function ownerOf(chainId: string): string {
+    return `Bearer ${sign('pharmacy_admin', randomUUID(), chainId)}`
+  }
+
+  async function ownerOfPharmacy(id: string): Promise<string> {
+    const result = await pool.query<{ chain_id: string }>('SELECT chain_id FROM pharmacies WHERE id = $1', [
+      id,
+    ])
+    return ownerOf(result.rows[0]?.chain_id ?? '')
+  }
+
+  async function submitPharmacy(id: string, body: Record<string, unknown> = {}): Promise<request.Response> {
+    return request(httpServer)
+      .post(`/api/v1/pharmacy-accounts/${id}/submit`)
+      .set('Authorization', await ownerOfPharmacy(id))
+      .send(body)
   }
 
   async function seedChain(status: string): Promise<string> {
@@ -86,6 +121,7 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
   async function createApplication(chainId: string, extra: Record<string, unknown> = {}): Promise<string> {
     const response = await request(httpServer)
       .post('/api/v1/pharmacy-accounts')
+      .set('Authorization', ownerOf(chainId))
       .send({
         chainId,
         name: 'DTJ-442 pharmacy',
@@ -105,7 +141,7 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
   async function createPendingApplication(chainId: string): Promise<string> {
     const id = await createApplication(chainId)
-    const submit = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/submit`).send({})
+    const submit = await submitPharmacy(id)
     expect(submit.status).toBe(HTTP_OK)
     return id
   }
@@ -147,7 +183,7 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
     it('переводит draft в pending_review', async () => {
       const chainId = await seedChain('active')
       const id = await createApplication(chainId)
-      const response = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/submit`).send({})
+      const response = await submitPharmacy(id)
       expect(response.status).toBe(HTTP_OK)
       expect((response.body as DataBody<StatusBody>).data.status).toBe('pending_review')
       expect(await dbStatus(id)).toBe('pending_review')
@@ -155,7 +191,7 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
     it('отклоняет непустое тело как VALIDATION_ERROR', async () => {
       const id = await createApplication(await seedChain('active'))
-      const response = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/submit`).send({ extra: 1 })
+      const response = await submitPharmacy(id, { extra: 1 })
       expect(response.status).toBe(400)
       expect((response.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
     })
@@ -167,7 +203,7 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
     it('повторная подача не из draft — конфликт', async () => {
       const id = await createPendingApplication(await seedChain('active'))
-      const response = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/submit`).send({})
+      const response = await submitPharmacy(id)
       expect(response.status).toBe(409)
     })
   })
@@ -175,21 +211,28 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
   describe('POST /pharmacy-chains/:id/…', () => {
     it('submit переводит сеть в pending_review', async () => {
       const chainId = await seedChain('draft')
-      const response = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/submit`).send({})
+      const response = await request(httpServer)
+        .post(`/api/v1/pharmacy-chains/${chainId}/submit`)
+        .set('Authorization', ownerOf(chainId))
+        .send({})
       expect(response.status).toBe(HTTP_OK)
       expect((response.body as DataBody<StatusBody>).data.status).toBe('pending_review')
     })
 
     it('verify-contact-phone валидирует тело, а не :id', async () => {
       const chainId = await seedChain('draft')
-      const response = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/verify-contact-phone`).send({})
+      const response = await request(httpServer)
+        .post(`/api/v1/pharmacy-chains/${chainId}/verify-contact-phone`)
+        .send({})
       expect(response.status).toBe(400)
       expect((response.body as ErrorBody).error.code).toBe('VALIDATION_ERROR')
     })
 
     it('request-contact-phone-otp принимает пустое тело', async () => {
       const chainId = await seedChain('draft')
-      const response = await request(httpServer).post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`).send({})
+      const response = await request(httpServer)
+        .post(`/api/v1/pharmacy-chains/${chainId}/request-contact-phone-otp`)
+        .send({})
       expect(response.status).toBe(HTTP_OK)
     })
   })
@@ -311,7 +354,10 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
         .send({ reason: 'license_expired' })
       expect(suspend.status).toBe(HTTP_OK)
       expect(await dbStatus(id)).toBe('suspended')
-      const reactivation = await request(httpServer).post(`/api/v1/pharmacy-accounts/${id}/request-reactivation`).send({})
+      const reactivation = await request(httpServer)
+        .post(`/api/v1/pharmacy-accounts/${id}/request-reactivation`)
+        .set('Authorization', await ownerOfPharmacy(id))
+        .send({})
       expect(reactivation.status).toBe(HTTP_OK)
       expect(await dbStatus(id)).toBe('pending_review')
     })
@@ -379,13 +425,19 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
 
   describe('очередь модерации', () => {
     interface QueueBody {
-      readonly items: readonly { readonly id: string; readonly status: string; readonly submittedAt: string | null }[]
+      readonly items: readonly {
+        readonly id: string
+        readonly status: string
+        readonly submittedAt: string | null
+      }[]
       readonly nextCursor: string | null
       readonly hasMore: boolean
     }
 
     function getQueue(query: string): request.Test {
-      return request(httpServer).get(`/api/v1/admin/verifications/pharmacy-accounts?${query}`).set('Authorization', `Bearer ${superAdminToken}`)
+      return request(httpServer)
+        .get(`/api/v1/admin/verifications/pharmacy-accounts?${query}`)
+        .set('Authorization', `Bearer ${superAdminToken}`)
     }
 
     it('старые заявки первыми, курсор проходит всю очередь без потерь и дублей', async () => {
@@ -397,7 +449,9 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
       const seen: { id: string; submittedAt: string | null }[] = []
       let cursor: string | null = null
       do {
-        const response: request.Response = await getQueue(`status=pending_review&limit=2${cursor === null ? '' : `&cursor=${cursor}`}`)
+        const response: request.Response = await getQueue(
+          `status=pending_review&limit=2${cursor === null ? '' : `&cursor=${cursor}`}`,
+        )
         expect(response.status).toBe(HTTP_OK)
         const page = (response.body as DataBody<QueueBody>).data
         expect(page.items.length).toBeLessThanOrEqual(2)
@@ -446,18 +500,32 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
     })
 
     it('расписание с временем работы сохраняется, при 24/7 время обнуляется', async () => {
-      const scheduled = await dbRow(await createApplication(await seedChain('active'), { isOpen247: false, openingTime: '08:00', closingTime: '20:00' }))
+      const scheduled = await dbRow(
+        await createApplication(await seedChain('active'), {
+          isOpen247: false,
+          openingTime: '08:00',
+          closingTime: '20:00',
+        }),
+      )
       expect(scheduled?.is_24_7).toBe(false)
       expect(String(scheduled?.opening_time)).toContain('08:00')
-      const always = await dbRow(await createApplication(await seedChain('active'), { isOpen247: true, openingTime: '08:00', closingTime: '20:00' }))
+      const always = await dbRow(
+        await createApplication(await seedChain('active'), {
+          isOpen247: true,
+          openingTime: '08:00',
+          closingTime: '20:00',
+        }),
+      )
       expect(always?.opening_time).toBeNull()
     })
 
     it('не 24/7 с одним временем — ошибка валидации, заявка не создана', async () => {
+      const chainId = await seedChain('active')
       const response = await request(httpServer)
         .post('/api/v1/pharmacy-accounts')
+        .set('Authorization', ownerOf(chainId))
         .send({
-          chainId: await seedChain('active'),
+          chainId,
           name: 'DTJ-442 pharmacy',
           addressText: 'Dushanbe, Test st. 1',
           latitude: 38.5598,
@@ -469,47 +537,202 @@ describe.skipIf(!postgresAvailable)('Контроллеры онбординга
           licenseExpiryDate: '2030-01-01',
           pharmacistInChargeName: 'Tester T.',
         })
-      expect(response.status).toBeGreaterThanOrEqual(400)
-      expect(response.status).toBeLessThan(500)
+      expect(response.status).toBe(400)
+    })
+  })
+
+  describe('заявку меняет только её владелец (M4, M5)', () => {
+    const chainBody = () => ({
+      legalEntityName: 'DTJ-442 LLC',
+      tinInn: String(randomInt(TIN_MIN, TIN_MAX)),
+      directorFullName: 'Director T.',
+      contactPhone: '+992900000442',
+    })
+    const pharmacyBody = (chainId: string) => ({
+      chainId,
+      name: 'DTJ-442 pharmacy',
+      addressText: 'Dushanbe, Test st. 1',
+      latitude: 38.5598,
+      longitude: 68.787,
+      phone: '+992900000442',
+      isOpen247: true,
+      licenseNumber: `DTJ442-${randomUUID().slice(0, 8)}`,
+      licenseExpiryDate: '2030-01-01',
+      pharmacistInChargeName: 'Tester T.',
+    })
+
+    async function applyAsGuest(): Promise<{ id: string; applicationToken: string }> {
+      const response = await request(httpServer).post('/api/v1/pharmacy-chains').send(chainBody())
+      expect(response.status, JSON.stringify(response.body)).toBe(201)
+      const chain = (response.body as DataBody<{ id: string; applicationToken: string }>).data
+      chainIds.push(chain.id)
+      return chain
+    }
+
+    function post(
+      path: string,
+      headers: Record<string, string>,
+      body: Record<string, unknown> = {},
+    ): request.Test {
+      return request(httpServer).post(`/api/v1/${path}`).set(headers).send(body)
+    }
+
+    it('гость проходит весь путь со своим токеном: сеть, точка, скан, отправка на проверку', async () => {
+      const chain = await applyAsGuest()
+      const owner = { 'X-Application-Token': chain.applicationToken }
+      const document = {
+        chainId: chain.id,
+        base64: Buffer.from('%PDF-1.7').toString('base64'),
+        mimeType: 'application/pdf',
+        fileName: 'a.pdf',
+      }
+      const upload = await post('onboarding-documents', owner, document)
+      expect(upload.status).toBe(201)
+      expect((upload.body as DataBody<{ url: string }>).data.url).toMatch(
+        /^storage:\/\/[a-z-]+\/[0-9a-f-]+\.pdf$/u,
+      )
+      const pharmacy = await post('pharmacy-accounts', owner, pharmacyBody(chain.id))
+      expect(pharmacy.status).toBe(201)
+      const pharmacyId = (pharmacy.body as DataBody<StatusBody>).data.id
+      expect((await post(`pharmacy-accounts/${pharmacyId}/submit`, owner)).status).toBe(HTTP_OK)
+      expect((await post(`pharmacy-chains/${chain.id}/submit`, owner)).status).toBe(HTTP_OK)
+    })
+
+    it('без токена, с чужим токеном и с админом другой сети — 403, в БД ничего не меняется', async () => {
+      const victim = await applyAsGuest()
+      const stranger = await applyAsGuest()
+      const victimOwner = { 'X-Application-Token': victim.applicationToken }
+      const created = await post('pharmacy-accounts', victimOwner, pharmacyBody(victim.id))
+      const pharmacyId = (created.body as DataBody<StatusBody>).data.id
+      const document = {
+        chainId: victim.id,
+        base64: Buffer.from('%PDF-1.7').toString('base64'),
+        mimeType: 'application/pdf',
+        fileName: 'a.pdf',
+      }
+      const outsiders: Record<string, string>[] = [
+        {},
+        { 'X-Application-Token': stranger.applicationToken },
+        { Authorization: ownerOf(stranger.id) },
+      ]
+      for (const headers of outsiders) {
+        expect((await post('pharmacy-accounts', headers, pharmacyBody(victim.id))).status).toBe(403)
+        expect((await post(`pharmacy-accounts/${pharmacyId}/submit`, headers)).status).toBe(403)
+        expect((await post(`pharmacy-chains/${victim.id}/submit`, headers)).status).toBe(403)
+        expect((await post('onboarding-documents', headers, document)).status).toBe(403)
+      }
+      expect(await dbStatus(pharmacyId)).toBe('draft')
+      const count = await pool.query('SELECT id FROM pharmacies WHERE chain_id = $1', [victim.id])
+      expect(count.rows).toHaveLength(1)
+    })
+
+    it('токен заявки не открывает уже работающую сеть', async () => {
+      const chain = await applyAsGuest()
+      await pool.query("UPDATE pharmacy_chains SET status = 'active' WHERE id = $1", [chain.id])
+      const response = await post(
+        'pharmacy-accounts',
+        { 'X-Application-Token': chain.applicationToken },
+        pharmacyBody(chain.id),
+      )
+      expect(response.status).toBe(403)
+    })
+
+    it('request-reactivation: гость — 401, админ чужой сети — 403, свой — 200 и запись в журнале', async () => {
+      const chainId = await seedChain('active')
+      const id = await createPendingApplication(chainId)
+      await decide(id, 'approve', { checklist: FULL_CHECKLIST })
+      await pool.query(
+        "UPDATE pharmacies SET status = 'suspended', suspension_reason = 'license_expired', is_active = false WHERE id = $1",
+        [id],
+      )
+      const path = `pharmacy-accounts/${id}/request-reactivation`
+      expect((await post(path, {})).status).toBe(HTTP_UNAUTHORIZED)
+      expect((await post(path, { Authorization: ownerOf(randomUUID()) })).status).toBe(403)
+      expect(await dbStatus(id)).toBe('suspended')
+      const userId = randomUUID()
+      const response = await post(path, {
+        Authorization: `Bearer ${sign('pharmacy_admin', userId, chainId)}`,
+      })
+      expect(response.status).toBe(HTTP_OK)
+      const log = await pool.query<{ actor_user_id: string }>(
+        "SELECT actor_user_id FROM onboarding_review_log WHERE pharmacy_id = $1 AND action = 'request_reactivation'",
+        [id],
+      )
+      expect(log.rows).toEqual([{ actor_user_id: userId }])
+    })
+
+    it('файл, чьё содержимое не совпадает с заявленным типом, — 415', async () => {
+      const chain = await applyAsGuest()
+      const response = await post(
+        'onboarding-documents',
+        { 'X-Application-Token': chain.applicationToken },
+        {
+          chainId: chain.id,
+          base64: Buffer.from('<html></html>').toString('base64'),
+          mimeType: 'image/png',
+          fileName: 'a.png',
+        },
+      )
+      expect(response.status).toBe(415)
+      expect((response.body as ErrorBody).error.code).toBe('UNSUPPORTED_MEDIA_TYPE')
     })
   })
 
   describe('GET /admin/verifications/pharmacy-accounts/:id и скан лицензии', () => {
-    async function uploadLicense(): Promise<string> {
+    async function uploadLicense(chainId: string): Promise<string> {
       const response = await request(httpServer)
         .post('/api/v1/onboarding-documents')
-        .send({ base64: readFileSync(LICENSE_PDF_PATH).toString('base64'), mimeType: 'application/pdf', fileName: 'license.pdf' })
+        .set('Authorization', ownerOf(chainId))
+        .send({
+          chainId,
+          base64: readFileSync(LICENSE_PDF_PATH).toString('base64'),
+          mimeType: 'application/pdf',
+          fileName: 'license.pdf',
+        })
       expect(response.status).toBeLessThan(HTTP_REDIRECT_MIN)
       return (response.body as DataBody<{ url: string }>).data.url
     }
 
     function getDetail(id: string, token = superAdminToken): request.Test {
-      return request(httpServer).get(`/api/v1/admin/verifications/pharmacy-accounts/${id}`).set('Authorization', `Bearer ${token}`)
+      return request(httpServer)
+        .get(`/api/v1/admin/verifications/pharmacy-accounts/${id}`)
+        .set('Authorization', `Bearer ${token}`)
     }
 
     it('отдаёт заявку и временную ссылку, по которой скачивается загруженный файл', async () => {
-      const licenseScanUrl = await uploadLicense()
-      const id = await createApplication(await seedChain('active'), { licenseScanUrl })
+      const chainId = await seedChain('active')
+      const licenseScanUrl = await uploadLicense(chainId)
+      const id = await createApplication(chainId, { licenseScanUrl })
       const detail = await getDetail(id)
       expect(detail.status).toBe(200)
       const body = (detail.body as DataBody<DetailBody>).data
       expect(body.pharmacistInChargeName).toBe('Tester T.')
       expect(body.licenseScan?.contentType).toBe('application/pdf')
-      const file = await request(httpServer).get(body.licenseScan?.url ?? '').buffer(true).parse(binaryParser)
+      const file = await request(httpServer)
+        .get(body.licenseScan?.url ?? '')
+        .buffer(true)
+        .parse(binaryParser)
       expect(file.status).toBe(200)
       expect(file.headers['content-type']).toContain('application/pdf')
       expect((file.body as Buffer).equals(readFileSync(LICENSE_PDF_PATH))).toBe(true)
     })
 
     it('ссылка с подделанной подписью или чужим ключом не открывается', async () => {
-      const licenseScanUrl = await uploadLicense()
-      const id = await createApplication(await seedChain('active'), { licenseScanUrl })
+      const chainId = await seedChain('active')
+      const licenseScanUrl = await uploadLicense(chainId)
+      const id = await createApplication(chainId, { licenseScanUrl })
       const link = ((await getDetail(id)).body as DataBody<DetailBody>).data.licenseScan?.url ?? ''
-      const tampered = link.replace(/signature=[0-9a-f]/u, 'signature=0')
+      // Меняем первый символ подписи на ДРУГОЙ: замена на фиксированный «0» совпадала с исходным в 1/16 прогонов.
+      const tampered = link.replace(
+        /signature=([0-9a-f])/u,
+        (_m, ch: string) => `signature=${ch === '0' ? '1' : '0'}`,
+      )
       expect((await request(httpServer).get(tampered)).status).toBe(404)
       const expired = link.replace(/expires=\d+/u, 'expires=1')
       expect((await request(httpServer).get(expired)).status).toBe(404)
-      const traversal = await request(httpServer).get('/api/v1/onboarding-documents/files/..%2F..%2Fetc%2Fpasswd?expires=9999999999&signature=00')
+      const traversal = await request(httpServer).get(
+        '/api/v1/onboarding-documents/files/..%2F..%2Fetc%2Fpasswd?expires=9999999999&signature=00',
+      )
       expect(traversal.status).toBe(404)
     })
 

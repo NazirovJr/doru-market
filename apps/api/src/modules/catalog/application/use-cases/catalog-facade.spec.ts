@@ -25,6 +25,7 @@
  *
  * @see tickets/ep03-catalog-analogs/DTJ-096.md
  */
+import type { CatalogMatchingRepository } from '../ports/catalog-matching.repository.port.js'
 import { describe, expect, it, vi } from 'vitest'
 import { err, ok } from '@dorutj/domain-kernel'
 import { ControlCategory } from '@/modules/catalog/domain/medicine.enums.js'
@@ -72,9 +73,7 @@ class FakeCatalogRepository implements CatalogRepository {
     throw new Error('not used in this test')
   }
 
-  findSubstancesByMedicineIds(
-    ids: readonly string[],
-  ): Promise<ReadonlyMap<string, readonly SubstanceRef[]>> {
+  findSubstancesByMedicineIds(ids: readonly string[]): Promise<ReadonlyMap<string, readonly SubstanceRef[]>> {
     if (ids.length === 0) return Promise.resolve(new Map())
     const uniqueIds = Array.from(new Set(ids))
     const out = new Map<string, readonly SubstanceRef[]>()
@@ -141,7 +140,9 @@ class FakeAnalogOfferLookupAdapter implements AnalogOfferLookupPort {
     this.offersByMedicineId.set(medicineId, offers)
   }
 
-  getOffersForMedicines(input: AnalogOfferLookupInput): Promise<ReadonlyMap<string, readonly PharmacyOfferPublic[]>> {
+  getOffersForMedicines(
+    input: AnalogOfferLookupInput,
+  ): Promise<ReadonlyMap<string, readonly PharmacyOfferPublic[]>> {
     const result = new Map<string, readonly PharmacyOfferPublic[]>()
     for (const id of input.medicineIds) {
       const offers = this.offersByMedicineId.get(id)
@@ -160,7 +161,11 @@ function makeFacade(
   resolveUseCase: ResolveMedicineByCompositeUseCase = makeFakeResolveUseCase(),
   analogOfferLookup: AnalogOfferLookupPort = new FakeAnalogOfferLookupAdapter(),
 ): CatalogFacadeImpl {
-  return new CatalogFacadeImpl(repo, resolveUseCase, analogOfferLookup)
+  const matching: CatalogMatchingRepository = {
+    findMedicineIdsByBarcodes: vi.fn(),
+    findFuzzyCandidates: vi.fn(),
+  }
+  return new CatalogFacadeImpl(repo, resolveUseCase, analogOfferLookup, matching)
 }
 
 describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () => {
@@ -227,11 +232,26 @@ describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () =>
     it('пробрасывает форму данных без трансформации (Map<medicineId, SubstanceRef[]>)', async () => {
       const repo = new FakeCatalogRepository()
       repo.setSubstances('med-1', [
-        makeSubstanceRef({ substanceId: 'sub-1', innName: 'Paracetamol', strengthValue: 500, strengthUnit: 'mg' }),
-        makeSubstanceRef({ substanceId: 'sub-2', innName: 'Caffeine', strengthValue: 50, strengthUnit: 'mg' }),
+        makeSubstanceRef({
+          substanceId: 'sub-1',
+          innName: 'Paracetamol',
+          strengthValue: 500,
+          strengthUnit: 'mg',
+        }),
+        makeSubstanceRef({
+          substanceId: 'sub-2',
+          innName: 'Caffeine',
+          strengthValue: 50,
+          strengthUnit: 'mg',
+        }),
       ])
       repo.setSubstances('med-2', [
-        makeSubstanceRef({ substanceId: 'sub-3', innName: 'Ibuprofen', strengthValue: 200, strengthUnit: 'mg' }),
+        makeSubstanceRef({
+          substanceId: 'sub-3',
+          innName: 'Ibuprofen',
+          strengthValue: 200,
+          strengthUnit: 'mg',
+        }),
       ])
 
       const facade = makeFacade(repo)
@@ -279,12 +299,14 @@ describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () =>
 
     it('published + controlCategory=prescriptionOnly → true', async () => {
       const repo = new FakeCatalogRepository()
-      repo.setRecord(makeRecord({
-        id: 'med-1',
-        isPublished: true,
-        controlCategory: ControlCategory.prescriptionOnly,
-        isPrescriptionRequired: true,
-      }))
+      repo.setRecord(
+        makeRecord({
+          id: 'med-1',
+          isPublished: true,
+          controlCategory: ControlCategory.prescriptionOnly,
+          isPrescriptionRequired: true,
+        }),
+      )
       const facade = makeFacade(repo)
 
       expect(await facade.isVisible('med-1')).toBe(true)
@@ -292,12 +314,14 @@ describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () =>
 
     it('published + controlCategory=potent → true', async () => {
       const repo = new FakeCatalogRepository()
-      repo.setRecord(makeRecord({
-        id: 'med-1',
-        isPublished: true,
-        controlCategory: ControlCategory.potent,
-        isPrescriptionRequired: true,
-      }))
+      repo.setRecord(
+        makeRecord({
+          id: 'med-1',
+          isPublished: true,
+          controlCategory: ControlCategory.potent,
+          isPrescriptionRequired: true,
+        }),
+      )
       const facade = makeFacade(repo)
 
       expect(await facade.isVisible('med-1')).toBe(true)
@@ -305,12 +329,14 @@ describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () =>
 
     it('published + controlCategory=psychotropic → false (даже при isPublished=true)', async () => {
       const repo = new FakeCatalogRepository()
-      repo.setRecord(makeRecord({
-        id: 'med-1',
-        isPublished: true,
-        controlCategory: ControlCategory.psychotropic,
-        isPrescriptionRequired: true,
-      }))
+      repo.setRecord(
+        makeRecord({
+          id: 'med-1',
+          isPublished: true,
+          controlCategory: ControlCategory.psychotropic,
+          isPrescriptionRequired: true,
+        }),
+      )
       const facade = makeFacade(repo)
 
       expect(await facade.isVisible('med-1')).toBe(false)
@@ -318,12 +344,14 @@ describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () =>
 
     it('published + controlCategory=narcotic → false (даже при isPublished=true)', async () => {
       const repo = new FakeCatalogRepository()
-      repo.setRecord(makeRecord({
-        id: 'med-1',
-        isPublished: true,
-        controlCategory: ControlCategory.narcotic,
-        isPrescriptionRequired: true,
-      }))
+      repo.setRecord(
+        makeRecord({
+          id: 'med-1',
+          isPublished: true,
+          controlCategory: ControlCategory.narcotic,
+          isPrescriptionRequired: true,
+        }),
+      )
       const facade = makeFacade(repo)
 
       expect(await facade.isVisible('med-1')).toBe(false)
@@ -435,6 +463,27 @@ describe('CatalogFacade (DTJ-096, SRS-CAT-051, SRS-CAT-064, SRS-DOM-107)', () =>
       })
 
       expect(result).toBe(1200)
+    })
+  })
+
+  describe('findMedicineIdsByBarcodes / findFuzzyCandidates (импорт инвентаря)', () => {
+    it('делегируют репозиторию матчинга как есть', async () => {
+      const barcodes = new Map([['4600000000001', 'med-1']])
+      const fuzzy = new Map([[0, [{ medicineId: 'med-1', combinedScore: 0.8, dosageStrength: '500 mg' }]]])
+      const matching = {
+        findMedicineIdsByBarcodes: vi.fn().mockResolvedValue(barcodes),
+        findFuzzyCandidates: vi.fn().mockResolvedValue(fuzzy),
+      }
+      const facade = new CatalogFacadeImpl(
+        new FakeCatalogRepository(),
+        makeFakeResolveUseCase(),
+        new FakeAnalogOfferLookupAdapter(),
+        matching,
+      )
+      await expect(facade.findMedicineIdsByBarcodes(['4600000000001'])).resolves.toBe(barcodes)
+      await expect(facade.findFuzzyCandidates([{ rawTradeName: 'X' }])).resolves.toBe(fuzzy)
+      expect(matching.findMedicineIdsByBarcodes).toHaveBeenCalledWith(['4600000000001'])
+      expect(matching.findFuzzyCandidates).toHaveBeenCalledWith([{ rawTradeName: 'X' }])
     })
   })
 })

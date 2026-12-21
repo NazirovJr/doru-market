@@ -3,13 +3,87 @@
 /* Оболочка читает токены бренда `--brand-*` — рантайм-брендинг тенанта меняет их без пересборки. */
 @theme inline {
   --color-surface: var(--brand-surface);
+  --color-page: var(--brand-bg);
   --color-ink: var(--brand-text);
   --color-ink-muted: var(--brand-text-muted);
   --color-line: var(--brand-border);
+  --color-primary: var(--brand-primary);
+  --color-secondary: var(--brand-secondary);
+  --color-primary-hover: var(--brand-primary-hover);
+  --color-accent: var(--brand-accent);
+  --color-success: var(--brand-success);
+  --color-success-bg: var(--brand-success-bg);
+  --color-success-text: var(--brand-success-text);
+  --color-success-border: var(--brand-success-border);
+  --color-danger: var(--brand-danger);
+  --color-danger-bg: var(--brand-danger-bg);
+  --color-danger-text: var(--brand-danger-text);
+  --color-danger-border: var(--brand-danger-border);
+  --color-warning: var(--brand-warning);
+  --color-warning-bg: var(--brand-warning-bg);
+  --color-warning-text: var(--brand-warning-text);
+  --radius-card: var(--radius-md);
+  --font-sans: var(--brand-font-family);
 }
 
 body {
   min-height: 100vh;
-  background-color: var(--color-surface);
+  background-color: var(--color-page);
   color: var(--color-ink);
+  font-family: var(--brand-font-family);
+}
+
+/*
+ * Базовый вид «голых» нативных контролов страниц админки. Правила вне `@layer`, иначе их перебивает preflight Tailwind. Селекторы исключают элементы с `class`; компоненты `@dorutj/ui`
+ * задают свой вид inline-стилями, которые сильнее этих правил.
+ */
+main input:not([class]):not([type='checkbox']):not([type='radio']):not([type='hidden']),
+main select:not([class]),
+main textarea:not([class]) {
+  min-height: 36px;
+  max-width: 100%;
+  border: 1px solid var(--brand-secondary);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  padding: 6px 10px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink);
+}
+
+main input:not([style]):not([class]):not([type='checkbox']):not([type='radio']):focus-visible,
+main select:not([style]):not([class]):focus-visible,
+main textarea:not([style]):not([class]):focus-visible,
+main button:not([style]):not([class]):focus-visible {
+  outline: 2px solid var(--brand-accent);
+  outline-offset: 1px;
+}
+
+main button:not([style]):not([class]) {
+  min-height: 36px;
+  cursor: pointer;
+  border: 1px solid var(--brand-secondary);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  padding: 6px 14px;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+
+main button:not([style]):not([class]):hover:not(:disabled) {
+  background-color: var(--color-page);
+}
+
+main button:not([style]):not([class]):disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+main label:not([class]) {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-size-sm);
+  color: var(--color-ink-muted);
 }

@@ -43,7 +43,9 @@ describe('AuditLogPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [ENTRY] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('audit-log-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('audit-log-row')).toHaveLength(1)
+    })
     expect(screen.getByText('admin_payment_override')).toBeInTheDocument()
   })
 
@@ -51,19 +53,10 @@ describe('AuditLogPage', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [] })))
     renderPage()
 
-    // `waitFor(() => expect(...).not.toBeInTheDocument())` вместо `waitForElementToBeRemoved` —
-    // см. отчёт задачи стабилизации тестов. `waitForElementToBeRemoved` синхронно проверяет
-    // наличие элемента В МОМЕНТ ВЫЗОВА и бросает "element(s) already removed", если статус
-    // загрузки успел исчезнуть ДО этой строки (мокнутый `fetch` резолвится синхронной
-    // микрозадачей — под нагрузкой момент фактического исчезновения относительно этой строки
-    // непредсказуем в обе стороны). `waitFor(...not.toBeInTheDocument())` корректен независимо
-    // от того, застали мы элемент ещё видимым или он уже пропал. Таймаут поднят с дефолтных
-    // 1000мс: под полным `pnpm test` (turbo параллельно гоняет api/web/admin/pharmacy/worker на
-    // 4 ядрах) резолюция мокнутого fetch + Response.json() + react-query стейт-апдейт иногда не
-    // укладываются в 1с — не баг компонента, а нагрузка среды.
+    // Пустое состояние (EmptyState) заменяет скелетон загрузки.
     await waitFor(
       () => {
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(screen.getByText('Записи не найдены')).toBeInTheDocument()
       },
       { timeout: 5000 },
     )
@@ -71,17 +64,24 @@ describe('AuditLogPage', () => {
   })
 
   it('ошибка загрузки — показывает alert', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)))
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse({ error: { code: 'INTERNAL_ERROR' } }, 500)),
+    )
     renderPage()
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
   })
 
   it('клик по строке разворачивает metadata, повторный клик сворачивает', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ data: [ENTRY] })))
     renderPage()
 
-    await waitFor(() => { expect(screen.getAllByTestId('audit-log-row')).toHaveLength(1) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('audit-log-row')).toHaveLength(1)
+    })
     expect(screen.queryByTestId('audit-log-metadata-row')).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId('audit-log-row'))
@@ -96,16 +96,30 @@ describe('AuditLogPage', () => {
     const secondEntry: AuditLogEntryDto = { ...ENTRY, id: 'entry-2', action: 'admin_payment_override_2' }
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(jsonResponse({ data: [ENTRY], meta: { pagination: { nextCursor: 'cur-1', hasMore: true, limit: 50 } } }))
-      .mockResolvedValueOnce(jsonResponse({ data: [secondEntry], meta: { pagination: { nextCursor: null, hasMore: false, limit: 50 } } }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [ENTRY],
+          meta: { pagination: { nextCursor: 'cur-1', hasMore: true, limit: 50 } },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          data: [secondEntry],
+          meta: { pagination: { nextCursor: null, hasMore: false, limit: 50 } },
+        }),
+      )
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
 
-    await waitFor(() => { expect(screen.getByText('Показать ещё')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByText('Показать ещё')).toBeInTheDocument()
+    })
 
     fireEvent.click(screen.getByText('Показать ещё'))
 
-    await waitFor(() => { expect(screen.getAllByTestId('audit-log-row')).toHaveLength(2) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('audit-log-row')).toHaveLength(2)
+    })
     expect(screen.queryByText('Показать ещё')).not.toBeInTheDocument()
   })
 })

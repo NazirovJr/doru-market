@@ -18,11 +18,20 @@ export interface ReturnChecklistFormProps {
   readonly onClose: () => void
 }
 
-const DispositionResult = ({ disposition, onClose }: { readonly disposition: ReturnDisposition; readonly onClose: () => void }): ReactElement => {
+const DispositionResult = ({
+  disposition,
+  onClose,
+}: {
+  readonly disposition: ReturnDisposition
+  readonly onClose: () => void
+}): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4" data-testid="checklist-result">
+    <div
+      className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4"
+      data-testid="checklist-result"
+    >
       <p className="text-sm font-semibold text-ink">{t('pharmacy.returns.checklist.result.title')}</p>
       <p className="text-sm text-ink" data-testid="checklist-result-disposition">
         {t(`pharmacy.returns.checklist.result.${disposition}`)}
@@ -34,7 +43,11 @@ const DispositionResult = ({ disposition, onClose }: { readonly disposition: Ret
   )
 }
 
-export const ReturnChecklistForm = ({ returnId, controlCategory, onClose }: ReturnChecklistFormProps): ReactElement => {
+export const ReturnChecklistForm = ({
+  returnId,
+  controlCategory,
+  onClose,
+}: ReturnChecklistFormProps): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const [state, setState] = useState(INITIAL_CHECKLIST_STATE)
@@ -43,7 +56,12 @@ export const ReturnChecklistForm = ({ returnId, controlCategory, onClose }: Retu
   const toggle = resolvePackagingToggleState(controlCategory, state.packagingIntact)
 
   if (confirmReturn.isSuccess) {
-    return <DispositionResult disposition={confirmReturn.data.disposition ?? 'pending_inspection'} onClose={onClose} />
+    return (
+      <DispositionResult
+        disposition={confirmReturn.data.disposition ?? 'pending_inspection'}
+        onClose={onClose}
+      />
+    )
   }
 
   function handleSubmit(): void {
@@ -51,14 +69,19 @@ export const ReturnChecklistForm = ({ returnId, controlCategory, onClose }: Retu
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4" data-testid="return-checklist-form">
+    <div
+      className="flex flex-col gap-3 rounded-md border border-line bg-surface p-4"
+      data-testid="return-checklist-form"
+    >
       <p className="text-sm font-semibold text-ink">{t('pharmacy.returns.checklist.title')}</p>
 
       <Switch
         label={t('pharmacy.returns.checklist.packaging_label')}
         checked={toggle.value}
         disabled={toggle.locked || confirmReturn.isPending}
-        onChange={() => { setState((prev) => ({ ...prev, packagingIntact: !prev.packagingIntact })) }}
+        onChange={() => {
+          setState((prev) => ({ ...prev, packagingIntact: !prev.packagingIntact }))
+        }}
       />
       {toggle.locked ? (
         <p className="text-xs text-brand-danger" data-testid="checklist-packaging-locked-hint">
@@ -69,7 +92,9 @@ export const ReturnChecklistForm = ({ returnId, controlCategory, onClose }: Retu
       <Textarea
         label={t('pharmacy.returns.checklist.notes_label')}
         value={state.notes}
-        onChange={(event) => { setState((prev) => ({ ...prev, notes: event.target.value })) }}
+        onChange={(event) => {
+          setState((prev) => ({ ...prev, notes: event.target.value }))
+        }}
         placeholder={t('pharmacy.returns.checklist.notes_placeholder')}
         rows={3}
         disabled={confirmReturn.isPending}
@@ -89,7 +114,7 @@ export const ReturnChecklistForm = ({ returnId, controlCategory, onClose }: Retu
           disabled={confirmReturn.isPending}
           loading={confirmReturn.isPending}
           data-testid="checklist-submit"
-          style={{ flex: 1 }}
+          className="flex-1"
         >
           {t('pharmacy.returns.checklist.submit')}
         </Button>

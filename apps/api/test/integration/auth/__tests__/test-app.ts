@@ -13,8 +13,7 @@
  * свойство — `resetAuthState()` ниже чистит auth-таблицы и auth-специфичные
  * Redis-ключи ПЕРЕД возвратом `TestApp`. Без этого сквозные security-спеки
  * (`test/integration/auth/**`) делят один Redis rate-limit-бакет с реальным
- * TTL (`OtpRequestController` хардкодит `ipAddress = '0.0.0.0'` для ВСЕХ
- * запросов, EP-19 ещё не даёт реальный IP) и один `otp_codes`/`users` набор
+ * TTL (все запросы тестового клиента идут с одного IP сокета) и один `otp_codes`/`users` набор
  * строк на общий литерал `PHONE = '+992917123456'`, используемый в 4 файлах
  * — отсюда `429` вместо `202`/`200` независимо от порядка запуска файлов
  * (см. CTO-разбор волны 5 блок A возврат).
@@ -27,6 +26,7 @@ import { type Server } from 'node:http'
 import { type INestApplication, VersioningType } from '@nestjs/common'
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify'
 import { Test } from '@nestjs/testing'
+import { and, sql } from 'drizzle-orm'
 import type Redis from 'ioredis'
 import type { Pool } from 'pg'
 import { AppConfigService } from '@/config/app-config.service.js'
@@ -134,6 +134,8 @@ function applyTestEnv(): void {
   }
 }
 
+const DEFAULT_TRUSTED_PROXY_HOPS = 1
+
 export interface TestApp {
   readonly app: INestApplication
   readonly httpServer: Server
@@ -156,6 +158,8 @@ export interface TestApp {
 export interface CreateTestAppOptions {
   readonly overrideJwtSigner?: JwtSignerPort
   readonly overrideUserTelegramIdentitiesRepository?: UserTelegramIdentitiesRepository
+  /** Число доверенных прокси-хопов, как `trustProxy` в `main.ts` (по умолчанию 1); `0` — без прокси. */
+  readonly trustedProxyHops?: number
 }
 
 /**
@@ -186,7 +190,9 @@ export async function createTestApp(options?: CreateTestAppOptions): Promise<Tes
       .useValue(options.overrideUserTelegramIdentitiesRepository)
   }
   const moduleRef = await builder.compile()
-  const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
+  const app = moduleRef.createNestApplication<NestFastifyApplication>(
+    new FastifyAdapter({ trustProxy: options?.trustedProxyHops ?? DEFAULT_TRUSTED_PROXY_HOPS }),
+  )
   const config = app.get(AppConfigService)
   // Зеркалит `main.ts` (Ж13): все контроллеры объявлены с `version: '1'`, все спеки этого
   // каталога бьют по `/api/v1/...` — без этих двух вызовов Nest тихо регистрирует маршруты
@@ -200,7 +206,7 @@ export async function createTestApp(options?: CreateTestAppOptions): Promise<Tes
   app.getHttpAdapter().getInstance().server.setTimeout(config.requestTimeoutMs)
   installDefaultTenantContextHook(app)
   await app.init()
-  await (app).getHttpAdapter().getInstance().ready()
+  await app.getHttpAdapter().getInstance().ready()
   await resetAuthState(app, config)
   const httpServer = app.getHttpServer()
   return {
@@ -257,24 +263,47 @@ export async function createTestApp(options?: CreateTestAppOptions): Promise<Tes
  * процессе) — полный `FLUSHDB` стёр бы их состояние, что вне границ задачи
  * (правило 7 AGENTS.md).
  *
- * Без этого сброса `OtpRequestController`, вынужденно хардкодящий
- * `ipAddress = '0.0.0.0'` для ВСЕХ запросов (EP-19 ещё не даёт реальный IP),
- * копит ОДИН и тот же `ip1h`-бакет на ВСЕ вызовы `/auth/otp/request` из ВСЕХ
- * 8 auth-security-файлов и из ОБОИХ прогонов подряд (приёмка волны 5 требует
- * именно двух прогонов без пересоздания БД) — `OTP_REQUEST_MAX_PER_IP_PER_HOUR=20`
- * в тест-ENV, а только `/auth/otp/request`-вызовов в сьюте 18 за один прогон.
+ * Rate-limit-ключи чистятся, потому что лимиты (`ip1h` по IP сокета — в тестах это всегда
+ * 127.0.0.1 — и по номеру) живут в Redis с реальным TTL и переживают прогон: без сброса
+ * повторный прогон без пересоздания БД упирался бы в `OTP_REQUEST_MAX_PER_IP_PER_HOUR=20`.
  */
 async function resetAuthState(app: INestApplication, config: AppConfigService): Promise<void> {
   const db = app.get<DrizzleDb>(DRIZZLE_DB)
   await db.delete(authSessions)
   await db.delete(userTelegramIdentities)
   await db.delete(otpCodes)
-  await db.delete(users)
+  await deleteUsersWithoutRestrictiveReferences(db)
 
   const redis = app.get<Redis>(REDIS_CLIENT)
   const OTP_VERIFY_ATTEMPTS_KEY_PREFIX = 'otp_verify_attempts' // = RATE_LIMITER_KEY_PREFIX_VERIFY в verify-otp.use-case.ts
   await deleteKeysMatching(redis, `${config.otpRateLimitKeyPrefix}:*`)
   await deleteKeysMatching(redis, `${OTP_VERIFY_ATTEMPTS_KEY_PREFIX}:*`)
+}
+
+/**
+ * Удаляет пользователей, на которых не ссылаются таблицы с `ON DELETE RESTRICT/NO ACTION`
+ * (заказы, курьеры, возвраты…). Такие строки принадлежат чужим сьютам (orders/delivery/admin),
+ * которые делят эту БД и могут оставить пользователей после себя; безусловный `delete from users`
+ * падал бы на их FK. Список ссылающихся таблиц читается из каталога Postgres, а не хардкодится,
+ * поэтому новые FK на `users` подхватываются сами. Пользователи auth-сьютов (сессии, otp,
+ * telegram-идентичности — все `CASCADE`/`SET NULL`) удаляются как раньше.
+ */
+async function deleteUsersWithoutRestrictiveReferences(db: DrizzleDb): Promise<void> {
+  const refs = await db.execute<{ table_name: string; column_name: string }>(sql`
+    select c.conrelid::regclass::text as table_name, a.attname as column_name
+    from pg_constraint c
+    join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+    where c.contype = 'f' and c.confrelid = 'users'::regclass
+      and array_length(c.conkey, 1) = 1
+      and (c.confdeltype in ('r', 'a')
+        -- SET NULL тоже может упасть: на строке сработает CHECK (order_disputes) или запрет UPDATE
+        -- (append-only журналы). Исключение — журналы событий, где auth-сьюты сами оставляют следы.
+        or (c.confdeltype = 'n' and c.conrelid::regclass::text not in ('product_events', 'search_query_log', 'audit_log')))`)
+  const guards = refs.rows.map(
+    (r) =>
+      sql`not exists (select 1 from ${sql.raw(r.table_name)} t where t.${sql.identifier(r.column_name)} = ${users.id})`,
+  )
+  await db.delete(users).where(guards.length > 0 ? and(...guards) : undefined)
 }
 
 /** `KEYS` — приемлемо в тесте (низкая кардинальность test-namespace'ов), НЕ для прода. */

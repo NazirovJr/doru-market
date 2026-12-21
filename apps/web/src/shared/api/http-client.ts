@@ -1,3 +1,4 @@
+import { AUTH_CLIENT_HEADER, type AuthBrowserClient } from '@dorutj/contracts'
 import { getClientEnv } from '@/shared/config/env'
 import { type AuthUser, useAuthStore } from '@/shared/api/auth-store'
 
@@ -11,14 +12,17 @@ import { type AuthUser, useAuthStore } from '@/shared/api/auth-store'
  * Повторный 401 после refresh (или неуспешный refresh) → редирект на `/login` (зеркалирует
  * dio-интерцептор мобильных клиентов, SRS-API-035).
  *
- * Persisted refresh: после успешного `POST /auth/refresh` стор обновляется
- * через `setSession` (DTJ-028), в `localStorage` остаётся НОВЫЙ `refreshToken`
- * (ротация, DTJ-025 reuse-detection).
+ * Refresh-токен живёт в HttpOnly-cookie (`X-Auth-Client`), здесь его не видно. «Вход был» — это
+ * сохранённый `user`: по нему после перезагрузки страницы восстанавливается `accessToken`.
  */
 
 const HTTP_STATUS_UNAUTHORIZED = 401
 const TOKEN_EXPIRED_ERROR_CODE = 'TOKEN_EXPIRED'
-const AUTH_REFRESH_PATH = '/api/v1/auth/refresh'
+const AUTH_PATH_PREFIX = '/api/v1/auth/'
+const AUTH_REFRESH_PATH = `${AUTH_PATH_PREFIX}refresh`
+const AUTH_LOGOUT_PATH = `${AUTH_PATH_PREFIX}browser/logout`
+const AUTH_CLIENT: AuthBrowserClient = 'web'
+const SESSION_LOCK_NAME = `dorutj.session.${AUTH_CLIENT}`
 
 type HttpClientOptions = RequestInit
 
@@ -36,7 +40,6 @@ interface RefreshResponseUser {
 
 interface RefreshResponsePayload {
   readonly accessToken?: string
-  readonly refreshToken?: string
   readonly user?: RefreshResponseUser
 }
 
@@ -74,15 +77,23 @@ function buildHeaders(init?: HeadersInit): Headers {
   return headers
 }
 
+/** Эндпоинтам auth называем приложение и разрешаем cookie: refresh-токен живёт в HttpOnly-cookie. */
+function withAuthClient(path: string, init: RequestInit & { readonly headers: Headers }): RequestInit {
+  if (!path.startsWith(AUTH_PATH_PREFIX)) {
+    return init
+  }
+  init.headers.set(AUTH_CLIENT_HEADER, AUTH_CLIENT)
+  return { ...init, credentials: 'include' }
+}
+
 function performRequest(path: string, init: HttpClientOptions): Promise<Response> {
   const url = `${getClientEnv().apiBaseUrl}${path}`
   // eslint-disable-next-line no-restricted-globals -- этот файл И ЕСТЬ разрешённый слой api (§5).
-  return fetch(url, { ...init, headers: buildHeaders(init.headers) })
+  return fetch(url, withAuthClient(path, { ...init, headers: buildHeaders(init.headers) }))
 }
 
 interface ParsedRefreshPayload {
   readonly accessToken: string
-  readonly refreshToken: string | null
   readonly user: AuthUser | null
 }
 
@@ -100,61 +111,64 @@ function parseRefreshUser(user: RefreshResponseUser | undefined): AuthUser | nul
 }
 
 /**
- * [Task 8, handoff §9] Продовый бэкенд всегда возвращает `refreshToken` (ротация,
- * SRS-API-035, DTJ-025 reuse-detection) и `user`. Часть упрощённых/smoke-эндпоинтов может
- * вернуть только `accessToken` — тогда переиспользуем старый refresh-токен и старого `user`.
+ * [Task 8, handoff §9] Продовый бэкенд всегда возвращает `user`. Часть упрощённых/smoke-эндпоинтов
+ * может вернуть только `accessToken` — тогда оставляем прежнего `user`.
  */
-function parseRefreshPayload(
-  body: RefreshResponseBody,
-  currentRefresh: string | null,
-): ParsedRefreshPayload | null {
+function parseRefreshPayload(body: RefreshResponseBody): ParsedRefreshPayload | null {
   const payload = body.data ?? body
   if (typeof payload.accessToken !== 'string') {
     return null
   }
   return {
     accessToken: payload.accessToken,
-    refreshToken: payload.refreshToken ?? currentRefresh,
     user: parseRefreshUser(payload.user),
   }
 }
 
 function applyRefreshResult(parsed: ParsedRefreshPayload): void {
-  const resolvedUser = parsed.user ?? useAuthStore.getState().user
-  if (resolvedUser !== null && parsed.refreshToken !== null) {
-    useAuthStore.getState().setSession({
-      accessToken: parsed.accessToken,
-      refreshToken: parsed.refreshToken,
-      user: resolvedUser,
-    })
+  const { user, setSession, setAccessToken } = useAuthStore.getState()
+  const resolvedUser = parsed.user ?? user
+  if (resolvedUser === null) {
+    setAccessToken(parsed.accessToken)
   } else {
-    // Минимальный ответ (нет refresh-токена и/или user ни в ответе, ни сохранённых) —
-    // обновляем только access-токен, остального сохранять не из чего.
-    useAuthStore.getState().setAccessToken(parsed.accessToken)
+    setSession({ accessToken: parsed.accessToken, user: resolvedUser })
   }
 }
 
+/** POST на эндпоинт auth с пустым телом: всё нужное серверу — в cookie. */
+function postAuth(path: string): Promise<Response> {
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  // eslint-disable-next-line no-restricted-globals -- см. performRequest.
+  return fetch(
+    `${getClientEnv().apiBaseUrl}${path}`,
+    withAuthClient(path, { method: 'POST', headers, body: '{}' }),
+  )
+}
+
 /**
- * `POST /api/v1/auth/refresh` с persisted refreshToken из стора. При успехе
- * обновляет стор (access+refresh+user), иначе очищает (logout).
+ * Вкладки делят одну cookie, а сервер принимает повторно предъявленный refresh-токен за кражу и отзывает
+ * сессию. Поэтому обращения к cookie из разных вкладок идут по очереди; без Web Locks (не HTTPS) — как есть.
  */
+async function withSessionLock(task: () => Promise<boolean>): Promise<boolean> {
+  const locks = (navigator as { readonly locks?: LockManager }).locks
+  return locks === undefined ? task() : locks.request(SESSION_LOCK_NAME, task)
+}
+
+/** Сколько раз пользователь вышел: refresh, начатый до выхода, не должен воскресить сессию. */
+let logoutCount = 0
+
+/** `POST /api/v1/auth/refresh` по HttpOnly-cookie: обновляет стор, при 401 очищает его. */
 async function refreshAccessToken(): Promise<boolean> {
-  const currentRefresh = useAuthStore.getState().refreshToken
+  const logoutCountAtStart = logoutCount
   try {
-    // eslint-disable-next-line no-restricted-globals -- см. performRequest.
-    const response = await fetch(`${getClientEnv().apiBaseUrl}${AUTH_REFRESH_PATH}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken: currentRefresh }),
-    })
+    const response = await postAuth(AUTH_REFRESH_PATH)
     if (!response.ok) {
-      // 401 REFRESH_TOKEN_INVALID / REFRESH_TOKEN_REUSE_DETECTED → clear.
-      useAuthStore.getState().clear()
+      // 429 и 5xx — временный отказ: сервер сессию не отзывал, забывать вход нельзя.
+      if (response.status === HTTP_STATUS_UNAUTHORIZED) useAuthStore.getState().clear()
       return false
     }
-    const body = (await response.json()) as RefreshResponseBody
-    const parsed = parseRefreshPayload(body, currentRefresh)
-    if (parsed === null) {
+    const parsed = parseRefreshPayload((await response.json()) as RefreshResponseBody)
+    if (parsed === null || logoutCount !== logoutCountAtStart) {
       return false
     }
     applyRefreshResult(parsed)
@@ -162,6 +176,21 @@ async function refreshAccessToken(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+async function closeServerSession(): Promise<boolean> {
+  const response = await postAuth(AUTH_LOGOUT_PATH)
+  return response.ok
+}
+
+/**
+ * Выход: интерфейс сразу гостевой, сервер отзывает сессию по cookie в фоне. Если сети нет, cookie
+ * останется, но без сохранённого профиля приложение её не использует.
+ */
+export function logout(): void {
+  logoutCount += 1
+  useAuthStore.getState().clear()
+  withSessionLock(closeServerSession).catch(() => false)
 }
 
 function redirectToLogin(): void {
@@ -180,15 +209,15 @@ function redirectToLogin(): void {
 let inFlightRefresh: Promise<boolean> | null = null
 
 function refreshAccessTokenOnce(): Promise<boolean> {
-  inFlightRefresh ??= refreshAccessToken().finally(() => {
+  inFlightRefresh ??= withSessionLock(refreshAccessToken).finally(() => {
     inFlightRefresh = null
   })
   return inFlightRefresh
 }
 
 export async function restoreSession(): Promise<void> {
-  const { refreshToken, accessToken } = useAuthStore.getState()
-  if (refreshToken !== null && accessToken === null) {
+  const { user, accessToken } = useAuthStore.getState()
+  if (user !== null && accessToken === null) {
     await refreshAccessTokenOnce()
   }
 }
@@ -198,6 +227,11 @@ async function requestWithAuthRetry(
   init: HttpClientOptions,
   alreadyRetried: boolean,
 ): Promise<Response> {
+  // accessToken живёт только в памяти: при гонке с bootstrap-restore (или F5) первый запрос не должен уйти без токена.
+  const { user, accessToken } = useAuthStore.getState()
+  if (!alreadyRetried && user !== null && accessToken === null) {
+    await refreshAccessTokenOnce()
+  }
   const response = await performRequest(path, init)
   if (!(await isTokenExpired(response))) {
     return response

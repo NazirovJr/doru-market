@@ -1,37 +1,17 @@
 /**
- * Маппер `ManualEntryRequest → IngestInventoryBatchCommand` (EP-05, DTJ-162, SRS-INV-015).
+ * Маппер `ManualEntryRequest → IngestInventoryBatchCommand` (SRS-INV-015).
  *
- * ВСЕ строки — `resolved: true` (фармацевт уже выбрал медикамент через каталожный
- * автокомплит, `medicineId` уже известен — composite-матчинг избыточен и НЕ вызывается,
- * см. `IngestInventoryBatchWithMatchingUseCase.splitRows`: `resolved && resolvedMedicineId
- * !== null` идёт прямо в `resolvedRows`, минуя матчер).
+ * Все строки `resolved: true`: `medicineId` уже известен, поэтому use case пропускает матчер (`splitRows`).
+ * `internalSku`/`rawTradeName` типом обязательны (рассчитаны на сырые каналы), но конвейером персистенции не читаются;
+ * в них пишется `medicineId` — он хотя бы трассируем при отладке.
  *
- * `internalSku`/`rawTradeName` заполнены `medicineId` (НЕ пустой строкой) — `IngestRowInput`
- * спроектирован для СЫРЫХ каналов (REST/Excel), где эти поля несут текст для fuzzy-матчинга;
- * для resolved-строк они СТРУКТУРНО обязательны типом, но НИКОГДА не читаются конвейером
- * персистенции (`applyResolvedRows`/`applyRowDelta` используют только
- * `resolvedMedicineId`/`batchNumber`/`priceDiram`/`quantity`/`expiresAtIso`) — `medicineId`
- * как плейсхолдер как минимум трассируем при отладке, в отличие от `''`.
+ * `priceDiram` считается напрямую (`round(priceTjs*100)`), а не `Money.fromDbDecimalTjs`: тот бросает на отрицательной
+ * строке (контракт — доверенные данные БД), а отрицательная цена должна дойти до `validateRowForDelta`
+ * (`priceDiram < 0n → invalid_price`) и стать построчной ошибкой в `inventory_sync_errors`; иначе пришлось бы
+ * синхронизировать `totalRows` (инвариант `acceptedRows+rejectedRows===totalRows`). Нулевая цена этой проверкой не отклоняется.
  *
- * **`priceDiram` — ПРЯМАЯ арифметика (`round(priceTjs*100)`), НЕ `Money.fromDbDecimalTjs`.**
- * Это НАМЕРЕННО: `Money.fromDbDecimalTjs` бросает на отрицательной строке (её контракт —
- * доверенные данные БД), а критерий приёмки 2 требует, чтобы отрицательная/нулевая цена
- * дошла до `IngestInventoryBatchCommand` и была отклонена СУЩЕСТВУЮЩЕЙ проверкой use case'а
- * (`validateRowForDelta`: `priceDiram < 0n → invalid_price`) — тем самым канал ПЕРЕИСПОЛЬЗУЕТ
- * готовую построчную инфраструктуру частичного успеха (`inventory_sync_errors`), вместо
- * отдельной pre-валидации в контроллере (что потребовало бы ручной синхронизации `totalRows`
- * между «до» и «после» фильтрации — см. инвариант `acceptedRows+rejectedRows===totalRows`
- * в `InventorySyncBatch.markCompletedPartialSuccess`). Приёмочный тест поэтому использует
- * ОТРИЦАТЕЛЬНУЮ цену как пример «priceTjs<=0» (см. риски: ровно НУЛЕВАЯ цена НЕ отклоняется
- * этой существующей проверкой — `0n < 0n` ложно — известное ограничение, унаследованное от
- * `validateRowForDelta`, не введено этим тикетом).
- *
- * `op: 'delete'` — доменной операции «удалить лот» не существует (`PharmacyInventory` не
- * имеет такого метода, DTJ-143 не проектировал его). Минимальная интерпретация ЭТОГО тикета:
- * форсировать `quantity=0` (тот же `applyDelta`, что и обычный upsert, лот обнуляется —
- * функционально эквивалент «удалению» для FEFO-выборки, см. JSDoc `PharmacyInventory`,
- * `quantity > 0` требование). Если это неприемлемо, эскалировать — доменный метод `remove()`
- * вне periметра `files_owned` этого тикета.
+ * `op: 'delete'` — доменной операции «удалить лот» нет, поэтому форсируется `quantity=0` (`applyDelta`): для FEFO-выборки
+ * это эквивалентно удалению. Доменный метод `remove()` потребует отдельного решения.
  */
 import type { ManualEntryRequest, ManualEntryRow } from '@dorutj/contracts'
 import type {

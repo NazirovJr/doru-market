@@ -100,6 +100,12 @@ export class TenancyFacadeAdapter implements TenancyFacadePort {
     return resolved ?? categoryDefault
   }
 
+  /** Пустая строка — у тенанта нет настроек; описание счёта тогда строится без бренда. */
+  async getBrandName(tenantId: string): Promise<string> {
+    const settings = await this.tenantSettingsRepository.findByTenantId(TenantId.from(tenantId))
+    return settings?.brandName ?? ''
+  }
+
   async getCodLimitDiram(tenantId: string): Promise<bigint> {
     const settings = await this.tenantSettingsRepository.findByTenantId(TenantId.from(tenantId))
     return settings?.codLimitDiram ?? COD_LIMIT_DEFAULT_DIRAM

@@ -203,6 +203,7 @@ SRS-DOM-164) — ДРУГОЙ механизм (server-to-server, ключ из 
 | `TOKEN_INVALID` | 401 | Токен доступа недействителен | Токени дастрасӣ беэътибор аст | Access token is invalid |
 | `REFRESH_TOKEN_INVALID` | 401 | Refresh-токен недействителен или отозван | Refresh-токен беэътибор ё бекоршуда | Refresh token invalid or revoked |
 | `REFRESH_TOKEN_REUSE_DETECTED` | 401 | Обнаружено повторное использование refresh-токена, все сессии завершены | Истифодаи такрории refresh-токен ошкор шуд, ҳама сессияҳо қатъ шуданд | Refresh token reuse detected, all sessions revoked |
+| `ACCOUNT_BLOCKED` | 403 | Аккаунт заблокирован, обратитесь в поддержку | Ҳисоб баста шудааст, ба дастгирӣ муроҷиат кунед | Account is blocked, please contact support |
 | `INVALID_TELEGRAM_INIT_DATA` | 401 | Подпись Telegram initData недействительна | Имзои Telegram initData беэътибор аст | Invalid Telegram initData signature |
 | `TELEGRAM_AUTH_DATE_EXPIRED` | 401 | Сессия Telegram устарела, откройте приложение заново | Сессияи Telegram кӯҳна шуд, барномаро аз нав кушоед | Telegram session expired, reopen the app |
 | `PHARMACY_API_KEY_INVALID` | 401 | Недействительный ключ доступа аптеки | Калиди дастрасии дорухона беэътибор аст | Invalid pharmacy API key |
@@ -288,6 +289,11 @@ POST /api/v1/auth/otp/request
 `Retry-After`. Код отправляется через `SmsProvider` (Provider Pattern, `MockSmsProvider` пишет код в
 лог+БД для dev/тестов, Charter §3.3).
 
+Считаются только ВЫДАННЫЕ коды: запрос, отклонённый любым из порогов, ни один счётчик не расходует.
+Иначе повторные нажатия «Получить код» сами закрывали бы номеру вход на 10 минут, а посторонний
+исчерпывал бы суточный лимит чужого номера, не отправив ни одного SMS. Поток самих запросов
+сдерживает общий лимит по IP (SRS-API-012).
+
 **SRS-API-020** Given `phone` не проходит `PhoneNumber.parse()` (SRS-DOM-069, `^\+992\d{9}$`), When
 `POST /auth/otp/request`, Then `400 INVALID_PHONE_FORMAT` (домен-код, переиспользуется здесь) — ДО
 применения rate-limit (нет смысла тратить лимит на заведомо невалидный номер).
@@ -318,6 +324,16 @@ When `verify`, Then: (1) find-or-create `User` по `(tenant_id, phone)` (соз
 `consumed=true` — повторный `verify` с тем же `otpRequestId` (даже с верным кодом) → `400
 OTP_MISMATCH` (SRS-DOM-082 «`alreadyConsumed`»).
 
+Поиск идёт ТОЛЬКО внутри тенанта запроса (§5): номер, заведённый в другом тенанте, здесь считается
+неизвестным, а чужая учётка (в том числе персонал и `super_admin`) через этот домен не открывается.
+Персонал входит на домене своего тенанта.
+
+Заблокированный пользователь (`users.is_active = false`) → `403 ACCOUNT_BLOCKED`, сессия не создаётся,
+вторая учётка на тот же номер не заводится. Ответ отдаётся после проверки кода, поэтому не раскрывает
+статус чужого номера. То же правило для входа через Telegram (SRS-API-031). Блокировка (`PATCH
+/users/:id`, `PATCH /staff-accounts/:id`) в той же транзакции отзывает все сессии пользователя
+(`revoke_reason='admin_force'`), refresh после неё → `401 REFRESH_TOKEN_INVALID`.
+
 ### 3.2 Структура и выдача JWT
 
 **SRS-API-024** [Charter §5] Access token — JWT, алгоритм `RS256` (асимметричный — публичный ключ
@@ -335,6 +351,17 @@ issuedAt + 30 дней` (Charter §5) — фиксирован в момент �
 целиком, даже при активной ежедневной ротации — простой, консервативный потолок «максимальная
 непрерывная сессия».
 
+**Доставка refresh-токена.** Клиент без заголовка `X-Auth-Client` (мобильное приложение) получает и
+передаёт токен в теле. Браузерные приложения шлют `X-Auth-Client: web | pharmacy | admin`, и тогда:
+- API ставит токен в cookie `dorutj_rt_<client>` (`HttpOnly; SameSite=Strict; Path=/api/v1/auth`,
+  `Secure` в production и при HTTPS), поля `refreshToken` в теле ответа НЕТ — скрипт страницы (XSS) не
+  может прочитать 30-дневный токен;
+- `/auth/refresh` берёт токен ТОЛЬКО из этой cookie, поле в теле игнорируется; cookie нет → `401
+  REFRESH_TOKEN_INVALID`; неуспешный refresh с `401` гасит cookie;
+- access-токен живёт в памяти вкладки, в `localStorage` остаётся только профиль `user`;
+- CSRF закрыт `SameSite=Strict` и обязательным нестандартным заголовком (чужому origin нужен preflight,
+  который пропускает только CORS-allowlist, SRS-API-065).
+
 ### 3.3 Ротация refresh и обнаружение переиспользования
 
 **SRS-API-026** `POST /api/v1/auth/refresh { "refreshToken": "<opaque>" }`: сервер находит
@@ -351,6 +378,9 @@ SRS-API-025); (3) старый refresh больше не годен ни для 
 ответ — `401 REFRESH_TOKEN_REUSE_DETECTED`, структурное security-событие пишется в лог (не
 пользовательский `audit_log`, а `pino`-уровня `warn` с `userId`, `sessionFamilyId`, `ipAddress`) для
 последующего алертинга. Пользователь обязан пройти OTP-логин заново на всех устройствах.
+Параллельные запросы с одним токеном — тоже переиспользование: ротация условная (`rotated_at IS NULL`),
+успешной бывает не больше одной, остальные отзывают цепочку. Поэтому клиент обязан сериализовать refresh
+(в браузере — Web Locks между вкладками).
 
 **SRS-API-028** Given refresh token просрочен по `absoluteExpiresAt`, но ещё не был использован
 повторно, When `/auth/refresh`, Then `401 REFRESH_TOKEN_INVALID` (не `REUSE_DETECTED` — это штатное
@@ -363,6 +393,10 @@ SRS-API-025); (3) старый refresh больше не годен ни для 
 (в отличие от reuse-detection). `POST /api/v1/auth/logout-all` (требует валидного access-токена,
 без тела) — отзывает ВСЕ сессии текущего `userId` независимо от `family_id` (полный выход со всех
 устройств, например «я потерял телефон»).
+
+`POST /api/v1/auth/browser/logout` (`X-Auth-Client`, без тела и без access-токена) — выход браузерного
+приложения: отзывает сессию из cookie и гасит её. Всегда `204`, в том числе без cookie: истёкший
+access-токен не должен мешать выйти.
 
 **SRS-API-030** `GET /api/v1/auth/sessions` — список активных устройств текущего пользователя:
 `{ id, deviceLabel, ipAddress (маскирован — SRS-API-149), lastSeenAt, createdAt, isCurrent }`.
@@ -397,6 +431,8 @@ POST /api/v1/auth/telegram
    Несовпадение → `401 INVALID_TELEGRAM_INIT_DATA`.
 7. Проверить `auth_date`: `now() - auth_date <= TELEGRAM_INIT_DATA_MAX_AGE_SECONDS` (ENV, дефолт
    `300`, REQ-TG-1). Просрочено → `401 TELEGRAM_AUTH_DATE_EXPIRED`.
+   `auth_date` из будущего дальше чем на 60 с → `401 INVALID_TELEGRAM_INIT_DATA` (иначе такой
+   `initData` действовал бы дольше положенного).
 8. Распарсить JSON-поле `user` (`{ id, first_name, last_name?, username?, language_code? }`).
 9. Найти/создать `User` по `(tenant_id, telegram_user_id)` через таблицу-связку
    `user_telegram_identities(user_id, telegram_user_id, tenant_id)` — телефон НЕ обязателен на этом
@@ -865,6 +901,8 @@ Telegram Mini App (`frame-ancestors https://web.telegram.org https://*.telegram.
 Origin вне обоих списков → браузер блокирует запрос стандартным CORS-механизмом (сервер не отправляет
 `Access-Control-Allow-Origin` для незнакомого Origin), обычный HTTP-статус при этом всё равно
 возвращается (для non-CORS клиентов типа 1С/мобильных — CORS не применяется, они не браузеры).
+`Access-Control-Allow-Credentials: true` отдаётся только Origin из allowlist: он нужен cookie с
+refresh-токеном (SRS-API-025).
 
 **SRS-API-066** Лимиты размера тела: JSON — `1 MB` дефолт (`@fastify/rate-limit` не про размер,
 размер — нативная опция Fastify `bodyLimit`); `multipart/form-data` (загрузка рецепта/аватара) —
@@ -968,6 +1006,10 @@ HMAC-проверку независимо (нет технической кол
 | TC-API-020 | SRS-API-019 | 3 запроса кода на один `phone` за 10 минут уже сделаны | 4-й запрос в пределах того же окна | `429 OTP_REQUEST_RATE_LIMITED` |
 | TC-API-021 | SRS-API-026/027 | Refresh token `R1` использован для ротации (выдан `R2`), `R1` теперь `rotated_at != null` | Повторный `/auth/refresh` с `R1` | Вся `family_id`-цепочка отозвана, `401 REFRESH_TOKEN_REUSE_DETECTED`, `R2` тоже больше не валиден |
 | TC-API-022 | SRS-API-028 | Refresh token с `absoluteExpiresAt` в прошлом, не переиспользован | `/auth/refresh` | `401 REFRESH_TOKEN_INVALID` (не `REUSE_DETECTED`) |
+| TC-API-022a | SRS-API-023 | `users.is_active=false`, верный код | `/auth/otp/verify` | `403 ACCOUNT_BLOCKED`, сессия не создана |
+| TC-API-022b | SRS-API-023 | Номер есть только в тенанте A | Вход с верным кодом через домен тенанта B | Учётка A не открывается, создаётся `customer` в B |
+| TC-API-022c | SRS-API-027 | 10 параллельных `/auth/refresh` с одним токеном | Все завершились | Успешных ≤ 1, живых сессий цепочки 0 |
+| TC-API-022d | SRS-API-025 | `X-Auth-Client: web` | `/auth/otp/verify` | `Set-Cookie` с `HttpOnly`, в теле нет `refreshToken` |
 | TC-API-023 | SRS-API-031 | `initData` с изменённым полем `user.id` после подписи (хэш не пересчитан) | `POST /auth/telegram` | `401 INVALID_TELEGRAM_INIT_DATA` |
 | TC-API-024 | SRS-API-031 | Валидная подпись, `auth_date = now() - 400s` | `POST /auth/telegram` | `401 TELEGRAM_AUTH_DATE_EXPIRED` |
 | TC-API-025 | SRS-API-033 | Корректный `keyId`/`secret`, но `X-Pharmacy-Timestamp` на 10 минут в прошлом | `POST /inventory/batch-update` | `401 PHARMACY_TIMESTAMP_OUT_OF_WINDOW` |

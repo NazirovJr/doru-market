@@ -29,7 +29,7 @@
  * оба вызова (см. `findOrCreateUser` ниже) — атомарность реальна.
  * `issueTokens` (шаг 10, AuthSession) НАМЕРЕННО остаётся ВНЕ этой
  * транзакции (см. её JSDoc) — это отдельное архитектурное решение, не
- * часть этого дефекта.
+ * часть этого дефекта; у неё своя короткая транзакция.
  *
  * **Телефон** НЕ собирается на этом шаге — DTJ-027 явно решил: «phone
  * запрашивается отдельно при оформлении первого заказа». На момент
@@ -63,6 +63,7 @@
 import { Inject, Injectable } from '@nestjs/common'
 import {
   type UserRole,
+  AccountBlockedError,
   InvalidTelegramInitDataError,
   TelegramAuthDateExpiredError,
   TelegramBotNotConfiguredError,
@@ -90,10 +91,7 @@ import {
   REFRESH_TOKEN_GENERATOR,
   type RefreshTokenGeneratorPort,
 } from '@/modules/auth/application/ports/refresh-token-generator.port.js'
-import {
-  UNIT_OF_WORK,
-  type UnitOfWorkPort,
-} from '@/modules/auth/application/ports/unit-of-work.port.js'
+import { UNIT_OF_WORK, type UnitOfWorkPort } from '@/modules/auth/application/ports/unit-of-work.port.js'
 import {
   TELEGRAM_INIT_DATA_VERIFIER,
   type TelegramInitDataVerifierPort,
@@ -131,8 +129,8 @@ export type TelegramAuthError =
   | InvalidTelegramInitDataError
   | TelegramAuthDateExpiredError
   | TelegramBotNotConfiguredError
+  | AccountBlockedError
 
- 
 @Injectable()
 export class TelegramAuthUseCase {
   // Обоснование ниже, для строки eslint-disable непосредственно перед constructor: 10 DI-инъекций
@@ -187,11 +185,13 @@ export class TelegramAuthUseCase {
     }
 
     // 2) Шаги 9-10: find-or-create User + identity + AuthSession + JWT.
-    const user = await this.findOrCreateUser(verified, input.tenantId)
-    const tokens = await this.issueTokens(user, input)
+    const { id: userId } = await this.findOrCreateUser(verified, input.tenantId)
+    const issued = await this.issueTokens(userId, input)
+    if (issued === null) {
+      return err(new AccountBlockedError())
+    }
     return ok({
-      ...tokens,
-      user,
+      ...issued,
       telegram: {
         telegramUserId: verified.telegramUserId,
         firstName: verified.user.firstName,
@@ -217,22 +217,24 @@ export class TelegramAuthUseCase {
         const user = await this.users.findById(existingIdentity.userId, tx)
         if (user === null) {
           // Не должно случиться (FK CASCADE), но если — fail loud, не silent.
-          throw new Error(
-            `TelegramAuth: identity points to missing user ${existingIdentity.userId}`,
-          )
+          throw new Error(`TelegramAuth: identity points to missing user ${existingIdentity.userId}`)
         }
         return user
       }
       // Создаём нового User (phoneNumber=null) и identity.
-      const fullName = verified.user.lastName !== null
-        ? `${verified.user.firstName} ${verified.user.lastName}`
-        : verified.user.firstName
-      const user = await this.users.create({
-        tenantId,
-        phoneNumber: null,
-        role: 'customer' satisfies UserRole,
-        fullName,
-      } satisfies CreateUserInput, tx)
+      const fullName =
+        verified.user.lastName !== null
+          ? `${verified.user.firstName} ${verified.user.lastName}`
+          : verified.user.firstName
+      const user = await this.users.create(
+        {
+          tenantId,
+          phoneNumber: null,
+          role: 'customer' satisfies UserRole,
+          fullName,
+        } satisfies CreateUserInput,
+        tx,
+      )
       await this.telegramIdentities.create(
         {
           userId: user.id,
@@ -247,26 +249,24 @@ export class TelegramAuthUseCase {
 
   /**
    * Шаг 10: AuthSession + JWT. Вынесен, чтобы `execute` остался
-   * оркестратором (C1). Не в uow.run — AuthSession.create и JWT.sign
-   * независимы от identity-транзакции (identity уже создана в `findOrCreateUser`).
+   * оркестратором (C1). Своя транзакция, отдельная от identity (та уже создана в
+   * `findOrCreateUser`): проверка блокировки под `FOR SHARE` и вставка сессии атомарны.
+   * `null` — учётная запись заблокирована.
    */
   private async issueTokens(
-    user: User,
+    userId: string,
     input: TelegramAuthInput,
-  ): Promise<{ accessToken: string; refreshToken: string }> {
+  ): Promise<{ accessToken: string; refreshToken: string; user: User } | null> {
     const refresh = this.refreshGen.generate()
-    const sessionId = this.ids.next()
-    const session = AuthSession.create({
-      id: sessionId,
-      tenantId: user.tenantId,
-      userId: user.id,
-      refreshTokenHash: refresh.hash,
-      deviceLabel: DEVICE_LABEL_TELEGRAM_TWA,
-      userAgent: input.userAgent,
-      ipAddress: input.ipAddress,
-      clock: this.clock,
+    const issued = await this.uow.run(async (tx) => {
+      const user = await this.users.findActiveByIdForShare(userId, tx)
+      if (user === null) return null
+      const session = this.buildSession(user, refresh.hash, input)
+      await this.authSessions.create(sessionToCreateInput(session), tx)
+      return { user, session }
     })
-    await this.authSessions.create(sessionToCreateInput(session))
+    if (issued === null) return null
+    const { user, session } = issued
     const claims: JwtClaims = {
       sub: user.id,
       role: user.role,
@@ -275,8 +275,20 @@ export class TelegramAuthUseCase {
       chainId: user.chainId,
       sessionId: session.id,
     }
-    const accessToken = this.jwt.sign(claims)
-    return { accessToken, refreshToken: refresh.token }
+    return { accessToken: this.jwt.sign(claims), refreshToken: refresh.token, user }
+  }
+
+  private buildSession(user: User, refreshTokenHash: string, input: TelegramAuthInput): AuthSession {
+    return AuthSession.create({
+      id: this.ids.next(),
+      tenantId: user.tenantId,
+      userId: user.id,
+      refreshTokenHash,
+      deviceLabel: DEVICE_LABEL_TELEGRAM_TWA,
+      userAgent: input.userAgent,
+      ipAddress: input.ipAddress,
+      clock: this.clock,
+    })
   }
 }
 

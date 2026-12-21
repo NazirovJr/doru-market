@@ -1,56 +1,21 @@
 /**
- * `IngestInventoryBatchWithMatchingUseCase` (EP-05, DTJ-148, SRS-INV-001/010/056).
+ * `IngestInventoryBatchWithMatchingUseCase` (SRS-INV-001/010/056) — единая точка входа всех каналов
+ * приёма остатков (D-12): FSM батча + composite-матчинг + персистенция.
  *
- * Единая точка входа ВСЕХ каналов приёма остатков (D-12). Это НОВЫЙ use
- * case, идущий ПАРАЛЛЕЛЬНО с устаревшим `IngestInventoryBatchUseCase` (плоский
- * путь R1-бутстрапа, работает через `repository.upsertMany` напрямую).
- * Миграция существующего use case и контроллера — DTJ-157/DTJ-161; здесь
- * полная FSM-интеграция (DTJ-144) + composite-матчинг (DTJ-146/147) +
- * entity-персистенция (DTJ-143).
- *
- * **Алгоритм (шаги 1-6, по тикету):**
- *   1. Разделить `cmd.rows` на `resolved: true` (готовы к применению) и
- *      `resolved: false` (матчинг через `CompositeInventoryMatcherService`).
+ * Алгоритм:
+ *   1. Разделить `cmd.rows` на `resolved: true` и `resolved: false` (матчинг через `CompositeInventoryMatcherService`).
  *   2. Загрузить `InventorySyncBatch` по `cmd.batchId`, `markProcessing()`.
- *   3. Для каждой резолвленной строки — найти/создать `PharmacyInventory`
- *      (батчево), применить `applyDelta`. Ошибки валидации → построчные
- *      `inventory_sync_errors(error_code)`.
+ *   3. Для резолвленных строк найти/создать `PharmacyInventory` (батчево), применить `applyDelta`;
+ *      ошибки валидации — построчно в `inventory_sync_errors`.
  *   4. Для `unmatched` — `OutboxPort.append(event)` + `inventory_sync_errors`.
  *   5. Если `isLastPage && syncType=full` — `FullSyncCompletionPort.zeroOutMissing`.
- *   6. `markCompletedFullSuccess()` (0 ошибок) или
- *      `markCompletedPartialSuccess(accepted, rejected)`.
+ *   6. `markCompletedFullSuccess(accepted, now)` (0 ошибок) или `markCompletedPartialSuccess(accepted, rejected)`.
  *
- * **Границы `unitOfWork.run(...)` (волна 6, исправлено — было self-deadlock
- * пула соединений, найдено при исправлении ТОЧНО ТАКОГО ЖЕ дефекта в
- * checkout DTJ-231/233, подтверждено аудитом).** Раньше ВЕСЬ execute() (шаги
- * 1-6 целиком, включая матчинг) шёл `this.uow.run(async () => {...})` —
- * параметр транзакции даже не был назван, ни один из ~7 вызовов репозиториев
- * внутри не получал `tx`, JSDoc при этом утверждал «Всё в одной
- * unitOfWork.run(...)» — ложная гарантия (откат внешней транзакции НЕ
- * откатывал ничего из перечисленного, каждый вызов шёл своим соединением
- * пула). Хуже того: `matchUnresolvedRows` (шаг 1) вызывает
- * `CompositeInventoryMatcherService`, который ходит в `CatalogFacade` —
- * МЕЖМОДУЛЬНЫЙ порт (`catalog`), тянуть его в транзакцию `inventory`
- * архитектурно неверно (та же причина, что в `checkout.use-case.ts::processGroup`,
- * см. её JSDoc за полным разбором). При конкурентной обработке нескольких
- * аптек ≥ `DEFAULT_POOL_MAX` (`infrastructure/database/drizzle.provider.ts`)
- * это тот же self-deadlock: `tx` держит соединение, `CatalogFacade`
- * (и остальные вызовы без `tx`) просят у ТОГО ЖЕ пула ВТОРОЕ — пул исчерпан
- * навсегда, не «медленно».
- *
- * Исправлено ТЕМ ЖЕ приёмом, что checkout: матчинг (шаг 1,
- * `matchUnresolvedRows` — межмодульный `CatalogFacade` + идемпотентный
- * upsert-кэш `PharmacySkuMappingRepository`, не требует атомарности с
- * персистенцией остатков) вынесен ДО `unitOfWork.run`. ВСЁ остальное (шаги
- * 2-6 — загрузка/лок батча, персистенция остатков, построчные ошибки,
- * full-sync zero-out, финальный статус батча) — ОДНА `unitOfWork.run(tx =>
- * ...)`, и КАЖДЫЙ вызов внутри теперь ДЕЙСТВИТЕЛЬНО получает `tx`
- * (`PharmacyInventoryRepository`/`InventorySyncBatchRepository`/
- * `FullSyncCompletionPort` — порты расширены опциональным `tx?`, см. их
- * JSDoc) — атомарность здесь реальна: провал на любом шаге 2-6 откатывает
- * ВСЕ изменения этой персистентной фазы целиком. Доказано
- * `ingest-inventory-race-conditions.integration.spec.ts` (rollback-тест +
- * конкурентный прогон ≥ `DEFAULT_POOL_MAX` без зависаний пула).
+ * Границы транзакции: матчинг (шаг 1) идёт ДО `unitOfWork.run` — он обращается к межмодульному `CatalogFacade`,
+ * а держать соединение в `tx` и просить у пула второе исчерпывает пул (self-deadlock при ≥ `DEFAULT_POOL_MAX`
+ * параллельных аптек; тот же приём в `checkout.use-case.ts::processGroup`). Шаги 2-6 — одна `unitOfWork.run(tx => ...)`,
+ * `tx` получает каждый вызов репозиториев/портов; сбой откатывает всю фазу
+ * (`ingest-inventory-race-conditions.integration.spec.ts`).
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { CLOCK, type Clock } from '@/shared-kernel/application/ports/clock.port.js'
@@ -71,10 +36,7 @@ import {
   type InventorySyncBatchRepository,
   type InventorySyncRowError,
 } from '../ports/inventory-sync-batch.repository.port.js'
-import {
-  FULL_SYNC_COMPLETION,
-  type FullSyncCompletionPort,
-} from '../ports/full-sync-completion.port.js'
+import { FULL_SYNC_COMPLETION, type FullSyncCompletionPort } from '../ports/full-sync-completion.port.js'
 import {
   CompositeInventoryMatcherService,
   type NeedsFuzzyRow,
@@ -238,10 +200,7 @@ export class IngestInventoryBatchWithMatchingUseCase {
   }): Promise<ReadonlyMap<number, { medicineId: string } | { reason: 'no_candidate' | 'ambiguous' }>> {
     const { batchId, pharmacyId, stillFuzzy, errors } = input
     const fuzzyResults = await this.matcher.resolveFuzzyCandidates(pharmacyId, stillFuzzy)
-    const fuzzyByIndex = new Map<
-      number,
-      { medicineId: string } | { reason: 'no_candidate' | 'ambiguous' }
-    >()
+    const fuzzyByIndex = new Map<number, { medicineId: string } | { reason: 'no_candidate' | 'ambiguous' }>()
     for (const r of fuzzyResults as readonly (
       | { row: NeedsFuzzyRow; outcome: 'matched'; medicineId: string }
       | { row: NeedsFuzzyRow; outcome: 'unmatched'; reason: 'no_candidate' | 'ambiguous' }
@@ -297,10 +256,13 @@ export class IngestInventoryBatchWithMatchingUseCase {
     const medicineIds = Array.from(
       new Set(rows.map((row) => row.resolvedMedicineId).filter((id): id is string => id !== null)),
     )
-    const aggregatesByMedicineId = await this.inventoryRepository.findOrCreateManyByMedicineIds({
-      pharmacyId,
-      medicineIds,
-    }, tx)
+    const aggregatesByMedicineId = await this.inventoryRepository.findOrCreateManyByMedicineIds(
+      {
+        pharmacyId,
+        medicineIds,
+      },
+      tx,
+    )
     const now = this.clock.now()
     let accepted = 0
     for (const row of rows) {
@@ -322,17 +284,17 @@ export class IngestInventoryBatchWithMatchingUseCase {
   }): boolean {
     const { batchId, row, aggregatesByMedicineId, now, errors } = input
     if (row.resolvedMedicineId === null) return false
+    const fail = (errorCode: InventorySyncRowError['errorCode'], reason: string): false => {
+      errors.push(buildRowError({ batchId, rowIndex: row.rowIndex, errorCode, reason }))
+      return false
+    }
     const aggregate = aggregatesByMedicineId.get(row.resolvedMedicineId)
     if (aggregate === undefined) {
-      errors.push(
-        buildRowError({ batchId, rowIndex: row.rowIndex, errorCode: 'medicine_not_found', reason: 'aggregate not found' }),
-      )
-      return false
+      return fail('medicine_not_found', 'aggregate not found')
     }
     const validation = validateRowForDelta(row)
     if (validation !== null) {
-      errors.push(buildRowError({ batchId, rowIndex: row.rowIndex, errorCode: validation.code, reason: validation.reason }))
-      return false
+      return fail(validation.code, validation.reason)
     }
     const applyResult = aggregate.applyDelta({
       batchNumber: row.batchNumber,
@@ -341,13 +303,7 @@ export class IngestInventoryBatchWithMatchingUseCase {
       expiryDateIso: row.expiresAtIso,
       lastSyncedAt: now,
     })
-    if (applyResult.applied) {
-      return true
-    }
-    errors.push(
-      buildRowError({ batchId, rowIndex: row.rowIndex, errorCode: 'duplicate_in_batch', reason: 'stale delta (race with newer batch)' }),
-    )
-    return false
+    return applyResult.applied || fail('duplicate_in_batch', 'stale delta (race with newer batch)')
   }
 
   private async recordRowErrors(errors: readonly InventorySyncRowError[], tx: UnitOfWorkTx): Promise<void> {
@@ -371,13 +327,9 @@ export class IngestInventoryBatchWithMatchingUseCase {
     })
   }
 
-  private finalizeBatchStatus(
-    batch: InventorySyncBatch,
-    acceptedRows: number,
-    rejectedRows: number,
-  ): void {
+  private finalizeBatchStatus(batch: InventorySyncBatch, acceptedRows: number, rejectedRows: number): void {
     if (rejectedRows === 0) {
-      batch.markCompletedFullSuccess()
+      batch.markCompletedFullSuccess(acceptedRows, this.clock.now())
       return
     }
     batch.markCompletedPartialSuccess(acceptedRows, rejectedRows, this.clock.now())

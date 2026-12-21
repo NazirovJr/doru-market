@@ -40,15 +40,35 @@ function stubFetch(impl: FetchImpl): ReturnType<typeof vi.fn<FetchImpl>> {
   return fetchMock
 }
 
-function makeWrapper(queryClient: QueryClient): ({ children }: { readonly children: ReactNode }) => ReactNode {
+function makeWrapper(
+  queryClient: QueryClient,
+): ({ children }: { readonly children: ReactNode }) => ReactNode {
   return function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   }
 }
 
 const ROWS: readonly BulkGridRow[] = [
-  { rowId: 'r1', medicineId: 'med-1', medicineLabel: 'A', priceTjs: '10', quantity: '5', expiryDate: '2030-01-01', batchNumber: '', isDirty: true },
-  { rowId: 'r2', medicineId: 'med-2', medicineLabel: 'B', priceTjs: '20', quantity: '1', expiryDate: '2030-02-01', batchNumber: 'B-1', isDirty: true },
+  {
+    rowId: 'r1',
+    medicineId: 'med-1',
+    medicineLabel: 'A',
+    priceTjs: '10',
+    quantity: '5',
+    expiryDate: '2030-01-01',
+    batchNumber: '',
+    isDirty: true,
+  },
+  {
+    rowId: 'r2',
+    medicineId: 'med-2',
+    medicineLabel: 'B',
+    priceTjs: '20',
+    quantity: '1',
+    expiryDate: '2030-02-01',
+    batchNumber: 'B-1',
+    isDirty: true,
+  },
 ]
 
 afterEach(() => {
@@ -60,45 +80,68 @@ describe('useBulkSave (DTJ-168)', () => {
     const fetchMock = stubFetch(() =>
       Promise.resolve(
         new Response(
-          JSON.stringify({ data: { batchId: 'batch-1', status: 'completed', acceptedRows: 2, rejectedRows: 0, errors: [] } }),
+          JSON.stringify({
+            data: { batchId: 'batch-1', status: 'completed', acceptedRows: 2, rejectedRows: 0, errors: [] },
+          }),
           { status: 200 },
         ),
       ),
     )
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
     const { result } = renderHook(() => useBulkSave(), { wrapper: makeWrapper(queryClient) })
     result.current.mutate(ROWS)
 
-    await waitFor(() => { expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
     expect(result.current.data?.acceptedRows).toBe(2)
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toContain('/api/v1/inventory-manual-entry')
     const body = JSON.parse(init.body as string) as { rows: readonly unknown[] }
     expect(body.rows).toHaveLength(2)
-    expect(body.rows[1]).toEqual({ medicineId: 'med-2', priceTjs: 20, quantity: 1, expiryDate: '2030-02-01', op: 'upsert', batchNumber: 'B-1' })
+    expect(body.rows[1]).toEqual({
+      medicineId: 'med-2',
+      priceTjs: 20,
+      quantity: 1,
+      expiryDate: '2030-02-01',
+      op: 'upsert',
+      batchNumber: 'B-1',
+    })
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: INVENTORY_LIST_QUERY_KEY })
   })
 
   it('ошибка сервера — isError=true', async () => {
     stubFetch(() =>
-      Promise.resolve(new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'bad rows' } }), { status: 400 })),
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'VALIDATION_ERROR', message: 'bad rows' } }), {
+          status: 400,
+        }),
+      ),
     )
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    })
 
     const { result } = renderHook(() => useBulkSave(), { wrapper: makeWrapper(queryClient) })
     result.current.mutate(ROWS)
 
-    await waitFor(() => { expect(result.current.isError).toBe(true) })
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
     expect(result.current.error?.code).toBe('VALIDATION_ERROR')
   })
 })
 
 describe('selectDirtyRows', () => {
   it('80 строк, 3 изменены — возвращает ровно эти 3', () => {
-    const rows = Array.from({ length: 80 }, (_, index) => makeRow({ rowId: `row-${String(index)}`, isDirty: index < 3 }))
+    const rows = Array.from({ length: 80 }, (_, index) =>
+      makeRow({ rowId: `row-${String(index)}`, isDirty: index < 3 }),
+    )
     const dirty = selectDirtyRows(rows)
     expect(dirty).toHaveLength(3)
     expect(dirty.every((row) => row.isDirty)).toBe(true)
@@ -175,20 +218,108 @@ describe('flattenInventoryPages (DTJ-171)', () => {
   it('несколько страниц — сплющивает items всех страниц по порядку, isDirty=false', () => {
     const data = {
       pages: [
-        { items: [{ inventoryId: 'inv-1', medicineId: 'med-1', tradeName: 'A', dosageForm: 'tab', dosageStrength: '1mg', priceDiram: 1250, stockQuantity: 5, batchNumber: null, expiryDate: '2030-01-01', lastSyncedAt: '2026-01-01T00:00:00.000Z' }], nextCursor: 'c1' },
-        { items: [{ inventoryId: 'inv-2', medicineId: 'med-2', tradeName: 'B', dosageForm: 'tab', dosageStrength: '2mg', priceDiram: 1, stockQuantity: 0, batchNumber: 'B-1', expiryDate: '2030-02-01', lastSyncedAt: '2026-01-02T00:00:00.000Z' }], nextCursor: null },
+        {
+          items: [
+            {
+              inventoryId: 'inv-1',
+              medicineId: 'med-1',
+              tradeName: 'A',
+              dosageForm: 'tab',
+              dosageStrength: '1mg',
+              priceDiram: 1250,
+              stockQuantity: 5,
+              batchNumber: null,
+              expiryDate: '2030-01-01',
+              lastSyncedAt: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          nextCursor: 'c1',
+        },
+        {
+          items: [
+            {
+              inventoryId: 'inv-2',
+              medicineId: 'med-2',
+              tradeName: 'B',
+              dosageForm: 'tab',
+              dosageStrength: '2mg',
+              priceDiram: 1,
+              stockQuantity: 0,
+              batchNumber: 'B-1',
+              expiryDate: '2030-02-01',
+              lastSyncedAt: '2026-01-02T00:00:00.000Z',
+            },
+          ],
+          nextCursor: null,
+        },
       ],
       pageParams: [null, 'c1'],
     }
     const result = flattenInventoryPages(data)
     expect(result).toEqual([
-      { rowId: 'inv-1', medicineId: 'med-1', medicineLabel: 'A (tab, 1mg)', priceTjs: '12.50', quantity: '5', expiryDate: '2030-01-01', batchNumber: '', isDirty: false },
-      { rowId: 'inv-2', medicineId: 'med-2', medicineLabel: 'B (tab, 2mg)', priceTjs: '0.01', quantity: '0', expiryDate: '2030-02-01', batchNumber: 'B-1', isDirty: false },
+      {
+        rowId: 'inv-1',
+        medicineId: 'med-1',
+        medicineLabel: 'A (tab, 1mg)',
+        priceTjs: '12.50',
+        quantity: '5',
+        expiryDate: '2030-01-01',
+        batchNumber: '',
+        isDirty: false,
+      },
+      {
+        rowId: 'inv-2',
+        medicineId: 'med-2',
+        medicineLabel: 'B (tab, 2mg)',
+        priceTjs: '0.01',
+        quantity: '0',
+        expiryDate: '2030-02-01',
+        batchNumber: 'B-1',
+        isDirty: false,
+      },
     ])
   })
 })
 
 describe('useInventoryList (DTJ-171)', () => {
+  it('pharmacyId выбран (сетевой pharmacy_admin) — уходит в query GET /inventory', async () => {
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ data: [], meta: { pagination: { nextCursor: null, hasMore: false, limit: 50 } } }),
+          { status: 200 },
+        ),
+      ),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    const { result } = renderHook(() => useInventoryList('ph-1'), { wrapper: makeWrapper(queryClient) })
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
+    expect(fetchMock.mock.calls[0]?.[0]).toContain('pharmacyId=ph-1')
+  })
+
+  it('pharmacyId не задан (аптека в токене) — query без pharmacyId', async () => {
+    const fetchMock = stubFetch(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ data: [], meta: { pagination: { nextCursor: null, hasMore: false, limit: 50 } } }),
+          { status: 200 },
+        ),
+      ),
+    )
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+
+    const { result } = renderHook(() => useInventoryList(), { wrapper: makeWrapper(queryClient) })
+
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
+    expect(fetchMock.mock.calls[0]?.[0]).not.toContain('pharmacyId')
+  })
+
   it('загружает страницу, парсит meta.pagination — hasNextPage=true, флаттенится в BulkGridRow', async () => {
     stubFetch((url) => {
       expect(url).toContain('/api/v1/inventory')
@@ -196,7 +327,20 @@ describe('useInventoryList (DTJ-171)', () => {
       return Promise.resolve(
         new Response(
           JSON.stringify({
-            data: [{ inventoryId: 'inv-1', medicineId: 'med-1', tradeName: 'Aspirin', dosageForm: 'tab', dosageStrength: '500mg', priceDiram: 1000, stockQuantity: 3, batchNumber: null, expiryDate: '2030-01-01', lastSyncedAt: '2026-01-01T00:00:00.000Z' }],
+            data: [
+              {
+                inventoryId: 'inv-1',
+                medicineId: 'med-1',
+                tradeName: 'Aspirin',
+                dosageForm: 'tab',
+                dosageStrength: '500mg',
+                priceDiram: 1000,
+                stockQuantity: 3,
+                batchNumber: null,
+                expiryDate: '2030-01-01',
+                lastSyncedAt: '2026-01-01T00:00:00.000Z',
+              },
+            ],
             meta: { pagination: { nextCursor: 'cursor-1', hasMore: true, limit: 50 } },
           }),
           { status: 200 },
@@ -207,11 +351,22 @@ describe('useInventoryList (DTJ-171)', () => {
 
     const { result } = renderHook(() => useInventoryList(), { wrapper: makeWrapper(queryClient) })
 
-    await waitFor(() => { expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
     expect(result.current.hasNextPage).toBe(true)
     const rows = flattenInventoryPages(result.current.data)
     expect(rows).toEqual([
-      { rowId: 'inv-1', medicineId: 'med-1', medicineLabel: 'Aspirin (tab, 500mg)', priceTjs: '10.00', quantity: '3', expiryDate: '2030-01-01', batchNumber: '', isDirty: false },
+      {
+        rowId: 'inv-1',
+        medicineId: 'med-1',
+        medicineLabel: 'Aspirin (tab, 500mg)',
+        priceTjs: '10.00',
+        quantity: '3',
+        expiryDate: '2030-01-01',
+        batchNumber: '',
+        isDirty: false,
+      },
     ])
   })
 
@@ -222,7 +377,9 @@ describe('useInventoryList (DTJ-171)', () => {
         new Response(
           JSON.stringify({
             data: [],
-            meta: { pagination: { nextCursor: hasCursor ? null : 'cursor-1', hasMore: !hasCursor, limit: 50 } },
+            meta: {
+              pagination: { nextCursor: hasCursor ? null : 'cursor-1', hasMore: !hasCursor, limit: 50 },
+            },
           }),
           { status: 200 },
         ),
@@ -230,24 +387,32 @@ describe('useInventoryList (DTJ-171)', () => {
     })
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const { result } = renderHook(() => useInventoryList(), { wrapper: makeWrapper(queryClient) })
-    await waitFor(() => { expect(result.current.isSuccess).toBe(true) })
+    await waitFor(() => {
+      expect(result.current.isSuccess).toBe(true)
+    })
 
     void result.current.fetchNextPage()
 
-    await waitFor(() => { expect(result.current.data?.pages).toHaveLength(2) })
+    await waitFor(() => {
+      expect(result.current.data?.pages).toHaveLength(2)
+    })
     const secondCall = fetchMock.mock.calls[1] as [string, RequestInit?]
     expect(secondCall[0]).toContain('cursor=cursor-1')
   })
 
   it('ошибка сервера — isError=true', async () => {
     stubFetch(() =>
-      Promise.resolve(new Response(JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'boom' } }), { status: 500 })),
+      Promise.resolve(
+        new Response(JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'boom' } }), { status: 500 }),
+      ),
     )
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
     const { result } = renderHook(() => useInventoryList(), { wrapper: makeWrapper(queryClient) })
 
-    await waitFor(() => { expect(result.current.isError).toBe(true) })
+    await waitFor(() => {
+      expect(result.current.isError).toBe(true)
+    })
     expect(result.current.error?.code).toBe('INTERNAL_ERROR')
   })
 })

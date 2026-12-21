@@ -16,6 +16,7 @@ function makeService(enabled: readonly OrderPaymentMethod[]): PaymentMethodEnabl
     resolveCommissionRate: vi.fn(),
     getCodLimitDiram: vi.fn(),
     getEnabledPaymentMethods: vi.fn().mockResolvedValue(enabled),
+    getBrandName: vi.fn(),
     getPickupSlaMinutes: vi.fn(),
     getPickupSlaBufferMinutes: vi.fn(),
     getPartialFulfillmentConfirmationTimeoutMinutes: vi.fn(),

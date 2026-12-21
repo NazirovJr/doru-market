@@ -38,9 +38,23 @@ export interface MedicineOrderSnapshot {
    * `tradeName` в `MedicineSnapshot`) — здесь ОБЯЗАТЕЛЬНОЕ поле, не `| null`, ровно как в БД.
    */
   readonly tradeName: string
+  /** `medicines.barcode` — для экрана сборки терминала (что сканировать); отсутствует у фейков/старых вызывающих. */
+  readonly barcode?: string | null
   readonly unitPriceDiram: bigint
   readonly isPrescriptionRequired: boolean
   readonly controlCategory: ControlCategoryPublic
+}
+
+/** Позиция корзины, для которой нужна цена конкретной аптеки (а не справочная по всем аптекам). */
+export interface PharmacyPriceLine {
+  readonly pharmacyId: string
+  readonly medicineId: string
+  readonly quantity: number
+}
+
+/** Ключ результата `getPharmacyUnitPrices` — пара (аптека, медикамент). */
+export function pharmacyPriceKey(pharmacyId: string, medicineId: string): string {
+  return `${pharmacyId}:${medicineId}`
 }
 
 export interface CatalogFacadePort {
@@ -50,6 +64,16 @@ export interface CatalogFacadePort {
    * (исключить позицию из группы, вернуть ошибку), принимает вызывающий use case, не порт.
    */
   getMedicineSnapshot(medicineIds: readonly string[]): Promise<ReadonlyMap<string, MedicineOrderSnapshot>>
+
+  /**
+   * Цена единицы в КОНКРЕТНОЙ аптеке — та, по которой checkout реально спишет позицию
+   * (`InventoryFacadePort.reserveStock`): самый ранний по сроку годности непросроченный лот,
+   * который в одиночку покрывает `quantity`. Если такого лота нет (остатка не хватает),
+   * возвращается цена самого раннего непросроченного лота с остатком — только для показа в
+   * корзине. Пары без единого лота в результате отсутствуют; вызывающий сам решает, чем их
+   * заменить. Ключ — `pharmacyPriceKey(pharmacyId, medicineId)`. Один батч-запрос на все пары.
+   */
+  getPharmacyUnitPrices(lines: readonly PharmacyPriceLine[]): Promise<ReadonlyMap<string, bigint>>
 
   /**
    * Множества действующих веществ по id медикамента (DTJ-223, SRS-ORD-004/SRS-DOM-175) —

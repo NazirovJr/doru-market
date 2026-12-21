@@ -1,8 +1,19 @@
 /** `GET /api/v1/orders/:id` (терминал фармацевта) — деталь заказа для экрана сборки; `partialFulfillment` — точный статус вместо клиентской эвристики по `totalAmountDiram`. */
 import { Inject, Injectable } from '@nestjs/common'
-import { ForbiddenError, NotFoundError, type PharmacyTerminalOrderDetailDto, type UserRole } from '@dorutj/contracts'
-import { ORDER_REPOSITORY_PORT, type OrderRepositoryPort } from '@/modules/orders/application/ports/order-repository.port.js'
-import { CATALOG_FACADE_PORT, type CatalogFacadePort } from '@/modules/orders/application/ports/catalog-facade.port.js'
+import {
+  ForbiddenError,
+  NotFoundError,
+  type PharmacyTerminalOrderDetailDto,
+  type UserRole,
+} from '@dorutj/contracts'
+import {
+  ORDER_REPOSITORY_PORT,
+  type OrderRepositoryPort,
+} from '@/modules/orders/application/ports/order-repository.port.js'
+import {
+  CATALOG_FACADE_PORT,
+  type CatalogFacadePort,
+} from '@/modules/orders/application/ports/catalog-facade.port.js'
 import {
   PARTIAL_FULFILLMENT_REQUEST_REPOSITORY,
   type PartialFulfillmentRequestRepositoryPort,
@@ -27,7 +38,8 @@ export class GetOrderDetailUseCase {
   constructor(
     @Inject(ORDER_REPOSITORY_PORT) private readonly orderRepository: OrderRepositoryPort,
     @Inject(CATALOG_FACADE_PORT) private readonly catalogFacade: CatalogFacadePort,
-    @Inject(PARTIAL_FULFILLMENT_REQUEST_REPOSITORY) private readonly requestRepository: PartialFulfillmentRequestRepositoryPort,
+    @Inject(PARTIAL_FULFILLMENT_REQUEST_REPOSITORY)
+    private readonly requestRepository: PartialFulfillmentRequestRepositoryPort,
   ) {}
 
   async execute(cmd: GetOrderDetailCommand): Promise<PharmacyTerminalOrderDetailDto> {
@@ -47,11 +59,16 @@ export class GetOrderDetailUseCase {
         ...toOrderItemDto(item, order.id),
         // Снимок каталога может не найти медикамент (редкая рассинхронизация) — id как крайний фолбэк.
         medicineName: snapshots.get(item.medicineId)?.tradeName ?? item.medicineId,
+        barcode: snapshots.get(item.medicineId)?.barcode ?? null,
       })),
       partialFulfillment:
         latestRequest === null
           ? null
-          : { status: latestRequest.status, requestedAt: latestRequest.requestedAt.toISOString(), expiresAt: latestRequest.expiresAt.toISOString() },
+          : {
+              status: latestRequest.status,
+              requestedAt: latestRequest.requestedAt.toISOString(),
+              expiresAt: latestRequest.expiresAt.toISOString(),
+            },
     }
   }
 
@@ -61,7 +78,10 @@ export class GetOrderDetailUseCase {
     if (actor.role === 'pharmacist' || actor.role === 'pharmacy_admin') {
       if (actor.pharmacyId === order.pharmacyId) return
       if (actor.role === 'pharmacy_admin' && actor.chainId !== null) {
-        const networkPharmacyIds = await this.orderRepository.findPharmacyIdsByChain(actor.tenantId, actor.chainId)
+        const networkPharmacyIds = await this.orderRepository.findPharmacyIdsByChain(
+          actor.tenantId,
+          actor.chainId,
+        )
         if (networkPharmacyIds.includes(order.pharmacyId)) return
       }
     }

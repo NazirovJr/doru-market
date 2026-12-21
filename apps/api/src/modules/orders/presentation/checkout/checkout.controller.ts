@@ -1,7 +1,6 @@
 /**
  * `CheckoutController` (EP-09, DTJ-233, SRS-ORD-016..020/029/031, SRS-API-001..016) — HTTP-граница
- * checkout: `POST /api/v1/orders`, `POST /api/v1/orders/:id/cancel`, `GET
- * /api/v1/orders/:id/payment-status` (заглушка до EP-10).
+ * checkout: `POST /api/v1/orders`, `POST /api/v1/orders/:id/cancel`.
  *
  * **Маппинг доменных ошибок → HTTP — уже сделан, ОДНИМ местом (SRS-API-016).** `AllExceptionsFilter`
  * (`common/filters/all-exceptions.filter.ts`, ЕДИНСТВЕННЫЙ фильтр приложения) читает
@@ -51,10 +50,8 @@
 import {
   Body,
   Controller,
-  Get,
   Headers,
   HttpCode,
-  HttpException,
   Inject,
   InternalServerErrorException,
   Param,
@@ -62,7 +59,7 @@ import {
   Post,
   UseGuards,
 } from '@nestjs/common'
-import { ErrorCode, PaymentProviderUnavailableError, fail, ok, type SuccessEnvelope } from '@dorutj/contracts'
+import { ErrorCode, PaymentProviderUnavailableError, ok, type SuccessEnvelope } from '@dorutj/contracts'
 import { CancelOrderRequestSchema, type CancelOrderRequest } from '@dorutj/contracts'
 import { CreateOrderRequestSchema, type CreateOrderRequestDto } from '@dorutj/contracts'
 import { HttpStatus } from '@/common/http/http-status.constants.js'
@@ -82,10 +79,6 @@ import {
 
 const UUID_PIPE = new ParseUUIDPipe({ version: '4' })
 const IDEMPOTENCY_KEY_HEADER = 'idempotency-key'
-/** Не в `common/http/http-status.constants.ts` (C6: только именованные, чужой barrel-файл не
- *  трогается ради одной строки, D-27) — статус специфичен ЭТОМУ, единственному, маршруту-заглушке. */
-const HTTP_STATUS_NOT_IMPLEMENTED = 501
-
 @Controller({ path: 'orders', version: '1' })
 @UseGuards(AuthGuard, RolesGuard)
 export class CheckoutController {
@@ -137,20 +130,6 @@ export class CheckoutController {
     }
     const result = await this.cancelOrder.execute(cmd)
     return ok(toCancelOrderResponseData(result))
-  }
-
-  /**
-   * Заглушка (DTJ-233 «Что сделать» п.3, `TODO(DTJ-242)`) — реальная реализация делегирует в
-   * `payments`-модуль через будущий `PaymentsFacade`/`PaymentInvoicePort` (EP-10). Маршрут
-   * существует с первого дня для фронтенда (DTJ-235), отвечает `501 NOT_IMPLEMENTED` до готовности
-   * EP-10 — не `404` (маршрут РЕАЛЕН, просто не реализован) и не `200` с выдуманными данными.
-   */
-  @Get(':id/payment-status')
-  paymentStatus(@Param('id', UUID_PIPE) orderId: string): never {
-    throw new HttpException(
-      fail(ErrorCode.NOT_IMPLEMENTED, 'Payment status is not implemented yet (EP-10, DTJ-242)', { orderId }),
-      HTTP_STATUS_NOT_IMPLEMENTED,
-    )
   }
 
   /** См. JSDoc файла «customerPhone — presentation обязан резолвить». */

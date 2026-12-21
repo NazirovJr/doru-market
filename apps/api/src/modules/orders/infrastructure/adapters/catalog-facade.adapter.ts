@@ -33,6 +33,8 @@ import {
   CATALOG_FACADE_PORT,
   type CatalogFacadePort,
   type MedicineOrderSnapshot,
+  type PharmacyPriceLine,
+  pharmacyPriceKey,
 } from '@/modules/orders/application/ports/catalog-facade.port.js'
 
 const ZERO_DIRAM = 0n
@@ -44,11 +46,14 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
     @Inject(DRIZZLE_DB) private readonly db: DrizzleDb,
   ) {}
 
-  async getMedicineSnapshot(medicineIds: readonly string[]): Promise<ReadonlyMap<string, MedicineOrderSnapshot>> {
+  async getMedicineSnapshot(
+    medicineIds: readonly string[],
+  ): Promise<ReadonlyMap<string, MedicineOrderSnapshot>> {
     if (medicineIds.length === 0) return new Map()
-    const [catalogSnapshots, minPrices] = await Promise.all([
+    const [catalogSnapshots, minPrices, barcodes] = await Promise.all([
       this.catalogFacade.getMedicineSnapshot([...medicineIds]),
       this.resolveReferencePrices([...medicineIds]),
+      this.resolveBarcodes([...medicineIds]),
     ])
     const out = new Map<string, MedicineOrderSnapshot>()
     for (const [medicineId, snapshot] of catalogSnapshots) {
@@ -57,6 +62,7 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
         // DTJ-234 (дефект приёмки): `MedicineSnapshot` каталога уже несёт `tradeName` (проверено
         // — `modules/catalog/index.ts#recordToSnapshot`), просто не копировалось сюда.
         tradeName: snapshot.tradeName,
+        barcode: barcodes.get(medicineId) ?? null,
         unitPriceDiram: minPrices.get(medicineId) ?? ZERO_DIRAM,
         isPrescriptionRequired: snapshot.isPrescriptionRequired,
         controlCategory: snapshot.controlCategory,
@@ -65,7 +71,42 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
     return out
   }
 
-  async getSubstanceSet(medicineIds: readonly string[]): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
+  /** Правило выбора лота совпадает с `InventoryFacadeAdapter.selectAndLockFefoBatch` — см. JSDoc порта. */
+  async getPharmacyUnitPrices(lines: readonly PharmacyPriceLine[]): Promise<ReadonlyMap<string, bigint>> {
+    if (lines.length === 0) return new Map()
+    const pharmacyIds = [...new Set(lines.map((line) => line.pharmacyId))]
+    const medicineIds = [...new Set(lines.map((line) => line.medicineId))]
+    const lots = await this.db
+      .select({
+        pharmacyId: pharmacyInventory.pharmacyId,
+        medicineId: pharmacyInventory.medicineId,
+        price: pharmacyInventory.price,
+        quantity: pharmacyInventory.quantity,
+      })
+      .from(pharmacyInventory)
+      .where(
+        and(
+          inArray(pharmacyInventory.pharmacyId, pharmacyIds),
+          inArray(pharmacyInventory.medicineId, medicineIds),
+          gt(pharmacyInventory.quantity, 0),
+          sql`${pharmacyInventory.expiresAt} > CURRENT_DATE`,
+        ),
+      )
+      .orderBy(pharmacyInventory.expiresAt)
+    const out = new Map<string, bigint>()
+    for (const line of lines) {
+      const ownLots = lots.filter(
+        (lot) => lot.pharmacyId === line.pharmacyId && lot.medicineId === line.medicineId,
+      )
+      const lot = ownLots.find((candidate) => candidate.quantity >= line.quantity) ?? ownLots[0]
+      if (lot !== undefined) out.set(pharmacyPriceKey(line.pharmacyId, line.medicineId), BigInt(lot.price))
+    }
+    return out
+  }
+
+  async getSubstanceSet(
+    medicineIds: readonly string[],
+  ): Promise<ReadonlyMap<string, ReadonlyMap<string, string>>> {
     if (medicineIds.length === 0) return new Map()
     const substances = await this.catalogFacade.getSubstances([...medicineIds])
     const out = new Map<string, ReadonlyMap<string, string>>()
@@ -95,18 +136,34 @@ export class CatalogFacadeAdapter implements CatalogFacadePort {
       .select({ medicineId: pharmacySkuMapping.medicineId })
       .from(pharmacySkuMapping)
       .where(
-        and(eq(pharmacySkuMapping.pharmacyId, pharmacyId), eq(pharmacySkuMapping.internalSku, barcode.getRawValue())),
+        and(
+          eq(pharmacySkuMapping.pharmacyId, pharmacyId),
+          eq(pharmacySkuMapping.internalSku, barcode.getRawValue()),
+        ),
       )
       .limit(1)
     return rows[0]?.medicineId ?? null
   }
 
+  private async resolveBarcodes(medicineIds: string[]): Promise<ReadonlyMap<string, string | null>> {
+    const rows = await this.db
+      .select({ id: medicines.id, barcode: medicines.barcode })
+      .from(medicines)
+      .where(inArray(medicines.id, medicineIds))
+    return new Map(rows.map((row) => [row.id, row.barcode]))
+  }
+
   /** MIN(price) по непросроченным лотам с остатком — см. «ВНИМАНИЕ» в JSDoc файла. Один batch-запрос. */
   private async resolveReferencePrices(medicineIds: string[]): Promise<ReadonlyMap<string, bigint>> {
     const rows = await this.db
-      .select({ medicineId: pharmacyInventory.medicineId, minPrice: sql<string>`MIN(${pharmacyInventory.price})` })
+      .select({
+        medicineId: pharmacyInventory.medicineId,
+        minPrice: sql<string>`MIN(${pharmacyInventory.price})`,
+      })
       .from(pharmacyInventory)
-      .where(sql`${inArray(pharmacyInventory.medicineId, medicineIds)} AND ${gt(pharmacyInventory.quantity, 0)}`)
+      .where(
+        sql`${inArray(pharmacyInventory.medicineId, medicineIds)} AND ${gt(pharmacyInventory.quantity, 0)}`,
+      )
       .groupBy(pharmacyInventory.medicineId)
     const out = new Map<string, bigint>()
     for (const row of rows) {

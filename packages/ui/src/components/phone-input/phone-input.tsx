@@ -20,6 +20,7 @@ import { type ChangeEvent, type ReactElement, useId, useState } from 'react'
 import { formatPhone, type Locale, useT } from '@dorutj/i18n'
 import { MIN_HIT_AREA_PX } from '@/a11y/assert-hit-area'
 import { FieldChrome } from '../internal/field-chrome'
+import './phone-input.css'
 
 const COUNTRY_CODE = '992'
 const COUNTRY_PREFIX = '+992'
@@ -74,7 +75,6 @@ export const PhoneInput = ({
   const inputId = id ?? generatedId
   const { t } = useT(locale)
   const [nationalDigits, setNationalDigits] = useState<string>(() => extractNationalDigits(value ?? ''))
-  const [isFocused, setIsFocused] = useState(false)
   const [internalError, setInternalError] = useState<string | undefined>(undefined)
 
   const effectiveError = error ?? internalError
@@ -96,6 +96,8 @@ export const PhoneInput = ({
     <FieldChrome id={inputId} label={label} error={effectiveError}>
       {(describedBy) => (
         <div
+          className="dorutj-phone-input"
+          data-invalid={effectiveError === undefined ? undefined : 'true'}
           style={{
             display: 'flex',
             alignItems: 'center',
@@ -104,7 +106,6 @@ export const PhoneInput = ({
             height: `${String(INPUT_HEIGHT_PX)}px`,
             padding: '0 var(--space-3)',
             background: disabled ? 'var(--brand-bg)' : 'var(--brand-surface)',
-            border: `1px solid ${effectiveError === undefined ? 'var(--brand-border)' : 'var(--brand-danger)'}`,
             borderRadius: 'var(--radius-sm)',
           }}
         >
@@ -130,7 +131,6 @@ export const PhoneInput = ({
             aria-describedby={describedBy}
             value={formatNationalDisplay(nationalDigits)}
             onChange={handleChange}
-            onFocus={() => { setIsFocused(true) }}
             onBlur={handleBlur}
             style={{
               flex: 1,
@@ -143,11 +143,8 @@ export const PhoneInput = ({
               fontSize: 'var(--font-size-base)',
               fontFamily: 'var(--brand-font-family)',
               color: 'var(--brand-text)',
-              // `outline` подавляется только одновременно с заменой `box-shadow` (см. `button.tsx`,
-              // `focusIndicatorAuditor` — DTJ-403) — здесь фокус-кольцо переносится на сам `<input>`,
-              // не на обёртку с префиксом, иначе аудитор ловит подавление без видимой замены.
-              outline: isFocused ? 'none' : undefined,
-              boxShadow: isFocused ? 'var(--focus-ring)' : 'none',
+              // Фокус-кольцо рисует обёртка (`.dorutj-phone-input:focus-within`, phone-input.css), чтобы
+              // у составного поля «префикс + ввод» была ОДНА рамка фокуса, а не кольцо внутри рамки.
             }}
           />
         </div>

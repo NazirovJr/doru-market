@@ -1,15 +1,11 @@
 /**
- * Интеграционный тест `SupportSlaMonitorJob` (DTJ-280) — РЕАЛЬНЫЙ Postgres (сканер находит
- * просроченные тикеты РЕАЛЬНЫМ SQL-запросом, не мок) + локальный HTTP-сервер-заглушка с ТОЙ ЖЕ
- * сигнатурой, что `POST /api/v1/internal/support-tickets/:id/escalate-priority` (apps/api) — тот
- * же приём, что `pickup-sla-timeout.job.integration.spec.ts` (DTJ-254): эта половина моста (скан +
- * HTTP-диспетч) доказывается ЗДЕСЬ против настоящей БД; РЕАЛЬНАЯ мутация `priority`/`SlaBreachedEvent`
- * — `escalate-ticket-priority.use-case.spec.ts` (apps/api, DTJ-280) — не дублируется здесь.
+ * Интеграционный тест `SupportSlaMonitorJob`: реальный Postgres (сканер находит просроченные тикеты настоящим SQL) и
+ * локальный HTTP-сервер с сигнатурой `POST /api/v1/internal/support-tickets/:id/escalate-priority` (как в
+ * `pickup-sla-timeout.job.integration.spec.ts`). Мутацию `priority`/`SlaBreachedEvent` проверяет
+ * `escalate-ticket-priority.use-case.spec.ts` в `apps/api`.
  *
- * ГЛАВНЫЙ фокус, специфичный этому тикету: (1) критерий приёмки 2 — тикет с УЖЕ заполненным
- * `first_responded_at` не попадает в выборку, даже если `first_response_due_at` в прошлом; (2)
- * критерий приёмки 3 — анти-дребезг: тикет с `last_escalated_at` МЕНЕЕ `reEscalationCooldownMinutes`
- * назад не попадает в выборку повторно.
+ * Фокус: тикет с заполненным `first_responded_at` не попадает в выборку, даже если `first_response_due_at` в прошлом;
+ * анти-дребезг — тикет с `last_escalated_at` моложе `reEscalationCooldownMinutes` не выбирается повторно.
  */
 import { randomUUID } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'

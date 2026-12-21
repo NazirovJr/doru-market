@@ -55,6 +55,7 @@
 - [`architecture/clean-architecture.md`](architecture/clean-architecture.md) — слои, пороги C1..C18.
 - [`architecture/tech-baseline.md`](architecture/tech-baseline.md) — версии пакетов и состав `apps/`, `packages/`.
 - [`architecture/decisions/README.md`](architecture/decisions/README.md) — индекс решений D-01..D-27 (по файлу на решение) и D-EP*.
+- [`api/openapi.json`](api/openapi.json) — OpenAPI-спецификация (генерируется `pnpm --filter @dorutj/api openapi:generate`, сверяется `openapi:check`).
 
 ## guides — как делать
 

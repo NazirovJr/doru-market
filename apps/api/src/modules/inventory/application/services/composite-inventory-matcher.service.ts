@@ -1,43 +1,18 @@
 /**
- * `CompositeInventoryMatcherService` (EP-05, DTJ-146/147, SRS-INV-019..027, D-06).
+ * `CompositeInventoryMatcherService` (SRS-INV-019..027, D-06) — composite-матчинг строк батча в два этапа.
  *
- * Реализует composite-матчинг для строк батча в ДВА ЭТАПА:
- *   - `matchBatch()` — ШАГИ 1-2 (DTJ-146): валидация штрихкода, кэш
- *     `pharmacy_sku_mapping`, точное совпадение по глобальному штрихкоду.
- *   - `resolveFuzzyCandidates()` — ШАГИ 3-4 (DTJ-147): trigram fuzzy-поиск
- *     с дозировочным фильтром и защитой от неоднозначности.
+ * `matchBatch()` (шаги 1-2, первое совпадение побеждает, SRS-INV-020): валидация штрихкода (`Barcode.parse`, не бросает),
+ * кэш `pharmacy_sku_mapping` (батчевый запрос), точное совпадение по глобальному EAN-13 без префикса `2` через
+ * `CatalogFacade.findMedicineIdsByBarcodes` (успех → upsert в кэш, `exact_barcode`), иначе `needs_fuzzy`.
+ * Внутренние штрихкоды с префиксом `2` (D-06) по `medicines.barcode` не сопоставляются: разные сети пересеклись бы.
  *
- * Стратегия (SRS-INV-020, первое совпадение побеждает):
- *   1. Валидация штрихкода + классификация (`Barcode.parse`, не бросает).
- *   2. Кэш `pharmacy_sku_mapping` (БАТЧЕВЫЙ запрос).
- *   3. Точное совпадение по глобальному штрихкоду (EAN-13 без префикса
- *      `2`) через `CatalogFacade.findMedicineIdsByBarcodes` (БАТЧЕВЫЙ).
- *      Успех → upsert в кэш, `outcome: 'exact_barcode'`.
- *   4. Иначе — `outcome: 'needs_fuzzy'`. Вызывающий use case (DTJ-148)
- *      передаёт их в `resolveFuzzyCandidates` для trigram-поиска.
+ * `resolveFuzzyCandidates()` (шаги 3-5, SRS-INV-024..027): trigram-поиск, топ-5 кандидатов на строку; отбрасываются
+ * `combinedScore < MIN_FUZZY_SCORE = 0.35` (SRS-DB-018) и кандидаты с неэквивалентной дозировкой
+ * (`Dosage.parse(...).isEquivalentTo(...)`) даже при высоком score. Один кандидат — `matched`; ≥2 с разрывом топ-1/топ-2
+ * < `AMBIGUITY_GAP = 0.05` — `unmatched: ambiguous`; иначе `matched` с топ-1.
  *
- * Внутренний префикс `2` (D-06) НЕ участвует в шаге 3 — внутренние
- * штрихкоды аптеки не должны сопоставляться по `medicines.barcode`:
- * иначе разные сети пересекутся по общему внутреннему коду.
- *
- * **Fuzzy-резолюция (DTJ-147, SRS-INV-024..027):**
- *   - Шаг 3: `findFuzzyCandidates` возвращает топ-5 кандидатов на строку.
- *     Кандидаты с `combinedScore < MIN_FUZZY_SCORE = 0.35` (SRS-DB-018)
- *     отбрасываются.
- *   - Шаг 4 (дозировочный фильтр): для каждого кандидата —
- *     `Dosage.parse(candidate.dosageStrength).isEquivalentTo(
- *         Dosage.parse(row.rawDosageStrength))`; несовпадение отбрасывает
- *     кандидата ЦЕЛИКОМ (даже при высоком `combinedScore`, SRS-INV-025).
- *   - Шаг 5 (неоднозначность): если после фильтра остался 1 кандидат
- *     → `matched`; если ≥2 И разрыв топ-1/топ-2 < `AMBIGUITY_GAP = 0.05`
- *     → `unmatched: ambiguous` (защита от ложного авто-выбора,
- *     SRS-INV-026); иначе → `matched` с топ-1.
- *
- * Сервис не пишет в БД напрямую (правило `02` §3): побочный эффект
- * персистенции (запись в `inventory_sync_errors`, `catalog_match_queue`)
- * — ответственность use case (DTJ-148). Здесь только ЧИСТАЯ РЕЗОЛЮЦИЯ
- * + `OutboxPort.append(event)` (SRS-DOM-151) для атомарной
- * outbox-публикации.
+ * Сервис не пишет в БД (правило `02` §3): персистенция `inventory_sync_errors`/`catalog_match_queue` — на use case;
+ * здесь только резолюция и `OutboxPort.append(event)` (SRS-DOM-151).
  */
 import { Barcode } from '@/shared-kernel/domain/value-objects/barcode.vo.js'
 import { Dosage } from '@/shared-kernel/domain/value-objects/dosage.vo.js'

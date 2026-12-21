@@ -1,32 +1,12 @@
 /**
- * Vitest config для `tests/invariants` (DTJ-255).
+ * Vitest-конфиг `tests/invariants`. Это полноценный pnpm-пакет (в отличие от `tests/arch`): спеки исполняют код
+ * `apps/api` (домен `Order`, Drizzle-репозитории, NestJS+Fastify-харнесс вебхука), которому нужны реальные
+ * `pg`, `drizzle-orm`, `supertest`, `@dorutj/contracts` — в корневой `node_modules` они не хоистятся.
  *
- * ПОЧЕМУ `tests/invariants` — полноценный pnpm-пакет (`package.json`), а НЕ голая папка без
- * него (как `tests/arch`): `escrow-invariant.spec.ts` реально импортирует и исполняет боевой
- * код `apps/api` (домен `Order`, `DrizzleOrderRepository`/`DrizzleEscrowLedgerRepository`,
- * НАСТОЯЩИЙ NestJS+Fastify тест-харнесс вебхука через `@apitest/...`) — это тянет `pg`,
- * `drizzle-orm`, `supertest`, `@dorutj/contracts` как реальные bare-specifier импорты.
- * `tests/arch` обходится БЕЗ package.json ТОЛЬКО потому, что его файлы импортируют исключительно
- * то, что УЖЕ хоистится в корневой `node_modules` как devDependency корня (`vitest`,
- * `dependency-cruiser`, `eslint`) — проверено эмпирически (`ls node_modules/pg` и т.д. в корне
- * ничего не находят). Без собственного `package.json`/`node_modules` этот файл не резолвил бы
- * ни `pg`, ни `drizzle-orm`, ни `supertest` — гейт был бы красным на самом первом импорте.
- * Прецедент такого полноценного пакета в этой же `tests/*` группе — `tests/e2e` (`@dorutj/e2e`).
+ * `resolve.alias` (`@` → `apps/api/src`, `@apitest` → `apps/api/test`) вместо `../../`: корневой ESLint
+ * запрещает такие импорты, а файлы `apps/api` сами пишут `@/...`.
  *
- * ПОЧЕМУ `resolve.alias` (`@` → `apps/api/src`, `@apitest` → `apps/api/test`), а НЕ `../../`
- * относительные импорты: корневой ESLint (`eslint.config.mjs`, `no-restricted-imports`)
- * запрещает импорты через два и более уровня вверх ЛЮБОМУ файлу репозитория, включая этот
- * пакет, и явно предписывает алиас `@/...` как замену. Файлы `apps/api`, переиспользуемые
- * отсюда (`order.entity.ts`, `escrow-ledger.repository.ts`, тест-харнесс вебхука), САМИ пишут
- * `@/...`-импорты — та же подмена делает ИХ собственные внутренние импорты резолвящимися,
- * когда их грузит этот, другой, vitest-процесс.
- *
- * `pool: 'vmThreads'` — тот же обход Windows sandbox EPERM (`child_process.spawn`/`stdio:pipe`
- * под дефолтным `forks`), что и `tests/arch/vitest.config.ts`; см. его JSDoc и
- * `docs/history/state-log-to-2026-09-06.md` §11.7. Актуально именно здесь: этот сьют, как и `tests/arch`,
- * запускается КОРНЕВЫМ скриптом (`pnpm --filter @dorutj/invariants test`), а не через
- * `apps/api`-собственный `vitest.integration.config.ts` (у него `pool: 'forks'` и работает —
- * но внутри `turbo run test`, другого процесса запуска).
+ * `pool: 'vmThreads'` — обход EPERM у `child_process.spawn` под `forks` в песочнице Windows (как в `tests/arch/vitest.config.ts`).
  */
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
@@ -34,19 +14,9 @@ import { defineConfig } from 'vitest/config'
 const INTEGRATION_TEST_TIMEOUT_MS = 30_000
 
 /**
- * `@nestjs/config`'s `ConfigModule.forRoot({ validate })` (`apps/api/src/config/config.module.ts`)
- * исполняется на этапе ОПРЕДЕЛЕНИЯ класса `LoggerModule`/`ConfigModule` — то есть при простом
- * ИМПОРТЕ файла (аргументы декоратора `@Module({...})` — обычное выражение JS, вычисляется сразу),
- * а не когда Nest реально строит граф DI. `escrow-invariant.spec.ts` импортирует `createTestApp`
- * (тянет `OrdersModule` → ... → `LoggerModule`/`ConfigModule`) на верхнем уровне файла — это
- * происходит РАНЬШЕ, чем успевает отработать `describe.skipIf`/`beforeAll`/`applyTestEnv()`
- * внутри самого `createTestApp()`. Без обязательных ENV здесь `envSchema.safeParse` (`env.schema.ts`)
- * бросает ДО того, как what-либо в этом файле успевает решить, пропускать сьют или нет — ровно
- * тот же приём, что `apps/api/vitest.integration.config.ts`'s `test.env` уже применяет для
- * `apps/api`-собственных интеграционных спеков. Набор — 1:1 копия `TEST_ENV` из `apps/api/test/
- * integration/payments/__tests__/test-app.ts` (та же НЕ-секретная тестовая RSA-пара, Ж13):
- * `applyTestEnv()` внутри `createTestApp()` использует `??=`, поэтому дубликат здесь не спорит с
- * ним, а просто выигрывает гонку — тот же итоговый набор значений.
+ * Обязательные ENV нужны уже при импорте: `ConfigModule.forRoot({ validate })` исполняется при определении класса
+ * модуля, раньше `describe.skipIf`/`beforeAll`/`applyTestEnv()`. Набор — копия `TEST_ENV` из
+ * `apps/api/test/integration/payments/__tests__/test-app.ts` (тестовая RSA-пара, не секрет); `applyTestEnv()` использует `??=`.
  */
 const TEST_JWT_PRIVATE_KEY = `-----BEGIN PRIVATE KEY-----
 MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDEARjrYl91iNxF

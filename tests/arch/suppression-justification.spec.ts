@@ -1,6 +1,5 @@
 /**
- * `suppression-justification.spec.ts` (Блок 5.4 задача docs/history/state-log-to-2026-09-06.md §11.4) —
- * машинно-проверяемое правило подавлений ESLint и v8-coverage.
+ * `suppression-justification.spec.ts` — машинно-проверяемое правило подавлений ESLint и v8-coverage.
  *
  * Правило: каждый `eslint-disable*` И каждый `v8 ignore ...` ДОЛЖНЫ иметь обоснование после
  * `--` на той же строке. Если подавление не подавляет ничего полезного — оно протухло (refactor
@@ -18,8 +17,6 @@
  *
  * Тест ОБЯЗАН выводить список файлов-нарушителей (а не просто молча падать), чтобы
  * ревьюер мог сразу увидеть, что именно нужно исправить.
- *
- * @see docs/history/state-log-to-2026-09-06.md §11.4 задача 5.4
  */
 import { describe, expect, it } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'

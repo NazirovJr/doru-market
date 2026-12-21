@@ -5,7 +5,10 @@ import { ForbiddenError, NotFoundError } from '@dorutj/contracts'
 import { Order } from '@/modules/orders/domain/order.entity.js'
 import { InMemoryOrderRepository } from '@/modules/orders/testing/fixtures/in-memory-order-repository.fixture.js'
 import { FakeCatalogFacadePort } from '@/modules/orders/testing/fixtures/fake-catalog-facade-port.fixture.js'
-import { validOrderCreateCommand, validOrderItemCommand } from '@/modules/orders/testing/fixtures/order-create-command.fixture.js'
+import {
+  validOrderCreateCommand,
+  validOrderItemCommand,
+} from '@/modules/orders/testing/fixtures/order-create-command.fixture.js'
 import type {
   PartialFulfillmentRequestRecord,
   PartialFulfillmentRequestRepositoryPort,
@@ -20,10 +23,30 @@ const FOREIGN_PHARMACY_ID = 'pharmacy-foreign'
 const CHAIN_ID = 'chain-1'
 const MEDICINE_ID = 'medicine-1'
 
-const PHARMACIST_OWN: GetOrderDetailActor = { role: 'pharmacist', tenantId: TENANT_ID, pharmacyId: PHARMACY_ID, chainId: null }
-const PHARMACIST_OTHER: GetOrderDetailActor = { role: 'pharmacist', tenantId: TENANT_ID, pharmacyId: OTHER_PHARMACY_ID, chainId: null }
-const ADMIN_SAME_PHARMACY: GetOrderDetailActor = { role: 'pharmacy_admin', tenantId: TENANT_ID, pharmacyId: PHARMACY_ID, chainId: CHAIN_ID }
-const ADMIN_NO_CHAIN: GetOrderDetailActor = { role: 'pharmacy_admin', tenantId: TENANT_ID, pharmacyId: OTHER_PHARMACY_ID, chainId: null }
+const PHARMACIST_OWN: GetOrderDetailActor = {
+  role: 'pharmacist',
+  tenantId: TENANT_ID,
+  pharmacyId: PHARMACY_ID,
+  chainId: null,
+}
+const PHARMACIST_OTHER: GetOrderDetailActor = {
+  role: 'pharmacist',
+  tenantId: TENANT_ID,
+  pharmacyId: OTHER_PHARMACY_ID,
+  chainId: null,
+}
+const ADMIN_SAME_PHARMACY: GetOrderDetailActor = {
+  role: 'pharmacy_admin',
+  tenantId: TENANT_ID,
+  pharmacyId: PHARMACY_ID,
+  chainId: CHAIN_ID,
+}
+const ADMIN_NO_CHAIN: GetOrderDetailActor = {
+  role: 'pharmacy_admin',
+  tenantId: TENANT_ID,
+  pharmacyId: OTHER_PHARMACY_ID,
+  chainId: null,
+}
 
 function makeOrder(pharmacyId: string, tenantId = TENANT_ID): Order {
   const created = Order.create(
@@ -41,20 +64,29 @@ interface Harness {
   readonly useCase: GetOrderDetailUseCase
   readonly repo: InMemoryOrderRepository
   readonly catalogFacade: FakeCatalogFacadePort
-  readonly findLatestByOrderId: ReturnType<typeof vi.fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>>
+  readonly findLatestByOrderId: ReturnType<
+    typeof vi.fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>
+  >
 }
 
 function makeHarness(): Harness {
   const repo = new InMemoryOrderRepository()
   const catalogFacade = new FakeCatalogFacadePort()
-  const findLatestByOrderId = vi.fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>().mockResolvedValue(null)
+  const findLatestByOrderId = vi
+    .fn<PartialFulfillmentRequestRepositoryPort['findLatestByOrderId']>()
+    .mockResolvedValue(null)
   const requestRepository: PartialFulfillmentRequestRepositoryPort = {
     create: vi.fn(),
     findById: vi.fn(),
     findLatestByOrderId,
     transitionStatus: vi.fn(),
   }
-  return { useCase: new GetOrderDetailUseCase(repo, catalogFacade, requestRepository), repo, catalogFacade, findLatestByOrderId }
+  return {
+    useCase: new GetOrderDetailUseCase(repo, catalogFacade, requestRepository),
+    repo,
+    catalogFacade,
+    findLatestByOrderId,
+  }
 }
 
 describe('GetOrderDetailUseCase', () => {
@@ -62,13 +94,45 @@ describe('GetOrderDetailUseCase', () => {
     const { useCase, repo, catalogFacade } = makeHarness()
     const order = makeOrder(PHARMACY_ID)
     repo.seed(order)
-    catalogFacade.setSnapshot({ medicineId: MEDICINE_ID, tradeName: 'Парацетамол 500мг', unitPriceDiram: 0n, isPrescriptionRequired: false, controlCategory: 'none' })
+    catalogFacade.setSnapshot({
+      medicineId: MEDICINE_ID,
+      tradeName: 'Парацетамол 500мг',
+      unitPriceDiram: 0n,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
 
     const result = await useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })
 
     expect(result.id).toBe(order.id)
     expect(result.items).toHaveLength(1)
     expect(result.items[0]?.medicineName).toBe('Парацетамол 500мг')
+  })
+
+  it('barcode позиции берётся из снимка каталога, при отсутствии — null', async () => {
+    const { useCase, repo, catalogFacade } = makeHarness()
+    const order = makeOrder(PHARMACY_ID)
+    repo.seed(order)
+    catalogFacade.setSnapshot({
+      medicineId: MEDICINE_ID,
+      tradeName: 'Парацетамол',
+      barcode: '4671446081388',
+      unitPriceDiram: 0n,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
+    expect((await useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })).items[0]?.barcode).toBe(
+      '4671446081388',
+    )
+
+    catalogFacade.setSnapshot({
+      medicineId: MEDICINE_ID,
+      tradeName: 'Парацетамол',
+      unitPriceDiram: 0n,
+      isPrescriptionRequired: false,
+      controlCategory: 'none',
+    })
+    expect((await useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })).items[0]?.barcode).toBeNull()
   })
 
   it('медикамент отсутствует в снимке каталога — medicineName падает на medicineId (фолбэк)', async () => {
@@ -86,7 +150,9 @@ describe('GetOrderDetailUseCase', () => {
     const order = makeOrder(PHARMACY_ID)
     repo.seed(order)
 
-    await expect(useCase.execute({ orderId: order.id, actor: PHARMACIST_OTHER })).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(useCase.execute({ orderId: order.id, actor: PHARMACIST_OTHER })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    )
   })
 
   it('заказ ЧУЖОГО тенанта — 404 NotFoundError (существование не подтверждается)', async () => {
@@ -94,13 +160,17 @@ describe('GetOrderDetailUseCase', () => {
     const order = makeOrder(PHARMACY_ID, OTHER_TENANT_ID)
     repo.seed(order)
 
-    await expect(useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })).rejects.toBeInstanceOf(NotFoundError)
+    await expect(useCase.execute({ orderId: order.id, actor: PHARMACIST_OWN })).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
   })
 
   it('заказ не найден вовсе — 404 NotFoundError', async () => {
     const { useCase } = makeHarness()
 
-    await expect(useCase.execute({ orderId: 'missing-order', actor: PHARMACIST_OWN })).rejects.toBeInstanceOf(NotFoundError)
+    await expect(useCase.execute({ orderId: 'missing-order', actor: PHARMACIST_OWN })).rejects.toBeInstanceOf(
+      NotFoundError,
+    )
   })
 
   it('pharmacy_admin своей аптеки напрямую — доступ есть без похода за chainId', async () => {
@@ -132,7 +202,9 @@ describe('GetOrderDetailUseCase', () => {
     repo.seedPharmacyChain(PHARMACY_ID, CHAIN_ID)
     repo.seedPharmacyChain(FOREIGN_PHARMACY_ID, 'chain-foreign')
 
-    await expect(useCase.execute({ orderId: order.id, actor: ADMIN_SAME_PHARMACY })).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(useCase.execute({ orderId: order.id, actor: ADMIN_SAME_PHARMACY })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    )
   })
 
   it('pharmacy_admin БЕЗ сети (chainId=null) — сужается до своей аптеки, чужая → 403', async () => {
@@ -140,7 +212,9 @@ describe('GetOrderDetailUseCase', () => {
     const order = makeOrder(PHARMACY_ID)
     repo.seed(order)
 
-    await expect(useCase.execute({ orderId: order.id, actor: ADMIN_NO_CHAIN })).rejects.toBeInstanceOf(ForbiddenError)
+    await expect(useCase.execute({ orderId: order.id, actor: ADMIN_NO_CHAIN })).rejects.toBeInstanceOf(
+      ForbiddenError,
+    )
   })
 })
 

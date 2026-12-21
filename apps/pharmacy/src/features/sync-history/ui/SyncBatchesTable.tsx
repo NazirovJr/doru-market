@@ -1,6 +1,6 @@
-import { Fragment, useState, type ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
-import { Badge, type BadgeTone, EmptyState } from '@dorutj/ui'
+import { Badge, type BadgeTone, DataTable, type DataTableColumn, EmptyState } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import type { InventorySyncBatchListItemDto, InventorySyncBatchStatusDto } from '@dorutj/contracts'
 import { BatchErrorsAccordion } from '@/features/sync-history/ui/BatchErrorsAccordion'
@@ -67,51 +67,76 @@ export const SyncBatchesTable = ({ items }: SyncBatchesTableProps): ReactElement
     )
   }
 
+  const columns: readonly DataTableColumn<InventorySyncBatchListItemDto>[] = [
+    {
+      key: 'channel',
+      header: t('pharmacy.inventory.sync_history.table.channel_column'),
+      render: (item) => channelLabel(t, item.channel),
+    },
+    {
+      key: 'type',
+      header: t('pharmacy.inventory.sync_history.table.type_column'),
+      render: (item) => syncTypeLabel(t, item.syncType),
+    },
+    {
+      key: 'status',
+      header: t('pharmacy.inventory.sync_history.table.status_column'),
+      render: (item) => (
+        <span data-testid={`sync-batch-status-${item.batchId}`} data-tone={STATUS_TONE[item.status]}>
+          <Badge tone={STATUS_TONE[item.status]}>{statusLabel(t, item.status)}</Badge>
+        </span>
+      ),
+    },
+    {
+      key: 'accepted',
+      header: t('pharmacy.inventory.sync_history.table.accepted_column'),
+      render: (item) => item.acceptedRows,
+    },
+    {
+      key: 'rejected',
+      header: t('pharmacy.inventory.sync_history.table.rejected_column'),
+      render: (item) => item.rejectedRows,
+    },
+    {
+      key: 'received',
+      header: t('pharmacy.inventory.sync_history.table.received_column'),
+      render: (item) => formatDateTime(item.receivedAt, '—'),
+    },
+    {
+      key: 'completed',
+      header: t('pharmacy.inventory.sync_history.table.completed_column'),
+      render: (item) =>
+        formatDateTime(item.completedAt, t('pharmacy.inventory.sync_history.table.completed_pending')),
+    },
+  ]
+
   return (
-    <table className="w-full text-left text-sm" data-testid="sync-batches-table">
-      <thead>
-        <tr className="border-b border-line text-ink-muted">
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.channel_column')}</th>
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.type_column')}</th>
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.status_column')}</th>
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.accepted_column')}</th>
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.rejected_column')}</th>
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.received_column')}</th>
-          <th className="py-2 pr-2">{t('pharmacy.inventory.sync_history.table.completed_column')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        {items.map((item) => {
-          const rowHasErrors = hasErrors(item)
-          const isOpen = expanded.has(item.batchId)
-          return (
-            <Fragment key={item.batchId}>
-              <tr
-                className={`border-b border-line ${rowHasErrors ? 'cursor-pointer' : ''}`}
-                onClick={rowHasErrors ? () => { toggleExpanded(item.batchId) } : undefined}
-                data-testid={`sync-batch-row-${item.batchId}`}
-              >
-                <td className="py-2 pr-2">{channelLabel(t, item.channel)}</td>
-                <td className="py-2 pr-2">{syncTypeLabel(t, item.syncType)}</td>
-                <td className="py-2 pr-2" data-testid={`sync-batch-status-${item.batchId}`} data-tone={STATUS_TONE[item.status]}>
-                  <Badge tone={STATUS_TONE[item.status]}>{statusLabel(t, item.status)}</Badge>
-                </td>
-                <td className="py-2 pr-2">{item.acceptedRows}</td>
-                <td className="py-2 pr-2">{item.rejectedRows}</td>
-                <td className="py-2 pr-2">{formatDateTime(item.receivedAt, '—')}</td>
-                <td className="py-2 pr-2">{formatDateTime(item.completedAt, t('pharmacy.inventory.sync_history.table.completed_pending'))}</td>
-              </tr>
-              {rowHasErrors ? (
-                <tr className="border-b border-line">
-                  <td colSpan={7} className="py-2">
-                    <BatchErrorsAccordion batch={item} isOpen={isOpen} onToggle={() => { toggleExpanded(item.batchId) }} />
-                  </td>
-                </tr>
-              ) : null}
-            </Fragment>
-          )
-        })}
-      </tbody>
-    </table>
+    <DataTable
+      columns={columns}
+      items={items}
+      getItemKey={(item) => item.batchId}
+      aria-label={t('pharmacy.inventory.sync_history.page_title')}
+      data-testid="sync-batches-table"
+      minWidthPx={720}
+      getRowProps={(item) => ({ 'data-testid': `sync-batch-row-${item.batchId}` })}
+      getRowClickHandler={(item) =>
+        hasErrors(item)
+          ? () => {
+              toggleExpanded(item.batchId)
+            }
+          : undefined
+      }
+      renderRowDetail={(item) =>
+        hasErrors(item) ? (
+          <BatchErrorsAccordion
+            batch={item}
+            isOpen={expanded.has(item.batchId)}
+            onToggle={() => {
+              toggleExpanded(item.batchId)
+            }}
+          />
+        ) : null
+      }
+    />
   )
 }

@@ -26,7 +26,8 @@ import type { TranslateFunction } from '@dorutj/i18n'
 
 const DIRAM_PER_SOMONI = 100
 const MIN_QUANTITY = 1
-const TAP_ZONE_CLASS = 'inline-flex min-h-12 min-w-12 items-center justify-center rounded-md text-base'
+const TAP_ZONE_CLASS =
+  'inline-flex min-h-12 min-w-12 items-center justify-center rounded-full text-lg font-semibold'
 
 function formatSomoni(priceDiram: number): string {
   return (priceDiram / DIRAM_PER_SOMONI).toFixed(2)
@@ -56,20 +57,23 @@ const CartItemRow = ({
   const canDecrease = item.quantity > MIN_QUANTITY
   return (
     <li
-      className={`flex items-center justify-between gap-2 py-2 ${hasStockWarning ? 'border-l-2 border-brand-danger pl-2' : ''}`}
+      className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-3 ${hasStockWarning ? 'border-l-2 border-brand-danger pl-2' : ''}`}
       data-testid="cart-item-row"
       data-cart-item-id={item.id}
       data-has-stock-warning={hasStockWarning}
     >
-      <div className="flex min-w-0 flex-col">
-        <span className="truncate text-sm font-medium text-ink" data-testid="cart-item-medicine-name">
+      <div className="flex min-w-0 basis-full flex-col">
+        <span
+          className="line-clamp-2 text-[15px] font-semibold text-ink"
+          data-testid="cart-item-medicine-name"
+        >
           {item.medicineTradeName}
         </span>
-        <span className="text-xs text-ink-muted" data-testid="cart-item-price">
+        <span className="text-sm text-ink-muted" data-testid="cart-item-price">
           {t('catalog.search.price', { price: formatSomoni(item.priceDiram) })}
         </span>
       </div>
-      <div className="flex items-center gap-1">
+      <div className="flex items-center rounded-full border border-line bg-canvas">
         <button
           type="button"
           aria-label={t('cart.quantity_decrease')}
@@ -78,11 +82,11 @@ const CartItemRow = ({
           onClick={() => {
             onQuantityChange(item.id, item.quantity - 1)
           }}
-          className={`${TAP_ZONE_CLASS} border border-line text-ink disabled:opacity-40`}
+          className={`${TAP_ZONE_CLASS} text-ink disabled:opacity-40`}
         >
           −
         </button>
-        <span className="w-6 text-center text-sm text-ink" data-testid="cart-item-quantity">
+        <span className="w-6 text-center text-base font-bold text-ink" data-testid="cart-item-quantity">
           {item.quantity}
         </span>
         <button
@@ -92,22 +96,22 @@ const CartItemRow = ({
           onClick={() => {
             onQuantityChange(item.id, item.quantity + 1)
           }}
-          className={`${TAP_ZONE_CLASS} border border-line text-ink`}
+          className={`${TAP_ZONE_CLASS} text-ink`}
         >
           +
         </button>
-        <button
-          type="button"
-          aria-label={t('cart.remove_item')}
-          data-testid="cart-item-remove"
-          onClick={() => {
-            onRemove(item.id)
-          }}
-          className={`${TAP_ZONE_CLASS} text-brand-danger`}
-        >
-          ×
-        </button>
       </div>
+      <button
+        type="button"
+        aria-label={t('cart.remove_item')}
+        data-testid="cart-item-remove"
+        onClick={() => {
+          onRemove(item.id)
+        }}
+        className={`${TAP_ZONE_CLASS} text-brand-danger`}
+      >
+        ×
+      </button>
     </li>
   )
 }
@@ -135,11 +139,11 @@ export const PharmacyGroupCard = ({
   t,
 }: PharmacyGroupCardProps): ReactElement => (
   <section
-    className="rounded-md border border-line bg-surface p-3"
+    className="rounded-card border border-line bg-surface px-4 pt-4 pb-3 shadow-sm"
     data-testid="pharmacy-group-card"
     data-pharmacy-id={pharmacyId}
   >
-    <h3 className="text-sm font-semibold text-ink" data-testid="pharmacy-group-name">
+    <h3 className="text-base font-bold text-ink" data-testid="pharmacy-group-name">
       {pharmacyName ?? t('cart.pharmacy_unknown_name')}
     </h3>
     <ul className="divide-y divide-line" data-testid="pharmacy-group-items">
@@ -154,7 +158,10 @@ export const PharmacyGroupCard = ({
         />
       ))}
     </ul>
-    <p className="mt-2 text-right text-sm font-semibold text-ink" data-testid="pharmacy-group-subtotal">
+    <p
+      className="mt-1 border-t border-line pt-3 text-right text-base font-bold text-ink"
+      data-testid="pharmacy-group-subtotal"
+    >
       {t('cart.pharmacy_subtotal', { amount: formatSomoni(subtotalDiram) })}
     </p>
   </section>

@@ -1,33 +1,21 @@
 /**
- * `XlsxExcelInventoryParserAdapter` (EP-05, DTJ-160, SRS-INV-012/013/014) — `exceljs`-реализация
- * `ExcelInventoryParserPort` (тот же пакет, что генератор шаблона DTJ-159 — обоснование нового
- * пакета уже дано там, не дублируется здесь по правилу тикета).
+ * `XlsxExcelInventoryParserAdapter` (SRS-INV-012/013/014) — `exceljs`-реализация `ExcelInventoryParserPort`.
  *
- * **Определение формата — по СИГНАТУРЕ БАЙТОВ, не по заявленному `mimeType`** (см. «Что
- * сделать» DTJ-160 п.3): `.xlsx` — ZIP-архив (магические байты `PK`), браузеры/ОС присылают
- * РАЗНЫЙ `Content-Type` для одного и того же `.csv` (`text/csv`, `application/vnd.ms-excel`,
- * `text/plain` — зависит от ОС/локали), надёжнее не доверять клиенту. `mimeType` принимается
- * портом (сигнатура тикета), но не используется решающим образом — оставлен для полноты
- * интерфейса и будущей диагностики (лог при расхождении с фактическим форматом).
+ * Формат определяется по сигнатуре байтов, а не по `mimeType`: `.xlsx` — ZIP (`PK`), а `Content-Type` для `.csv`
+ * зависит от ОС/локали (`text/csv`, `application/vnd.ms-excel`, `text/plain`). `mimeType` порт принимает, но не использует.
  *
- * **CSV — через `workbook.csv.read()` (fast-csv), не отдельный пакет** (см. «Риски» тикета:
- * `csv-parse` — запасной план, только если это не сработает на реальных файлах). Явно снимаем
- * ведущий UTF-8 BOM ПЕРЕД парсингом — собственный генератор шаблона (DTJ-159) пишет CSV именно
- * с BOM (Excel на Windows иначе портит кириллицу), `fast-csv` его не снимает сам.
+ * CSV читается через `workbook.csv.read()` (fast-csv); ведущий UTF-8 BOM снимается вручную: генератор шаблона пишет CSV
+ * с BOM (иначе Excel на Windows портит кириллицу), а fast-csv сам его не убирает.
  *
- * **Дата — строго `cell.effectiveType !== Date` И регекс `ДД.ММ.ГГГГ`** (SRS-INV-013): если
- * пользователь ввёл дату так, что Excel/exceljs распознал её как НАТИВНЫЙ Date-тип (несмотря на
- * `numFmt='@'` шаблона — Excel может переопределить формат при ручном вводе в некоторых
- * локалях), это уже само по себе означает «не тот формат, что ожидался» — строка отклоняется
- * `ambiguous_date_format` ДО попытки прочитать текст ячейки, парсер НЕ угадывает.
+ * Дата: если `cell.effectiveType === Date` (Excel мог переопределить `numFmt='@'` шаблона) или текст не подходит под
+ * `ДД.ММ.ГГГГ`, строка отклоняется как `ambiguous_date_format` (SRS-INV-013), парсер формат не угадывает.
+ * Штрихкод на этом уровне не валидируется и сохраняется как есть для аудита (SRS-DOM-076/177).
  *
- * **Штрихкод НЕ валидируется на этом уровне** (см. «Что сделать» п.5) — сохраняется как
- * есть для аудита независимо от формата (не блокирует строку, тот же принцип, что невалидный
- * EAN-13 в матчинге, SRS-DOM-076/177).
+ * Файл присылает пользователь, поэтому до ExcelJS он проходит `checkXlsxArchive` (потолок распакованного размера и числа
+ * XML-элементов), а разделы, которые ExcelJS разворачивает в память по диапазону из файла, не читаются вовсе.
  *
- * `rawRow` (для `RejectedExcelRow`, переиспользуется DTJ-164 отчётом об ошибках) — те же
- * snake_case ключи, что `rowToPayload` REST-канала (`inventory-batch-update.controller.ts`),
- * чтобы отчёт DTJ-164 не различал две формы объекта по источнику ошибки (парсер vs use case).
+ * `rawRow` у `RejectedExcelRow` — те же snake_case ключи, что `rowToPayload` REST-канала
+ * (`inventory-batch-update.controller.ts`), чтобы отчёт об ошибках не различал источник (парсер или use case).
  */
 import { Inject, Injectable } from '@nestjs/common'
 import { Readable } from 'node:stream'
@@ -39,6 +27,14 @@ import {
   INVENTORY_IMPORT_TEMPLATE_HEADERS,
   type InventoryImportTemplateField,
 } from '@/modules/inventory/infrastructure/inventory-import-template.constants.js'
+import {
+  readFirstWorksheet,
+  unreadableWorkbookError,
+} from '@/modules/inventory/infrastructure/read-first-worksheet.js'
+import {
+  checkXlsxArchive,
+  type XlsxArchiveLimits,
+} from '@/modules/inventory/infrastructure/xlsx-archive-limits.js'
 import type {
   ExcelInventoryParserPort,
   ExcelInventoryParseResult,
@@ -52,6 +48,17 @@ const UTF8_BOM = '﻿'
 const EXPIRY_DATE_PATTERN = /^(\d{2})\.(\d{2})\.(\d{4})$/
 const HEADER_ROW_NUMBER = 1
 const FIRST_DATA_ROW_NUMBER = 2
+
+const BYTES_PER_MEGABYTE = 1_048_576
+const BASE_UNPACKED_BYTES = 10 * BYTES_PER_MEGABYTE
+const UNPACKED_BYTES_PER_ROW = 2_048
+const BASE_ELEMENTS = 200_000
+/** Строка шаблона — 10 колонок, это до 41 элемента (`<row>`, `<c><v>`, `<si><t>`); запас на свои колонки аптеки. */
+const ELEMENTS_PER_ROW = 90
+/** Предел строк листа в формате `.xlsx`. */
+const MAX_WORKSHEET_ROWS = 1_048_576
+/** Колонки правее не просматриваются: ячейка в колонке XFD заставила бы обходить 16 384 пустых мест в каждой строке. */
+const MAX_SCANNED_COLUMNS = 200
 
 type HeaderColumnMap = ReadonlyMap<InventoryImportTemplateField, number>
 
@@ -74,20 +81,50 @@ export class XlsxExcelInventoryParserAdapter implements ExcelInventoryParserPort
 
   private async loadWorksheet(file: Buffer): Promise<ExcelJS.Worksheet> {
     if (isZipSignature(file)) {
-      const workbook = new ExcelJS.Workbook()
-      // Расхождение `@types/node` транзитивной зависимости `exceljs` → `fast-csv` — тот же
-      // обход, что `inventory-import-template.controller.spec.ts` (DTJ-159), не ошибка кода.
-      await workbook.xlsx.load(file as unknown as Parameters<typeof workbook.xlsx.load>[0])
-      const worksheet = workbook.worksheets[0]
-      if (worksheet === undefined) {
-        throw new ExcelTemplateHeaderMismatchError({ reason: 'uploaded workbook has no worksheets' })
-      }
-      return worksheet
+      await this.assertArchiveWithinLimits(file)
+      return readFirstWorksheet(file)
     }
     const text = file.toString('utf-8')
     const withoutBom = text.startsWith(UTF8_BOM) ? text.slice(UTF8_BOM.length) : text
+    this.assertCsvWithinLimits(withoutBom)
     const workbook = new ExcelJS.Workbook()
     return workbook.csv.read(Readable.from(withoutBom))
+  }
+
+  private archiveLimits(): XlsxArchiveLimits {
+    const maxRows = this.config.excelImportMaxRows
+    return {
+      maxUnpackedBytes: BASE_UNPACKED_BYTES + maxRows * UNPACKED_BYTES_PER_ROW,
+      maxElements: BASE_ELEMENTS + maxRows * ELEMENTS_PER_ROW,
+    }
+  }
+
+  private async assertArchiveWithinLimits(file: Buffer): Promise<void> {
+    const result = await checkXlsxArchive(file, this.archiveLimits())
+    if (result === 'malformed') {
+      throw unreadableWorkbookError()
+    }
+    if (result === 'too_large') {
+      throw this.fileTooLargeError()
+    }
+  }
+
+  /** Ячеек в CSV не больше, чем запятых и переводов строк: дешёвая оценка до разбора. */
+  private assertCsvWithinLimits(text: string): void {
+    let cellsLeft = this.archiveLimits().maxElements
+    for (const _separator of text.matchAll(/[,\r\n]/g)) {
+      cellsLeft -= 1
+      if (cellsLeft < 0) {
+        throw this.fileTooLargeError()
+      }
+    }
+  }
+
+  private fileTooLargeError(): ExcelImportRowLimitExceededError {
+    return new ExcelImportRowLimitExceededError({
+      maxRows: this.config.excelImportMaxRows,
+      reason: 'unpacked file is too large',
+    })
   }
 
   /** `Map<field, 1-based columnNumber>` по фактическому файлу — валидация по заголовку, не позиции. */
@@ -117,9 +154,11 @@ export class XlsxExcelInventoryParserAdapter implements ExcelInventoryParserPort
   /** Пропускает полностью пустые строки (частый хвост реальных Excel-файлов), не считает их данными. */
   private collectNonEmptyDataRows(worksheet: ExcelJS.Worksheet): readonly ExcelJS.Row[] {
     const rows: ExcelJS.Row[] = []
-    for (let r = FIRST_DATA_ROW_NUMBER; r <= worksheet.rowCount; r += 1) {
-      const row = worksheet.getRow(r)
-      if (!isRowEmpty(row)) rows.push(row)
+    const lastRowNumber = Math.min(worksheet.rowCount, MAX_WORKSHEET_ROWS)
+    for (let r = FIRST_DATA_ROW_NUMBER; r <= lastRowNumber; r += 1) {
+      // `findRow`, а не `getRow`: `getRow` создаёт объект на каждую пропущенную строку.
+      const row = worksheet.findRow(r)
+      if (row !== undefined && !isRowEmpty(row)) rows.push(row)
     }
     return rows
   }
@@ -156,11 +195,12 @@ function isZipSignature(file: Buffer): boolean {
 }
 
 function isRowEmpty(row: ExcelJS.Row): boolean {
-  let empty = true
-  row.eachCell({ includeEmpty: false }, () => {
-    empty = false
-  })
-  return empty
+  const lastColumn = Math.min(row.cellCount, MAX_SCANNED_COLUMNS)
+  for (let column = 1; column <= lastColumn; column += 1) {
+    const cell = row.findCell(column)
+    if (cell !== undefined && cell.type !== ExcelJS.ValueType.Null) return false
+  }
+  return true
 }
 
 function cellText(row: ExcelJS.Row, headerMap: HeaderColumnMap, field: InventoryImportTemplateField): string {
@@ -169,7 +209,11 @@ function cellText(row: ExcelJS.Row, headerMap: HeaderColumnMap, field: Inventory
   return row.getCell(column).text.trim()
 }
 
-function isNativeDateCell(row: ExcelJS.Row, headerMap: HeaderColumnMap, field: InventoryImportTemplateField): boolean {
+function isNativeDateCell(
+  row: ExcelJS.Row,
+  headerMap: HeaderColumnMap,
+  field: InventoryImportTemplateField,
+): boolean {
   const column = headerMap.get(field)
   if (column === undefined) return false
   return row.getCell(column).effectiveType === ExcelJS.ValueType.Date
@@ -219,7 +263,11 @@ type QuantityParseResult =
 function parseQuantity(quantityText: string): QuantityParseResult {
   const quantity = Number(quantityText)
   if (!Number.isInteger(quantity) || quantity < 0) {
-    return { ok: false, errorCode: 'invalid_quantity', reason: `quantity must be a non-negative integer: "${quantityText}"` }
+    return {
+      ok: false,
+      errorCode: 'invalid_quantity',
+      reason: `quantity must be a non-negative integer: "${quantityText}"`,
+    }
   }
   return { ok: true, quantity }
 }
@@ -239,7 +287,11 @@ function parseExpiryIso(row: ExcelJS.Row, headerMap: HeaderColumnMap, expiryText
   }
   const dateMatch = EXPIRY_DATE_PATTERN.exec(expiryText)
   if (dateMatch === null) {
-    return { ok: false, errorCode: 'ambiguous_date_format', reason: `expiry date must match ДД.ММ.ГГГГ exactly: "${expiryText}"` }
+    return {
+      ok: false,
+      errorCode: 'ambiguous_date_format',
+      reason: `expiry date must match ДД.ММ.ГГГГ exactly: "${expiryText}"`,
+    }
   }
   const [, day, month, year] = dateMatch
   return { ok: true, expiresAtIso: `${year ?? ''}-${month ?? ''}-${day ?? ''}` }
@@ -249,7 +301,11 @@ function parseExpiryIso(row: ExcelJS.Row, headerMap: HeaderColumnMap, expiryText
 function parseRow(rowIndex: number, row: ExcelJS.Row, headerMap: HeaderColumnMap): RowParseResult {
   const fields = extractRequiredFieldTexts(row, headerMap)
   if (fields === null) {
-    return { ok: false, errorCode: 'missing_required_field', reason: 'a required column is empty for this row' }
+    return {
+      ok: false,
+      errorCode: 'missing_required_field',
+      reason: 'a required column is empty for this row',
+    }
   }
   const priceResult = parsePriceDiram(fields.priceText)
   if (!priceResult.ok) return priceResult
@@ -279,10 +335,16 @@ function parseRow(rowIndex: number, row: ExcelJS.Row, headerMap: HeaderColumnMap
 /** `Money.fromDbDecimalTjs` (та же VO-конвертация, что БД legacy decimal) — `priceText` уже прошёл `>0`-проверку. */
 function parsePriceDiram(
   priceText: string,
-): { readonly ok: true; readonly priceDiram: bigint } | { readonly ok: false; readonly errorCode: 'invalid_price'; readonly reason: string } {
+):
+  | { readonly ok: true; readonly priceDiram: bigint }
+  | { readonly ok: false; readonly errorCode: 'invalid_price'; readonly reason: string } {
   const priceTjs = Number(priceText.replace(',', '.'))
   if (!Number.isFinite(priceTjs) || priceTjs <= 0) {
-    return { ok: false, errorCode: 'invalid_price', reason: `price must be a positive number: "${priceText}"` }
+    return {
+      ok: false,
+      errorCode: 'invalid_price',
+      reason: `price must be a positive number: "${priceText}"`,
+    }
   }
   try {
     return { ok: true, priceDiram: Money.fromDbDecimalTjs(priceTjs.toFixed(2)).diram }

@@ -4,6 +4,7 @@ import { Button, PhoneInput } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useRequestOtp } from '@/features/auth/api/use-request-otp'
 import { HttpError } from '@/shared/api/http-client'
+import { isOtpRequestRateLimited } from '@/features/auth/model/login-flow.model'
 
 const PHONE_PREFIX = '+992'
 const PHONE_DIGITS_REQUIRED = 9
@@ -12,7 +13,12 @@ const PHONE_MASK_FIRST_END = 2
 const PHONE_MASK_SECOND_END = 5
 const PHONE_MASK_THIRD_END = 7
 const PHONE_MASK_FOURTH_END = 9
-const PHONE_MASK_BOUNDARIES = [PHONE_MASK_FIRST_END, PHONE_MASK_SECOND_END, PHONE_MASK_THIRD_END, PHONE_MASK_FOURTH_END]
+const PHONE_MASK_BOUNDARIES = [
+  PHONE_MASK_FIRST_END,
+  PHONE_MASK_SECOND_END,
+  PHONE_MASK_THIRD_END,
+  PHONE_MASK_FOURTH_END,
+]
 
 export function formatPhone(digitsOnly: string): string {
   const cleaned = digitsOnly.replace(/\D/g, '').slice(0, PHONE_MASK_FULL)
@@ -68,8 +74,8 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
           if (err instanceof HttpError) {
             if (err.code === 'INVALID_PHONE_FORMAT') {
               setErrorMessage(t('auth.login.phone_hint'))
-            } else if (err.code === 'OTP_REQUEST_RATE_LIMITED') {
-              setErrorMessage(t('ux.error.otp_locked'))
+            } else if (isOtpRequestRateLimited(err)) {
+              setErrorMessage(t('ux.error.otp_request_rate_limited'))
             } else {
               setErrorMessage(t('ux.error.generic_500'))
             }
@@ -82,7 +88,11 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto flex w-full max-w-sm flex-col gap-3" data-testid="phone-step">
+    <form
+      onSubmit={handleSubmit}
+      className="mx-auto flex w-full max-w-sm flex-col gap-3"
+      data-testid="phone-step"
+    >
       <PhoneInput
         label={t('auth.login.phone_title')}
         value={defaultPhone}
@@ -95,7 +105,7 @@ export const PhoneStep = ({ onSuccess, defaultPhone = '' }: PhoneStepProps): Rea
       />
       <p className="text-xs text-ink-muted">{t('auth.login.phone_hint')}</p>
       {errorMessage.length > 0 ? (
-        <p role="alert" className="text-sm text-red-600" data-testid="phone-step-error">
+        <p role="alert" className="text-sm text-danger-text" data-testid="phone-step-error">
           {errorMessage}
         </p>
       ) : null}

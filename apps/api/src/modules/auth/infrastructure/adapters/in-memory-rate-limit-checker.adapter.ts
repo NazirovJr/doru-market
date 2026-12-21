@@ -40,6 +40,12 @@ export class InMemoryRateLimitCheckerAdapter implements RateLimitCheckerPort {
     const ttlSeconds = Math.max(1, Math.ceil((existing.expiresAtMs - now) / 1000))
     return Promise.resolve({ count: existing.count, ttlSeconds })
   }
+
+  release(key: string): Promise<void> {
+    const existing = this.counters.get(key)
+    if (existing !== undefined && existing.count > 0) existing.count -= 1
+    return Promise.resolve()
+  }
 }
 
 export { RATE_LIMIT_CHECKER }

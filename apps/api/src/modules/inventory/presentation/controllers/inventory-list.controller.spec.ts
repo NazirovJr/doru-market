@@ -3,6 +3,7 @@ import { HttpException } from '@nestjs/common'
 import { describe, expect, it } from 'vitest'
 import { encodeCursor } from '@dorutj/contracts'
 import type { JwtClaims } from '@/modules/auth/index.js'
+import { InMemoryInventorySyncBatchRepository } from '@/modules/inventory/infrastructure/adapters/in-memory-inventory-sync-batch.repository.js'
 import { InMemoryPharmacyInventoryRepository } from '@/modules/inventory/infrastructure/adapters/in-memory-pharmacy-inventory.repository.js'
 import { ListPharmacyInventoryUseCase } from '@/modules/inventory/application/use-cases/list-pharmacy-inventory.use-case.js'
 import type { PharmacyInventoryListRow } from '@/modules/inventory/application/ports/pharmacy-inventory.repository.port.js'
@@ -36,15 +37,26 @@ function makeClaims(overrides: Partial<JwtClaims> = {}): JwtClaims {
   }
 }
 
-function makeController(): { controller: InventoryListController; repo: InMemoryPharmacyInventoryRepository } {
+function makeController(): {
+  controller: InventoryListController
+  repo: InMemoryPharmacyInventoryRepository
+  syncBatchRepository: InMemoryInventorySyncBatchRepository
+} {
   const repo = new InMemoryPharmacyInventoryRepository()
-  const controller = new InventoryListController(new ListPharmacyInventoryUseCase(repo))
-  return { controller, repo }
+  const syncBatchRepository = new InMemoryInventorySyncBatchRepository()
+  const controller = new InventoryListController(new ListPharmacyInventoryUseCase(repo), syncBatchRepository)
+  return { controller, repo, syncBatchRepository }
 }
 
 interface SuccessBody {
   readonly data: readonly unknown[]
-  readonly meta: { readonly pagination: { readonly nextCursor: string | null; readonly hasMore: boolean; readonly limit: number } }
+  readonly meta: {
+    readonly pagination: {
+      readonly nextCursor: string | null
+      readonly hasMore: boolean
+      readonly limit: number
+    }
+  }
 }
 
 describe('InventoryListController (DTJ-171)', () => {
@@ -82,7 +94,11 @@ describe('InventoryListController (DTJ-171)', () => {
 
     const result = (await controller.list({}, makeClaims())) as SuccessBody
     expect(result.data).toHaveLength(1)
-    expect(result.data[0]).toMatchObject({ inventoryId: 'inv-1', priceDiram: 1250, lastSyncedAt: '2026-01-01T00:00:00.000Z' })
+    expect(result.data[0]).toMatchObject({
+      inventoryId: 'inv-1',
+      priceDiram: 1250,
+      lastSyncedAt: '2026-01-01T00:00:00.000Z',
+    })
     expect(result.meta.pagination).toEqual({ nextCursor: null, hasMore: false, limit: 50 })
   })
 
@@ -91,7 +107,10 @@ describe('InventoryListController (DTJ-171)', () => {
     repo.seedListRow('pharm-1', makeRow({ inventoryId: 'own-row' }))
     repo.seedListRow('pharm-2', makeRow({ inventoryId: 'other-row' }))
 
-    const result = (await controller.list({ pharmacyId: 'pharm-2' }, makeClaims({ pharmacyId: 'pharm-1' }))) as SuccessBody
+    const result = (await controller.list(
+      { pharmacyId: 'pharm-2' },
+      makeClaims({ pharmacyId: 'pharm-1' }),
+    )) as SuccessBody
 
     expect(result.data).toHaveLength(1)
     expect((result.data[0] as { inventoryId: string }).inventoryId).toBe('own-row')
@@ -108,9 +127,37 @@ describe('InventoryListController (DTJ-171)', () => {
     expect(cursor).not.toBeNull()
     expect(cursor).toBe(encodeCursor({ v: 'A', id: 'inv-1' }))
 
-    const secondPage = (await controller.list({ limit: '1', cursor: cursor ?? '' }, makeClaims())) as SuccessBody
+    const secondPage = (await controller.list(
+      { limit: '1', cursor: cursor ?? '' },
+      makeClaims(),
+    )) as SuccessBody
     expect(secondPage.data).toHaveLength(1)
     expect((secondPage.data[0] as { inventoryId: string }).inventoryId).toBe('inv-2')
     expect(secondPage.meta.pagination.hasMore).toBe(false)
+  })
+
+  it('сетевой pharmacy_admin (pharmacyId=null) с ?pharmacyId своей сети видит остатки выбранной аптеки', async () => {
+    const { controller, repo, syncBatchRepository } = makeController()
+    syncBatchRepository.seedPharmacyChainId('pharm-2', 'chain-1')
+    repo.seedListRow('pharm-1', makeRow({ inventoryId: 'row-1' }))
+    repo.seedListRow('pharm-2', makeRow({ inventoryId: 'row-2' }))
+    const claims = makeClaims({ role: 'pharmacy_admin', pharmacyId: null, chainId: 'chain-1' })
+
+    const result = (await controller.list({ pharmacyId: 'pharm-2' }, claims)) as SuccessBody
+
+    expect(result.data.map((item) => (item as { inventoryId: string }).inventoryId)).toEqual(['row-2'])
+  })
+
+  it('сетевой pharmacy_admin без ?pharmacyId — 400, details.field=pharmacyId', async () => {
+    const { controller } = makeController()
+    const claims = makeClaims({ role: 'pharmacy_admin', pharmacyId: null, chainId: 'chain-1' })
+    await expect(controller.list({}, claims)).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('сетевой pharmacy_admin с ?pharmacyId ЧУЖОЙ сети — 403', async () => {
+    const { controller, syncBatchRepository } = makeController()
+    syncBatchRepository.seedPharmacyChainId('pharm-x', 'chain-other')
+    const claims = makeClaims({ role: 'pharmacy_admin', pharmacyId: null, chainId: 'chain-1' })
+    await expect(controller.list({ pharmacyId: 'pharm-x' }, claims)).rejects.toMatchObject({ status: 403 })
   })
 })

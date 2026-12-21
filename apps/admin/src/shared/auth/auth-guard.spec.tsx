@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import '@testing-library/jest-dom'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
+import { LocaleProvider } from '@/shared/config/locale-provider'
 import { useAuthStore } from './auth-store'
 import { ADMIN_ALLOWED_ROLES, AuthGuard, hasAdminAccess, isAdminRole } from './auth-guard'
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('isAdminRole / ADMIN_ALLOWED_ROLES', () => {
@@ -26,17 +27,17 @@ describe('isAdminRole / ADMIN_ALLOWED_ROLES', () => {
 
 describe('hasAdminAccess', () => {
   it('нет ни access, ни refresh токена — доступа нет', () => {
-    expect(hasAdminAccess({ accessToken: null, refreshToken: null, user: null })).toBe(false)
+    expect(hasAdminAccess({ accessToken: null, user: null })).toBe(false)
   })
 
   it('есть сессия и подходящая роль — доступ есть', () => {
     const user = { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null }
-    expect(hasAdminAccess({ accessToken: 'tok', refreshToken: null, user })).toBe(true)
+    expect(hasAdminAccess({ accessToken: 'tok', user })).toBe(true)
   })
 
   it('критерий приёмки 4: есть сессия, но роль pharmacist — доступа нет', () => {
     const user = { id: 'u1', role: 'pharmacist', tenantId: null, phoneNumber: null, fullName: null }
-    expect(hasAdminAccess({ accessToken: 'tok', refreshToken: 'ref', user })).toBe(false)
+    expect(hasAdminAccess({ accessToken: 'tok', user })).toBe(false)
   })
 })
 
@@ -48,7 +49,11 @@ function renderGuardedApp(): void {
     ],
     { initialEntries: ['/admin/tenants'] },
   )
-  render(<RouterProvider router={router} />)
+  render(
+    <LocaleProvider>
+      <RouterProvider router={router} />
+    </LocaleProvider>,
+  )
 }
 
 describe('<AuthGuard />', () => {
@@ -62,7 +67,6 @@ describe('<AuthGuard />', () => {
   it('пропускает авторизованного пользователя с подходящей ролью', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null },
     })
 
@@ -72,16 +76,20 @@ describe('<AuthGuard />', () => {
     expect(screen.queryByText('login-screen')).not.toBeInTheDocument()
   })
 
-  it('критерий приёмки 4: редиректит пользователя с ролью pharmacist, несмотря на валидную сессию', () => {
+  it('критерий приёмки 4: пользователю с ролью pharmacist раздел не открывается — экран «нет доступа» с выходом', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u1', role: 'pharmacist', tenantId: null, phoneNumber: null, fullName: null },
     })
 
     renderGuardedApp()
 
-    expect(screen.getByText('login-screen')).toBeInTheDocument()
+    expect(screen.getByTestId('admin-no-access')).toBeInTheDocument()
     expect(screen.queryByText('tenants-screen')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Баромадан' }))
+
+    expect(screen.getByText('login-screen')).toBeInTheDocument()
+    expect(useAuthStore.getState().user).toBeNull()
   })
 })

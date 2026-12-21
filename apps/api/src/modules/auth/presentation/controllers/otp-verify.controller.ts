@@ -2,7 +2,8 @@
  * `OtpVerifyController` (EP-01, DTJ-024, SRS-API-022/023/024) — шаг 2 OTP-логина.
  *
  * `POST /api/v1/auth/otp/verify` — `{ otpRequestId, code }` → `200 { data:
- * { accessToken, refreshToken, user } }` или `4xx` с `error.code` (см.
+ * { accessToken, refreshToken, user } }` (браузеру refresh — в HttpOnly-cookie,
+ * см. `RefreshTokenTransport`) или `4xx` с `error.code` (см.
  * `apps/api/src/common/filters/all-exceptions.filter.ts` для маппинга).
  *
  * `deviceLabel` (эвристика) и `userAgent`/`ipAddress` извлекаются из
@@ -10,7 +11,7 @@
  * устанавливает `TenantResolutionMiddleware` (EP-02, DTJ-054) — см. JSDoc
  * `resolveTenantIdForVerify()` ниже.
  */
-import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common'
+import { Body, Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common'
 import { ok, type ErrorEnvelope, type SuccessEnvelope } from '@dorutj/contracts'
 import { isOk } from '@dorutj/domain-kernel'
 import { Public } from '@/common/decorators/public.decorator.js'
@@ -23,20 +24,26 @@ import {
 import { type VerifyOtpDto, verifyOtpDtoSchema } from '@/modules/auth/presentation/dto/verify-otp.dto.js'
 import { ZodValidationPipe } from '@/common/validation/zod-validation.pipe.js'
 import { HTTP_STATUS_OK } from '@/common/http/http-status.constants.js'
+import { getClientIp } from '@/common/http/client-ip.js'
+import {
+  RefreshTokenTransport,
+  type TokenTransportReply,
+  type TokenTransportRequest,
+} from '@/modules/auth/presentation/http/refresh-token-transport.js'
 
 const DEVICE_LABEL_BROWSER = 'browser'
 const DEVICE_LABEL_MOBILE_APP = 'mobile-app'
-const IP_ADDRESS_PLACEHOLDER = '0.0.0.0'
 const USER_AGENT_HEADER = 'user-agent'
 const MOBILE_APP_UA_TOKEN = 'DoruTJ'
 
-interface FastifyLikeRequest {
-  readonly headers: Readonly<Record<string, string | string[] | undefined>>
+interface FastifyLikeRequest extends TokenTransportRequest {
+  readonly ip?: string
 }
 
 interface VerifyOtpResponseBody {
   readonly accessToken: string
-  readonly refreshToken: string
+  /** Нет в ответе браузеру: токен уходит в HttpOnly-cookie. */
+  readonly refreshToken?: string
   readonly user: {
     readonly id: string
     readonly role: string
@@ -50,7 +57,10 @@ interface VerifyOtpResponseBody {
 export class OtpVerifyController {
   // Явный @Inject: esbuild (vitest) не эмитит `design:paramtypes` — см. DTJ-001,
   // тот же приём, что и в `HealthController`.
-  constructor(@Inject(VerifyOtpUseCase) private readonly useCase: VerifyOtpUseCase) {}
+  constructor(
+    @Inject(VerifyOtpUseCase) private readonly useCase: VerifyOtpUseCase,
+    @Inject(RefreshTokenTransport) private readonly tokenTransport: RefreshTokenTransport,
+  ) {}
 
   // DTJ-024 §3.4: «OtpVerifyController: POST /api/v1/auth/otp/verify, @Public()».
   // @Public() отключает AuthGuard (DTJ-022) — verify доступен до авторизации.
@@ -60,6 +70,7 @@ export class OtpVerifyController {
   async verify(
     @Body(new ZodValidationPipe(verifyOtpDtoSchema)) dto: VerifyOtpDto,
     @Req() request: FastifyLikeRequest,
+    @Res({ passthrough: true }) reply: TokenTransportReply,
   ): Promise<SuccessEnvelope<VerifyOtpResponseBody> | ErrorEnvelope> {
     const result = await this.useCase.execute({
       otpRequestId: dto.otpRequestId,
@@ -70,14 +81,14 @@ export class OtpVerifyController {
       tenantId: resolveTenantIdForVerify(),
       deviceLabel: deriveDeviceLabel(request.headers[USER_AGENT_HEADER]),
       userAgent: extractUserAgent(request.headers[USER_AGENT_HEADER]),
-      ipAddress: IP_ADDRESS_PLACEHOLDER,
+      ipAddress: getClientIp(request),
     })
     if (!isOk(result)) throw result.error
-    return ok(toResponseBody(result.value))
+    return ok(this.tokenTransport.issue(request, reply, toResponseBody(result.value)))
   }
 }
 
-function toResponseBody(value: VerifyOtpResult): VerifyOtpResponseBody {
+function toResponseBody(value: VerifyOtpResult): VerifyOtpResponseBody & { readonly refreshToken: string } {
   return {
     accessToken: value.accessToken,
     refreshToken: value.refreshToken,

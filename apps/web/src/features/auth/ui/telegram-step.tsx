@@ -23,11 +23,7 @@ import { useT } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useTelegramAuth } from '@/features/auth/api/use-telegram-auth'
 import { HttpError } from '@/shared/api/http-client'
-import {
-  TELEGRAM_BUTTON_MIN_HEIGHT_PX,
-  getInitData,
-  isTelegramWebApp,
-} from '@/features/auth/lib/telegram-webapp'
+import { getInitData, isTelegramWebApp } from '@/features/auth/lib/telegram-webapp'
 
 export interface TelegramStepProps {
   readonly onSuccess: () => void
@@ -77,7 +73,13 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
             // 401 INVALID_TELEGRAM_INIT_DATA / TELEGRAM_AUTH_DATE_EXPIRED,
             // 503 SERVICE_UNAVAILABLE (telegram_bot_not_configured) — общий
             // текст ошибки без раскрытия причины (security).
-            setErrorMessage(t('auth.login.telegram_auth_failed'))
+            setErrorMessage(
+              t(
+                err.code === 'ACCOUNT_BLOCKED'
+                  ? 'ux.error.account_blocked'
+                  : 'auth.login.telegram_auth_failed',
+              ),
+            )
           } else {
             setErrorMessage(t('ux.error.network_offline'))
           }
@@ -89,8 +91,8 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
   // Если страница открыта ВНЕ TWA — `disabled` + hint, чтобы пользователь
   // знал, что это НЕ баг, а фича. Стили — `opacity-50` + `cursor-not-allowed`.
   const buttonClasses = twaAvailable
-    ? 'rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
-    : 'rounded-md bg-[#229ED9] px-4 py-2 font-semibold text-white opacity-50 cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
+    ? 'min-h-12 py-3.5 rounded-2xl bg-[#229ED9] px-4 py-2 font-semibold text-white transition focus:outline-none focus:ring-2 focus:ring-[#229ED9]'
+    : 'min-h-12 py-3.5 cursor-not-allowed rounded-2xl border border-line bg-canvas px-4 py-2 font-semibold text-ink-muted focus:outline-none focus:ring-2 focus:ring-brand-primary'
 
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-2" data-testid="telegram-step">
@@ -99,7 +101,6 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
         onClick={handleClick}
         disabled={!twaAvailable || isSubmitting}
         className={buttonClasses}
-        style={{ minHeight: TELEGRAM_BUTTON_MIN_HEIGHT_PX }}
         data-testid="telegram-button"
       >
         {isSubmitting ? `${t('auth.login.telegram_button')}…` : t('auth.login.telegram_button')}
@@ -110,11 +111,7 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
         <p className="text-xs text-ink-muted">{t('auth.login.telegram_unavailable')}</p>
       )}
       {errorMessage.length > 0 ? (
-        <p
-          role="alert"
-          className="text-sm text-red-600"
-          data-testid="telegram-step-error"
-        >
+        <p role="alert" className="text-sm text-brand-danger" data-testid="telegram-step-error">
           {errorMessage}
         </p>
       ) : null}

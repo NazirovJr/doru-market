@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test'
 import { SEED_ANALOG_CLUSTER, SEED_USERS } from '@dorutj/testing-kit'
 import { runAxeCheck } from '../helpers/axe-check.js'
+import { injectBrowserSession } from '../helpers/cuj2-browser-session.js'
 import { loginViaApi } from '../helpers/login-via-api.js'
 
 const webUrl = process.env.E2E_WEB_URL
@@ -12,7 +13,9 @@ const apiBaseUrl = process.env.E2E_BASE_URL ?? 'http://localhost:3000'
 // Опечатка «е»→«и» под SEED_ANALOG_CLUSTER (innName='Парацетамол').
 const TYPO_QUERY = 'парацитамол'
 
-const ruDictionaryPath = fileURLToPath(new URL('../../../packages/i18n/src/dictionaries/ru.json', import.meta.url))
+const ruDictionaryPath = fileURLToPath(
+  new URL('../../../packages/i18n/src/dictionaries/ru.json', import.meta.url),
+)
 const ruDictionary = JSON.parse(readFileSync(ruDictionaryPath, 'utf8')) as Record<string, string>
 const CANONICAL_NO_RESULTS_RU = ruDictionary['catalog.search.no_results']
 
@@ -36,7 +39,7 @@ async function searchByText(request: APIRequestContext, text: string): Promise<r
 }
 
 async function switchToRuLocale(page: Page): Promise<void> {
-  const pill = page.locator('[data-testid="language-switcher-placeholder"] button', { hasText: 'RU' })
+  const pill = page.getByRole('banner').getByRole('button', { name: 'RU', exact: true })
   await pill.click()
   await expect(pill).toHaveAttribute('aria-pressed', 'true')
 }
@@ -47,7 +50,7 @@ async function openMedicineViaSearch(page: Page, tradeName: string): Promise<voi
   await page.locator('[data-testid="search-bar-input"]').fill(tradeName)
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/search\?text=/)
-  await page.getByRole('button', { name: tradeName, exact: true }).click()
+  await page.getByRole('link', { name: tradeName, exact: true }).click()
   await expect(page).toHaveURL(/\/medicines\//)
   await expect(page.getByRole('heading', { name: tradeName })).toBeVisible()
 }
@@ -85,7 +88,9 @@ test.describe('CUJ-1: поиск и аналоги (SRS-CAT-024/027/030/038/045/
     await runAxeCheck(page)
   })
 
-  test('CUJ-1: analog banner shows savings for reference/generic pair, analog can be added to cart', async ({ page }) => {
+  test('CUJ-1: analog banner shows savings for reference/generic pair, analog can be added to cart', async ({
+    page,
+  }) => {
     await openMedicineViaSearch(page, SEED_ANALOG_CLUSTER.referenceTradeName)
 
     await expect(page.locator('[data-testid="analogs-savings-banner"]')).toBeVisible()
@@ -96,7 +101,10 @@ test.describe('CUJ-1: поиск и аналоги (SRS-CAT-024/027/030/038/045/
     await expect(page.locator('[data-testid="cart-item-row"]')).toHaveCount(1)
   })
 
-  test('CUJ-1: гость проходит путь покупки кликами — поиск, карточка, «В корзину», иконка корзины, /cart', async ({ page, request }) => {
+  test('CUJ-1: гость проходит путь покупки кликами — поиск, карточка, «В корзину», иконка корзины, /cart', async ({
+    page,
+    request,
+  }) => {
     const tradeName = SEED_ANALOG_CLUSTER.genericTradeNames[0]
     const generic = (await searchByText(request, tradeName)).find((item) => item.tradeName === tradeName)
     expect(generic?.cheapestOffer, 'дженерик обязан иметь оффер в сиде').toBeTruthy()
@@ -111,7 +119,9 @@ test.describe('CUJ-1: поиск и аналоги (SRS-CAT-024/027/030/038/045/
     const cartItem = page.locator('[data-testid="cart-item-row"]')
     await expect(cartItem).toBeVisible()
     await expect(cartItem.locator('[data-testid="cart-item-medicine-name"]')).toHaveText(tradeName)
-    await expect(cartItem.locator('[data-testid="cart-item-price"]')).toContainText((offer.priceDiram / 100).toFixed(2))
+    await expect(cartItem.locator('[data-testid="cart-item-price"]')).toContainText(
+      (offer.priceDiram / 100).toFixed(2),
+    )
 
     await cartItem.locator('[data-testid="cart-item-increase"]').click()
     await expect(cartItem.locator('[data-testid="cart-item-quantity"]')).toHaveText('2')
@@ -125,7 +135,12 @@ test.describe('CUJ-1: поиск и аналоги (SRS-CAT-024/027/030/038/045/
     await page.goto(webUrl!)
     await page.locator('[data-testid="search-bar-input"]').fill(SEED_ANALOG_CLUSTER.genericTradeNames[1])
     await page.keyboard.press('Enter')
-    await page.locator('[data-testid="search-result-card"]').first().getByRole('button', { name: /.+/ }).last().click()
+    await page
+      .locator('[data-testid="search-result-card"]')
+      .first()
+      .getByRole('button', { name: /.+/ })
+      .last()
+      .click()
     await expect(page.locator('[data-testid="header-cart-count"]')).toHaveText('1')
   })
 
@@ -161,7 +176,10 @@ test.describe('CUJ-1: геолокация в поиске (SRS-CAT-045)', () =>
 test.describe('CUJ-1: восстановление сессии после перезагрузки (DTJ-440)', () => {
   test.skip(webUrl === undefined, 'запускается только с E2E_WEB_URL=<адрес поднятого apps/web>')
 
-  test('CUJ-1: вошедший пользователь после перезагрузки остаётся вошедшим, корзина его', async ({ page, request }) => {
+  test('CUJ-1: вошедший пользователь после перезагрузки остаётся вошедшим, корзина его', async ({
+    page,
+    request,
+  }) => {
     const tradeName = SEED_ANALOG_CLUSTER.genericTradeNames[0]
     const generic = (await searchByText(request, tradeName)).find((item) => item.tradeName === tradeName)
     expect(generic?.cheapestOffer, 'дженерик обязан иметь оффер в сиде').toBeTruthy()
@@ -172,19 +190,12 @@ test.describe('CUJ-1: восстановление сессии после пе�
     })
     expect(added.ok(), 'POST /api/v1/cart/items от имени customer1').toBe(true)
 
-    // Как после реального входа: access-токен в памяти, в localStorage — только refresh и user.
-    await page.goto(webUrl!)
-    await page.evaluate(
-      ([key, value]) => {
-        window.localStorage.setItem(key, value)
-      },
-      ['dorutj.auth', JSON.stringify({ state: { refreshToken: session.refreshToken, user: session.user }, version: 0 })] as const,
-    )
+    await injectBrowserSession(page, session, apiBaseUrl)
 
     const itemRow = page.locator('[data-testid="cart-item-row"]', { hasText: tradeName }).first()
     await page.goto(`${webUrl!}/cart`)
     await expect(itemRow).toBeVisible()
-    // Повторная перезагрузка: ротированный refresh-токен из первой обязан был сохраниться.
+    // Повторная перезагрузка: ротированная cookie из первой обязана была сохраниться.
     await page.reload()
     await expect(itemRow).toBeVisible()
   })

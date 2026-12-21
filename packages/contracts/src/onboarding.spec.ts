@@ -73,14 +73,29 @@ describe('SubmitChainApplicationRequestSchema', () => {
     }
   })
 
-  it.each(['+992987654321', '987654321'])('contactPhone: %s — валидный формат РТ проходит', (phone) => {
-    expect(SubmitChainApplicationRequestSchema.parse({ ...validChainApplication, contactPhone: phone }).contactPhone).toBe(
-      phone,
-    )
+  it('contactPhone: E.164 +992XXXXXXXXX проходит', () => {
+    const phone = '+992987654321'
+    expect(
+      SubmitChainApplicationRequestSchema.parse({ ...validChainApplication, contactPhone: phone })
+        .contactPhone,
+    ).toBe(phone)
   })
 
+  it.each(['987654321', '992987654321', '+99298765432', '+9929876543210', '+992087654321', '+7987654321'])(
+    'contactPhone: %s — не E.164 РТ, отклоняется',
+    (phone) => {
+      expect(
+        SubmitChainApplicationRequestSchema.safeParse({ ...validChainApplication, contactPhone: phone })
+          .success,
+      ).toBe(false)
+    },
+  )
+
   it('contactPhone неверного формата → ZodError с сообщением PHONE_NUMBER_MESSAGE', () => {
-    const result = SubmitChainApplicationRequestSchema.safeParse({ ...validChainApplication, contactPhone: '12345' })
+    const result = SubmitChainApplicationRequestSchema.safeParse({
+      ...validChainApplication,
+      contactPhone: '12345',
+    })
     expect(result.success).toBe(false)
     if (!result.success) {
       expect(result.error.issues.some((issue) => issue.message === PHONE_NUMBER_MESSAGE)).toBe(true)
@@ -89,7 +104,10 @@ describe('SubmitChainApplicationRequestSchema', () => {
 
   it('registrationCertificateUrl невалидный URL → ZodError', () => {
     expect(() =>
-      SubmitChainApplicationRequestSchema.parse({ ...validChainApplication, registrationCertificateUrl: 'not-a-url' }),
+      SubmitChainApplicationRequestSchema.parse({
+        ...validChainApplication,
+        registrationCertificateUrl: 'not-a-url',
+      }),
     ).toThrow(ZodError)
   })
 
@@ -170,6 +188,12 @@ const validPharmacyApplication = {
 }
 
 describe('SubmitPharmacyApplicationRequestSchema', () => {
+  it.each(['987654321', '992987654321'])('phone: %s без «+» отклоняется', (phone) => {
+    expect(
+      SubmitPharmacyApplicationRequestSchema.safeParse({ ...validPharmacyApplication, phone }).success,
+    ).toBe(false)
+  })
+
   it('валидный объект (solo pharmacy, tinInn задан) проходит с дефолтом isOpen247=false', () => {
     const parsed = SubmitPharmacyApplicationRequestSchema.parse(validPharmacyApplication)
     expect(parsed.isOpen247).toBe(false)
@@ -186,13 +210,19 @@ describe('SubmitPharmacyApplicationRequestSchema', () => {
     ['longitude', -180.0001, false],
     ['longitude', 180.0001, false],
   ])('%s=%d на/за границей WGS-84 → success=%s', (field, value, shouldPass) => {
-    const result = SubmitPharmacyApplicationRequestSchema.safeParse({ ...validPharmacyApplication, [field]: value })
+    const result = SubmitPharmacyApplicationRequestSchema.safeParse({
+      ...validPharmacyApplication,
+      [field]: value,
+    })
     expect(result.success).toBe(shouldPass)
   })
 
   it('licenseScanUrl невалидный URL → ZodError', () => {
     expect(() =>
-      SubmitPharmacyApplicationRequestSchema.parse({ ...validPharmacyApplication, licenseScanUrl: 'not-a-url' }),
+      SubmitPharmacyApplicationRequestSchema.parse({
+        ...validPharmacyApplication,
+        licenseScanUrl: 'not-a-url',
+      }),
     ).toThrow(ZodError)
   })
 
@@ -236,7 +266,12 @@ describe('SubmitPharmacyApplicationRequestSchema', () => {
 })
 
 describe('OnboardingDocumentUploadRequestSchema', () => {
-  const valid = { base64: 'ZmFrZQ==', mimeType: 'application/pdf', fileName: 'license.pdf' }
+  const valid = {
+    chainId: '11111111-1111-4111-8111-111111111111',
+    base64: 'ZmFrZQ==',
+    mimeType: 'application/pdf',
+    fileName: 'license.pdf',
+  }
 
   it('валидный объект проходит без изменений', () => {
     expect(OnboardingDocumentUploadRequestSchema.parse(valid)).toEqual(valid)
@@ -244,6 +279,13 @@ describe('OnboardingDocumentUploadRequestSchema', () => {
 
   it.each(['base64', 'mimeType', 'fileName'] as const)('пустая строка в %s → ZodError (min(1))', (field) => {
     expect(OnboardingDocumentUploadRequestSchema.safeParse({ ...valid, [field]: '' }).success).toBe(false)
+  })
+
+  it('chainId обязателен: документ принадлежит заявке', () => {
+    expect(OnboardingDocumentUploadRequestSchema.safeParse({ ...valid, chainId: undefined }).success).toBe(
+      false,
+    )
+    expect(OnboardingDocumentUploadRequestSchema.safeParse({ ...valid, chainId: 'x' }).success).toBe(false)
   })
 })
 
@@ -282,12 +324,15 @@ describe('Схемы на базе ReasonRequestBase — reason min(1)/max(2000)
     ['TerminateVerificationRequestSchema', TerminateVerificationRequestSchema],
     ['ForceCancelOrdersRequestSchema', ForceCancelOrdersRequestSchema],
     ['RevokeVerificationRequestSchema', RevokeVerificationRequestSchema],
-  ] as const)('%s: пустая reason отклоняется, 1 символ и 2000 символов проходят, 2001 отклоняется', (_name, schema) => {
-    expect(schema.safeParse({ reason: '' }).success).toBe(false)
-    expect(schema.safeParse({ reason: 'x' }).success).toBe(true)
-    expect(schema.safeParse({ reason: 'x'.repeat(2000) }).success).toBe(true)
-    expect(schema.safeParse({ reason: 'x'.repeat(2001) }).success).toBe(false)
-  })
+  ] as const)(
+    '%s: пустая reason отклоняется, 1 символ и 2000 символов проходят, 2001 отклоняется',
+    (_name, schema) => {
+      expect(schema.safeParse({ reason: '' }).success).toBe(false)
+      expect(schema.safeParse({ reason: 'x' }).success).toBe(true)
+      expect(schema.safeParse({ reason: 'x'.repeat(2000) }).success).toBe(true)
+      expect(schema.safeParse({ reason: 'x'.repeat(2001) }).success).toBe(false)
+    },
+  )
 })
 
 describe('SuspendPharmacyRequestSchema', () => {

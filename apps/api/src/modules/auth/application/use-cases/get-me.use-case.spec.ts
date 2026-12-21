@@ -21,6 +21,7 @@ import {
   type UsersRepository,
 } from '@/modules/auth/application/ports/users.repository.port.js'
 import { type User } from '@/modules/auth/domain/user.js'
+import { type UnitOfWorkTx } from '@/modules/auth/application/ports/unit-of-work.port.js'
 import { GetMeUseCase } from './get-me.use-case.js'
 
 class FakeUsersRepository implements UsersRepository {
@@ -64,7 +65,7 @@ class FakeUsersRepository implements UsersRepository {
     throw new Error('not used in get-me tests')
   }
 
-  findActiveByPhone(_phoneNumber: string): Promise<User | null> {
+  findActiveByIdForShare(_id: string, _tx: UnitOfWorkTx): Promise<User | null> {
     throw new Error('not used in get-me tests')
   }
 
@@ -137,7 +138,7 @@ describe('GetMeUseCase (DTJ-028 follow-up, SRS-API-025)', () => {
   it('2. user isActive=false → err(TokenInvalidatedError) с code=TOKEN_INVALID', async () => {
     const user = makeUser({ isActive: false })
     // Подкидываем напрямую в InMemory (минуя create, т.к. create не принимает isActive).
-    ;users.byId.set(user.id, user)
+    users.byId.set(user.id, user)
 
     const result = await useCase.execute({ userId: USER_ID })
     expect(isErr(result)).toBe(true)
@@ -150,7 +151,7 @@ describe('GetMeUseCase (DTJ-028 follow-up, SRS-API-025)', () => {
     // В InMemory findById уже фильтрует `deletedAt !== null`. Создадим
     // user с deletedAt = now (что эквивалентно soft-delete).
     const user = makeUser({ deletedAt: new Date() })
-    ;users.byId.set(user.id, user)
+    users.byId.set(user.id, user)
 
     const result = await useCase.execute({ userId: USER_ID })
     expect(isErr(result)).toBe(true)

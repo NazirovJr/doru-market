@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import Fastify, { type FastifyInstance } from 'fastify'
 import cors from '@fastify/cors'
-import { buildCorsOptions, isAllowedCorsOrigin, type CorsOriginPolicyConfig } from '@/config/cors-origin.policy'
+import {
+  buildCorsOptions,
+  isAllowedCorsOrigin,
+  type CorsOriginPolicyConfig,
+} from '@/config/cors-origin.policy'
 
 function fakeConfig(overrides: Partial<CorsOriginPolicyConfig> = {}): CorsOriginPolicyConfig {
   return {
@@ -35,7 +39,10 @@ describe('buildCorsOptions — ответы @fastify/cors для браузер�
   async function buildApp(): Promise<FastifyInstance> {
     const app = Fastify()
     // @fastify/cors резолвится в другую копию fastify — тот же приём, что в main.ts.
-    await app.register(cors as unknown as Parameters<FastifyInstance['register']>[0], buildCorsOptions(fakeConfig()))
+    await app.register(
+      cors as unknown as Parameters<FastifyInstance['register']>[0],
+      buildCorsOptions(fakeConfig()),
+    )
     app.get('/ping', () => ({ ok: true }))
     return app
   }
@@ -60,9 +67,21 @@ describe('buildCorsOptions — ответы @fastify/cors для браузер�
     await app.close()
   })
 
+  it('своему origin разрешены cookie: в них живёт refresh-токен браузера', async () => {
+    const app = await buildApp()
+    const response = await app.inject({ method: 'GET', url: '/ping', headers: { origin: ORIGIN } })
+    expect(response.headers['access-control-allow-credentials']).toBe('true')
+    expect(response.headers['access-control-allow-origin']).toBe(ORIGIN)
+    await app.close()
+  })
+
   it('чужой origin не получает access-control-allow-origin', async () => {
     const app = await buildApp()
-    const response = await app.inject({ method: 'GET', url: '/ping', headers: { origin: 'https://evil.example.com' } })
+    const response = await app.inject({
+      method: 'GET',
+      url: '/ping',
+      headers: { origin: 'https://evil.example.com' },
+    })
     expect(response.headers['access-control-allow-origin']).toBeUndefined()
     await app.close()
   })

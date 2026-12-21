@@ -28,17 +28,17 @@ import {
   AUTH_SESSIONS_REPOSITORY,
   type AuthSessionsRepository,
 } from '@/modules/auth/application/ports/auth-sessions.repository.port.js'
-import {
-  UNIT_OF_WORK,
-  type UnitOfWorkPort,
-} from '@/modules/auth/application/ports/unit-of-work.port.js'
+import { UNIT_OF_WORK, type UnitOfWorkPort } from '@/modules/auth/application/ports/unit-of-work.port.js'
 
 const SHA256_HEX_LENGTH = 64
 
 export interface LogoutInput {
   readonly refreshToken: string
-  /** `userId` из JWT-claims (`@CurrentUser().sub`) — AuthGuard подтверждает валидность токена. */
-  readonly currentUserId: string
+  /**
+   * `userId` из JWT-claims (`@CurrentUser().sub`). `null` — выход из браузера: refresh пришёл из
+   * HttpOnly-cookie самого пользователя, сверять его не с чем и незачем.
+   */
+  readonly currentUserId: string | null
 }
 
 export type LogoutResult = Result<void, never>
@@ -59,7 +59,7 @@ export class LogoutUseCase {
       // пользователю → идемпотентный успех».
       return ok(undefined)
     }
-    if (session.userId !== input.currentUserId) {
+    if (input.currentUserId !== null && session.userId !== input.currentUserId) {
       // Чужая сессия — тихий успех, НЕ ошибка (SRS-API-029, защита от
       // enumeration через `403 FORBIDDEN`).
       return ok(undefined)

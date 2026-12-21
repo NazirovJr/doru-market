@@ -35,10 +35,7 @@
  * других модулей импортируют их ТОЛЬКО через barrel (DTJ-022 §«DoD» п.5).
  */
 import { Module } from '@nestjs/common'
-import {
-  JWT_SIGNER,
-  type JwtSignerPort,
-} from './application/ports/jwt-signer.port.js'
+import { JWT_SIGNER, type JwtSignerPort } from './application/ports/jwt-signer.port.js'
 import { USERS_REPOSITORY, type UsersRepository } from './application/ports/users.repository.port.js'
 import { OTP_GENERATOR, type OtpGeneratorPort } from './application/ports/otp-generator.port.js'
 import {
@@ -46,10 +43,7 @@ import {
   type OtpCodesRepository,
 } from './application/ports/otp-codes.repository.port.js'
 import { SMS_PROVIDER, type SmsProviderPort } from './application/ports/sms-provider.port.js'
-import {
-  RATE_LIMIT_CHECKER,
-  type RateLimitCheckerPort,
-} from './application/ports/rate-limit-checker.port.js'
+import { RATE_LIMIT_CHECKER, type RateLimitCheckerPort } from './application/ports/rate-limit-checker.port.js'
 import {
   AUTH_SESSIONS_REPOSITORY,
   type AuthSessionsRepository,
@@ -89,13 +83,18 @@ import { OtpRequestController } from './presentation/controllers/otp-request.con
 import { OtpVerifyController } from './presentation/controllers/otp-verify.controller.js'
 import { RefreshController } from './presentation/controllers/refresh.controller.js'
 import { SessionsController } from './presentation/controllers/sessions.controller.js'
+import { BrowserLogoutController } from './presentation/controllers/browser-logout.controller.js'
 import { TelegramAuthController } from './presentation/controllers/telegram-auth.controller.js'
 import { StaffAccountsController } from './presentation/controllers/staff-accounts.controller.js'
 import { MeController } from './presentation/controllers/me.controller.js'
 import { E2eLastOtpController } from './presentation/controllers/e2e-last-otp.controller.js'
 import { AuthGuard } from './presentation/guards/auth.guard.js'
+import { RefreshTokenTransport } from './presentation/http/refresh-token-transport.js'
 import { RolesGuard } from './presentation/guards/roles.guard.js'
-import { TELEGRAM_INIT_DATA_VERIFIER, TelegramInitDataVerifierAdapter } from './infrastructure/adapters/telegram-init-data-verifier.adapter.js'
+import {
+  TELEGRAM_INIT_DATA_VERIFIER,
+  TelegramInitDataVerifierAdapter,
+} from './infrastructure/adapters/telegram-init-data-verifier.adapter.js'
 import {
   USER_TELEGRAM_IDENTITIES_REPOSITORY,
   DrizzleUserTelegramIdentitiesRepository,
@@ -145,6 +144,7 @@ import { RedisModule } from '@/infrastructure/redis/redis.module.js'
     TelegramAuthUseCase,
     CreateStaffAccountUseCase,
     GetMeUseCase,
+    RefreshTokenTransport,
     AuthGuard,
     RolesGuard,
   ],
@@ -153,6 +153,7 @@ import { RedisModule } from '@/infrastructure/redis/redis.module.js'
     OtpVerifyController,
     RefreshController,
     SessionsController,
+    BrowserLogoutController,
     TelegramAuthController,
     StaffAccountsController,
     MeController,

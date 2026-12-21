@@ -127,8 +127,7 @@ describe('InventoryManualEntryController (DTJ-162, SRS-INV-015/016)', () => {
 
   it('роль pharmacy_admin/super_admin разрешена, pharmacist — НЕТ (@Roles-метаданные закрывают расхождение документов)', () => {
     const roles = Reflect.getMetadata(ROLES_METADATA_KEY, InventoryManualEntryController) as
-      | readonly string[]
-      | undefined
+      readonly string[] | undefined
     expect(roles).toEqual(['pharmacy_admin', 'super_admin'])
     expect(roles).not.toContain('pharmacist')
   })
@@ -162,5 +161,47 @@ describe('InventoryManualEntryController (DTJ-162, SRS-INV-015/016)', () => {
     await expect(
       controller.submit({ rows: [makeRow()] }, makeClaims({ role: 'super_admin', pharmacyId: null })),
     ).rejects.toThrow()
+  })
+
+  it('сетевой pharmacy_admin с ?pharmacyId своей сети — остатки пишутся в выбранную аптеку', async () => {
+    const { controller, syncBatchRepository, inventoryRepo } = makeController()
+    syncBatchRepository.seedPharmacyChainId('PHARM-CHAIN-1', 'chain-1')
+    const row = makeRow()
+    const claims = makeClaims({ pharmacyId: null, chainId: 'chain-1' })
+
+    const result = await controller.submit({ rows: [row] }, claims, 'PHARM-CHAIN-1')
+
+    expect(result).toMatchObject({ data: { acceptedRows: 1, rejectedRows: 0 } })
+    const aggregate = await inventoryRepo.findOrCreateManyByMedicineIds({
+      pharmacyId: 'PHARM-CHAIN-1',
+      medicineIds: [row.medicineId],
+    })
+    expect(aggregate.get(row.medicineId)?.getFefoLot(new Date('2026-01-15'))?.quantity).toBe(10)
+  })
+
+  it('сетевой pharmacy_admin без ?pharmacyId — 400 с details.field=pharmacyId', async () => {
+    const { controller } = makeController()
+    await expect(
+      controller.submit({ rows: [makeRow()] }, makeClaims({ pharmacyId: null, chainId: 'chain-1' })),
+    ).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('сетевой pharmacy_admin с ?pharmacyId ЧУЖОЙ сети — 403', async () => {
+    const { controller, syncBatchRepository } = makeController()
+    syncBatchRepository.seedPharmacyChainId('PHARM-OTHER', 'chain-other')
+    await expect(
+      controller.submit(
+        { rows: [makeRow()] },
+        makeClaims({ pharmacyId: null, chainId: 'chain-1' }),
+        'PHARM-OTHER',
+      ),
+    ).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('аптека-привязанный pharmacy_admin игнорирует ?pharmacyId — используется claims.pharmacyId', async () => {
+    const { controller, syncBatchRepository } = makeController()
+    syncBatchRepository.seedPharmacyChainId('PHARM-OTHER', 'chain-other')
+    const result = await controller.submit({ rows: [makeRow()] }, makeClaims(), 'PHARM-OTHER')
+    expect(result).toMatchObject({ data: { acceptedRows: 1 } })
   })
 })

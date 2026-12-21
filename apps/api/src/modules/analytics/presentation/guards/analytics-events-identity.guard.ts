@@ -1,9 +1,9 @@
 // Опциональная аутентификация: гость (нет Authorization) допустим, присутствующий Bearer
-// верифицируется как AuthGuard/CartIdentityGuard (дублирование той же verify-логики намеренно —
+// верифицируется как AuthGuard/CartIdentityGuard, включая отзыв сессии (дублирование той же verify-логики намеренно —
 // два guard'а с разной семантикой обязательности не собрать без ветвления).
 import { CanActivate, ExecutionContext, Inject, Injectable, UnauthorizedException } from '@nestjs/common'
 import { ErrorCode } from '@dorutj/contracts'
-import { JWT_SIGNER, type JwtClaims, type JwtSignerPort } from '@/modules/auth/index.js'
+import { JWT_SIGNER, SessionStatusService, type JwtClaims, type JwtSignerPort } from '@/modules/auth/index.js'
 import { TenantContext } from '@/common/context/tenant-context.js'
 
 interface AnalyticsEventsRequest {
@@ -14,20 +14,23 @@ interface AnalyticsEventsRequest {
 @Injectable()
 export class AnalyticsEventsIdentityGuard implements CanActivate {
   // Явный @Inject: esbuild (vitest) не эмитит `design:paramtypes` (DTJ-001).
-  constructor(@Inject(JWT_SIGNER) private readonly jwtSigner: JwtSignerPort) {}
+  constructor(
+    @Inject(JWT_SIGNER) private readonly jwtSigner: JwtSignerPort,
+    @Inject(SessionStatusService) private readonly sessionStatus: SessionStatusService,
+  ) {}
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AnalyticsEventsRequest>()
     const authHeader = request.headers.authorization
     if (typeof authHeader !== 'string' || authHeader.length === 0) {
       request.analyticsUserId = null
       return true
     }
-    request.analyticsUserId = this.verifyBearer(authHeader)
+    request.analyticsUserId = await this.verifyBearer(authHeader)
     return true
   }
 
-  private verifyBearer(authHeader: string): string {
+  private async verifyBearer(authHeader: string): Promise<string> {
     const [scheme, token] = authHeader.split(' ')
     if (scheme !== 'Bearer' || token === undefined || token === '') {
       throw new UnauthorizedException({
@@ -41,6 +44,9 @@ export class AnalyticsEventsIdentityGuard implements CanActivate {
       throw new UnauthorizedException({ code, message: result.error.message })
     }
     this.assertCrossTenantAccess(result.value)
+    if (await this.sessionStatus.isRevoked(result.value.sessionId)) {
+      throw new UnauthorizedException({ code: ErrorCode.TOKEN_INVALID, message: 'session revoked' })
+    }
     return result.value.sub
   }
 

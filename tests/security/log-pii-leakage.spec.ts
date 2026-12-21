@@ -1,32 +1,13 @@
 /**
- * `log-pii-leakage.spec.ts` (DTJ-425, `TC-NFR-010`, `SRS-NFR-010`) — `POST /auth/otp/verify` с
- * `phone`/`code` в теле → структурный (JSON, pino) лог этого запроса захвачен через перехват
- * `process.stdout.write` (тот самый «тестовый лог-коллектор/перехват stdout», допустимый по
- * тикету «Риски и подводные камни» — в CI это тот же поток, что `docker compose logs api`).
+ * `log-pii-leakage.spec.ts` (TC-NFR-010, SRS-NFR-010) — `POST /auth/otp/verify` с `phone`/`code` в теле; структурный
+ * pino-лог запроса перехватывается через `process.stdout.write` (в CI это тот же поток, что `docker compose logs api`).
  *
- * **Почему `createApp()` (полный `AppModule`), а не облегчённый `@apitest/.../test-app.js`
- * харнесс.** `HttpLoggerMiddleware` (`common/logging/http-logger.middleware.ts`, ЕДИНСТВЕННОЕ
- * место, которое автоматически пишет access-лог на каждый HTTP-запрос) подключается ТОЛЬКО в
- * `AppModule.configure()` (`apps/api/src/app.module.ts`) — облегчённые харнессы (`test/
- * integration/.../__tests__/test-app.ts`) строят `Test.createTestingModule` из ОТДЕЛЬНЫХ
- * фичевых модулей (`AuthModule` и т.п.), НЕ из `AppModule`, поэтому middleware НЕ применяется и
- * `capture.lines` оставался бы пустым (найдено живым прогоном при реализации, не выдумано
- * заранее) — только полный `createApp()` (тот же приём, что `rate-limiting.spec.ts`/DTJ-432's
- * `rate-limit.integration.spec.ts`) реально регистрирует middleware.
+ * Нужен полный `createApp()`: `HttpLoggerMiddleware` (единственный источник access-лога) подключается только в
+ * `AppModule.configure()`, облегчённые харнессы его не применяют.
  *
- * **Реальное поведение — СИЛЬНЕЕ буквального AC5 тикета, не слабее.** Прочитан весь стек
- * логирования (`common/logging/root-logger.ts`, `http-logger.middleware.ts`,
- * `@dorutj/contracts`'s `sensitive-fields.ts`): access-лог строит запись ТОЛЬКО из
- * `customProps: { method, path, statusCode }` (плюс `requestId/tenantId/userId/role` через
- * `mixin`) — `serializers: { req: () => undefined, res: () => undefined }` явно подавляет
- * сериализацию `req`/`res`, тело запроса (`phone`/`code`) НЕ СЕРИАЛИЗУЕТСЯ В ЛОГ ВООБЩЕ, ни в
- * каком виде — не «замаскировано», а физически отсутствует в объекте лога. Это даёт даже более
- * сильную гарантию, чем буквальный AC5 («phone замаскирован `+992******NN`; ключ `code`
- * отсутствует») — здесь ОБА поля отсутствуют, а не одно замаскировано/одно отсутствует. Тест
- * ниже проверяет РЕАЛЬНЫЙ инвариант (`expect(logEntry).not.toHaveProperty('phone')` И `('code')`
- * — буквально форма AC5 из тикета: `not.toHaveProperty`, не сравнение с пустой строкой) на
- * ВСЕХ JSON-строках лога, порождённых `/auth/otp/verify`, а не предполагает наличие
- * несуществующего маскирования.
+ * Access-лог строится из `customProps: { method, path, statusCode }` и `mixin` (`requestId/tenantId/userId/role`),
+ * сериализаторы `req`/`res` подавлены — тело запроса в лог не попадает вообще. Тест проверяет это строже, чем «phone
+ * замаскирован»: `not.toHaveProperty('phone')` и `('code')` на всех JSON-строках лога запроса.
  */
 // Прямое присваивание (не `??=`) ДО динамического `import('@/main.js')` — `vitest.config.ts`'s
 // щедрый `LOG_LEVEL='error'` (нужен другим файлам пакета, чтобы не шуметь в консоли) подавил бы

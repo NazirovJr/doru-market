@@ -38,6 +38,9 @@ export const AUTH_SESSIONS_REPOSITORY = Symbol.for('@dorutj/auth/auth-sessions-r
 import { type UnitOfWorkTx } from './unit-of-work.port.js'
 import { type AuthSession } from '../../domain/value-objects/auth-session.vo.js'
 
+// Presentation берёт срок сессии (Max-Age cookie) отсюда: domain ей напрямую недоступен.
+export { AUTH_SESSION_ABSOLUTE_TTL_DAYS } from '../../domain/value-objects/auth-session.vo.js'
+
 export interface CreateAuthSessionInput {
   readonly id: string
   readonly tenantId: string
@@ -78,9 +81,7 @@ export interface AuthSessionsRepository {
    * `tx?` (волна 6, self-deadlock пула соединений — тот же дефект, что чинили в
    * checkout DTJ-231/233): `VerifyOtpUseCase.createSession` вызывается ВНУТРИ
    * `uow.run(tx => ...)` — без `tx` здесь `create` просило бы у пула ВТОРОЕ
-   * соединение поверх уже удержанного транзакцией группы. Опционален —
-   * `TelegramAuthUseCase.issueTokens` вызывает `create` ВНЕ транзакции
-   * (намеренно, см. JSDoc `telegram-auth.use-case.ts`), там аргумент не передаётся.
+   * соединение поверх уже удержанного транзакцией группы.
    */
   create(input: CreateAuthSessionInput, tx?: UnitOfWorkTx): Promise<AuthSession>
   findById(id: string): Promise<AuthSession | null>
@@ -90,7 +91,8 @@ export interface AuthSessionsRepository {
   /**
    * Атомарная refresh-rotation (DTJ-025 §2.6): пометить `previousId.rotated_at =
    * now()`, создать новую `auth_sessions`-строку с тем же `family_id` и
-   * скопированным `absolute_expires_at`. Должна вызываться ВНУТРИ
+   * скопированным `absolute_expires_at`. Помечается только НЕротированная и НЕотозванная
+   * строка: `null` — её уже ротировал или отозвал параллельный запрос, новая не создана. Должна вызываться ВНУТРИ
    * `unitOfWork.run(...)` (для Drizzle — `db.transaction`). InMemory-режим
    * игнорирует `tx` (атомарность через синхронность Map).
    */
@@ -98,17 +100,19 @@ export interface AuthSessionsRepository {
     tx: UnitOfWorkTx,
     previousId: string,
     input: RotateAuthSessionInput,
-  ): Promise<AuthSession>
+  ): Promise<AuthSession | null>
 
   /**
    * Атомарный `UPDATE ... WHERE family_id = :fid AND revoked_at IS NULL`
    * (DTJ-025 §2.3) — отзыв ВСЕХ сессий семейства (при detect-reuse). Возвращает
    * количество реально отозванных строк (для логирования). Должна вызываться
-   * ВНУТРИ `unitOfWork.run(...)`.
+   * ВНУТРИ `unitOfWork.run(...)`. `userId` — владелец семейства: его строка блокируется
+   * первой, чтобы параллельная ротация не создала сессию мимо отзыва.
    */
   revokeAllByFamilyId(input: {
     tx: UnitOfWorkTx
     familyId: string
+    userId: string
     reason: RevokeReason
     now: Date
   }): Promise<number>

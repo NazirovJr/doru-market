@@ -68,7 +68,7 @@ import {
 } from '@/modules/catalog/application/ports/i18n-overrides.port.js'
 import { toAnalogsDataDto, type AnalogsDataDto, type MedicineRecordDto } from '../dto/analog-result.dto.js'
 
-const ID_PARSE_UUID = new ParseUUIDPipe({ version: '4' })
+const ID_PARSE_UUID = new ParseUUIDPipe()
 
 /** Тот же дефолт/набор локалей, что `CatalogSearchController` (DTJ-190) — дисклеймер существует на 3 языках. */
 const SUPPORTED_LOCALE_VALUES = ['tj', 'ru', 'en'] as const

@@ -11,7 +11,7 @@
  * без отдельного `SELECT`-проверки перед записью (одна круговая поездка, не check-then-write).
  */
 import { Inject, Injectable } from '@nestjs/common'
-import { and, desc, eq, inArray, lt, ne, or, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm'
 import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
 import { payoutSchedule } from '@/db/schema/payments.js'
 import { orders } from '@/db/schema/orders.js'
@@ -74,7 +74,11 @@ const HOLDABLE_STATUSES = [PENDING_STATUS, DUE_STATUS] as const
 export class DrizzlePayoutScheduleRepository implements PayoutScheduleRepository {
   public constructor(@Inject(DRIZZLE_DB) private readonly db: DrizzleDb) {}
 
-  public async reverseIfExists(tenantId: string, orderId: string, tx?: PayoutScheduleUnitOfWorkTx): Promise<boolean> {
+  public async reverseIfExists(
+    tenantId: string,
+    orderId: string,
+    tx?: PayoutScheduleUnitOfWorkTx,
+  ): Promise<boolean> {
     const client = resolveDrizzleClient(this.db, tx)
     const updated = await client
       .update(payoutSchedule)
@@ -91,7 +95,10 @@ export class DrizzlePayoutScheduleRepository implements PayoutScheduleRepository
   }
 
   /** (DTJ-244) — см. JSDoc порта: `ON CONFLICT (order_id) DO NOTHING`, не ошибка на двойной доставке. */
-  public async insertPending(input: InsertPendingPayoutInput, tx?: PayoutScheduleUnitOfWorkTx): Promise<void> {
+  public async insertPending(
+    input: InsertPendingPayoutInput,
+    tx?: PayoutScheduleUnitOfWorkTx,
+  ): Promise<void> {
     const client = resolveDrizzleClient(this.db, tx)
     await client
       .insert(payoutSchedule)
@@ -108,7 +115,10 @@ export class DrizzlePayoutScheduleRepository implements PayoutScheduleRepository
   }
 
   /** (DTJ-249) — см. JSDoc порта `holdIfPending`. */
-  public async holdIfPending(input: HoldIfPendingInput, tx?: PayoutScheduleUnitOfWorkTx): Promise<{ held: boolean }> {
+  public async holdIfPending(
+    input: HoldIfPendingInput,
+    tx?: PayoutScheduleUnitOfWorkTx,
+  ): Promise<{ held: boolean }> {
     const client = resolveDrizzleClient(this.db, tx)
     const updated = await client
       .update(payoutSchedule)
@@ -131,26 +141,32 @@ export class DrizzlePayoutScheduleRepository implements PayoutScheduleRepository
       .from(payoutSchedule)
       .innerJoin(orders, eq(orders.id, payoutSchedule.orderId))
       .where(and(...payoutReportConditions(input.pharmacyId, input.statuses, input.cursor)))
-      .orderBy(desc(payoutSchedule.createdAt), desc(payoutSchedule.id))
+      .orderBy(desc(CREATED_AT_MS), desc(payoutSchedule.id))
       .limit(input.limit + 1)) as PayoutReportSelectionRow[]
     const hasMore = rows.length > input.limit
     const page = hasMore ? rows.slice(0, input.limit) : rows
     const last = page[page.length - 1]
     return {
       items: page.map(toPayoutReportRow),
-      nextCursor: hasMore && last !== undefined ? { v: cursorCreatedAt(last.createdAt).toISOString(), id: last.id } : null,
+      nextCursor:
+        hasMore && last !== undefined
+          ? { v: cursorCreatedAt(last.createdAt).toISOString(), id: last.id }
+          : null,
       hasMore,
     }
   }
 
   /** (DTJ-252) — см. JSDoc порта. БЕЗ `LIMIT`/`cursor` — полный поток для CSV-экспорта. */
-  public async findAllByPharmacy(pharmacyId: string, statuses?: readonly string[]): Promise<readonly PayoutReportRow[]> {
+  public async findAllByPharmacy(
+    pharmacyId: string,
+    statuses?: readonly string[],
+  ): Promise<readonly PayoutReportRow[]> {
     const rows = (await this.db
       .select(PAYOUT_REPORT_SELECTION)
       .from(payoutSchedule)
       .innerJoin(orders, eq(orders.id, payoutSchedule.orderId))
       .where(and(...payoutReportConditions(pharmacyId, statuses, null)))
-      .orderBy(desc(payoutSchedule.createdAt), desc(payoutSchedule.id))) as PayoutReportSelectionRow[]
+      .orderBy(desc(CREATED_AT_MS), desc(payoutSchedule.id))) as PayoutReportSelectionRow[]
     return rows.map(toPayoutReportRow)
   }
 
@@ -161,14 +177,17 @@ export class DrizzlePayoutScheduleRepository implements PayoutScheduleRepository
       .from(payoutSchedule)
       .innerJoin(orders, eq(orders.id, payoutSchedule.orderId))
       .where(and(...financeScheduleConditions(input)))
-      .orderBy(desc(payoutSchedule.createdAt), desc(payoutSchedule.id))
+      .orderBy(desc(CREATED_AT_MS), desc(payoutSchedule.id))
       .limit(input.limit + 1)) as (PayoutReportSelectionRow & { pharmacyId: string })[]
     const hasMore = rows.length > input.limit
     const page = hasMore ? rows.slice(0, input.limit) : rows
     const last = page[page.length - 1]
     return {
       items: page.map(toPayoutScheduleReportRow),
-      nextCursor: hasMore && last !== undefined ? { v: cursorCreatedAt(last.createdAt).toISOString(), id: last.id } : null,
+      nextCursor:
+        hasMore && last !== undefined
+          ? { v: cursorCreatedAt(last.createdAt).toISOString(), id: last.id }
+          : null,
       hasMore,
     }
   }
@@ -187,22 +206,31 @@ export class DrizzlePayoutScheduleRepository implements PayoutScheduleRepository
 }
 
 /** Общие `WHERE`-условия `findByPharmacy`/`findAllByPharmacy` (DTJ-252) — не дублировать между методами. */
-function payoutReportConditions(pharmacyId: string, statuses: readonly string[] | undefined, cursor: FindPayoutsByPharmacyInput['cursor']) {
+function payoutReportConditions(
+  pharmacyId: string,
+  statuses: readonly string[] | undefined,
+  cursor: FindPayoutsByPharmacyInput['cursor'],
+) {
   const conditions = [eq(payoutSchedule.pharmacyId, pharmacyId)]
   if (statuses !== undefined && statuses.length > 0) {
     conditions.push(inArray(payoutSchedule.status, statuses as readonly PayoutStatusValue[]))
   }
   if (cursor !== null) {
-    const cursorCreatedAtValue = new Date(cursor.v)
-    const keysetCondition = or(
-      lt(payoutSchedule.createdAt, cursorCreatedAtValue),
-      and(eq(payoutSchedule.createdAt, cursorCreatedAtValue), lt(payoutSchedule.id, cursor.id)),
-    )
-    if (keysetCondition !== undefined) {
-      conditions.push(keysetCondition)
-    }
+    conditions.push(keysetBefore(cursor))
   }
   return conditions
+}
+
+/**
+ * `created_at` в Postgres хранит микросекунды, а курсор несёт JS `Date` (миллисекунды). Сравнение
+ * «сырого» столбца с усечённым значением теряло строки, созданные в ту же миллисекунду: они
+ * оказывались «позже» курсора и не попадали на следующую страницу. Сортировка и keyset идут по
+ * `created_at`, усечённому до миллисекунд, — ровно той точности, что уходит в курсор.
+ */
+const CREATED_AT_MS = sql<Date>`date_trunc('milliseconds', ${payoutSchedule.createdAt})`
+
+function keysetBefore(cursor: { readonly v: string; readonly id: string }) {
+  return sql`(${CREATED_AT_MS}, ${payoutSchedule.id}) < (${new Date(cursor.v).toISOString()}::timestamptz, ${cursor.id}::uuid)`
 }
 
 /** `created_at` схема `payments.ts` не несёт `.notNull()` (см. её JSDoc) — практически всегда заполнена (`default(NOW())`), эпоха — оборонительный фолбэк, не ожидаемый путь. */
@@ -223,7 +251,9 @@ function toPayoutReportRow(row: PayoutReportSelectionRow): PayoutReportRow {
   }
 }
 
-function toPayoutScheduleReportRow(row: PayoutReportSelectionRow & { pharmacyId: string }): PayoutScheduleReportRow {
+function toPayoutScheduleReportRow(
+  row: PayoutReportSelectionRow & { pharmacyId: string },
+): PayoutScheduleReportRow {
   return { ...toPayoutReportRow(row), pharmacyId: row.pharmacyId }
 }
 
@@ -236,14 +266,7 @@ function financeScheduleConditions(input: FindPayoutScheduleInput) {
     conditions.push(eq(payoutSchedule.status, input.status as PayoutStatusValue))
   }
   if (input.cursor !== null) {
-    const cursorCreatedAtValue = new Date(input.cursor.v)
-    const keysetCondition = or(
-      lt(payoutSchedule.createdAt, cursorCreatedAtValue),
-      and(eq(payoutSchedule.createdAt, cursorCreatedAtValue), lt(payoutSchedule.id, input.cursor.id)),
-    )
-    if (keysetCondition !== undefined) {
-      conditions.push(keysetCondition)
-    }
+    conditions.push(keysetBefore(input.cursor))
   }
   return conditions
 }

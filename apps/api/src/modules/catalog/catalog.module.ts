@@ -6,9 +6,6 @@
  * Сейчас модуль пуст — скелет для подключения в корневой `AppModule` последующими тикетами.
  */
 import { Module } from '@nestjs/common'
-// DTJ-439: офферы аналогов (аптека/цена/остаток) принадлежат inventory — импорт модуля
-// для DI-резолва InventoryFacade в AnalogOfferLookupAdapter.
-import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import { MedicinesController } from './presentation/controllers/medicines.controller.js'
 import { CategoriesController } from './presentation/controllers/categories.controller.js'
 // DTJ-197: контроллер карты аптек, первый потребитель GetPharmacyMapPinsUseCase (DTJ-196).
@@ -18,9 +15,7 @@ import { GetMedicineDetailUseCase } from './application/use-cases/get-medicine-d
 import { ListMedicinesUseCase } from './application/use-cases/list-medicines.use-case.js'
 import { GetCategoryTreeUseCase } from './application/use-cases/get-category-tree.use-case.js'
 import { CategoryTreeService } from './domain/services/category-tree.service.js'
-import {
-  MEDICINE_READ_REPOSITORY,
-} from './application/ports/medicine-read.repository.port.js'
+import { MEDICINE_READ_REPOSITORY } from './application/ports/medicine-read.repository.port.js'
 import { CATEGORIES_READ_REPOSITORY } from './application/ports/categories-read.repository.port.js'
 import { InMemoryMedicineReadRepository } from './infrastructure/adapters/in-memory-medicine-read.repository.js'
 import { InMemoryCategoriesReadRepository } from './infrastructure/adapters/in-memory-categories-read.repository.js'
@@ -37,6 +32,8 @@ import { CatalogRepositoryAdapter } from './infrastructure/adapters/catalog-repo
 import { FUZZY_MEDICINE_MATCHER } from './application/ports/fuzzy-medicine-matcher.port.js'
 import { FuzzyMedicineMatcherAdapter } from './infrastructure/adapters/fuzzy-medicine-matcher.adapter.js'
 import { DosageFormNormalizerService } from './application/services/dosage-form-normalizer.service.js'
+import { CATALOG_MATCHING_REPOSITORY } from './application/ports/catalog-matching.repository.port.js'
+import { CatalogMatchingRepositoryAdapter } from './infrastructure/adapters/catalog-matching.repository.adapter.js'
 import { ResolveMedicineByCompositeUseCase } from './application/use-cases/resolve-medicine-by-composite.use-case.js'
 import { ANALOG_CANDIDATES_REPOSITORY } from './application/ports/analog-candidates.port.js'
 import { AnalogCandidatesAdapter } from './infrastructure/adapters/analog-candidates.adapter.js'
@@ -94,7 +91,10 @@ import {
   SEARCH_RESULTS_CACHE_TTL_SECONDS,
   SUGGESTIONS_CACHE_TTL_SECONDS,
 } from './infrastructure/cache/search-cache.service.js'
-import { SEARCH_CACHE_KEY_BUILDER, type SearchCacheKeyBuilder } from './application/ports/search-cache-key.port.js'
+import {
+  SEARCH_CACHE_KEY_BUILDER,
+  type SearchCacheKeyBuilder,
+} from './application/ports/search-cache-key.port.js'
 // DTJ-188: insert-порт `search_query_log` (схема/миграция — DTJ-181, уже существует;
 // порт+адаптер заводит этот тикет по образцу `ANALOG_CANDIDATES_REPOSITORY`).
 import {
@@ -119,8 +119,9 @@ import { AnalogsController } from './presentation/controllers/analogs.controller
 const MS_PER_SECOND = 1000
 
 @Module({
-  // DTJ-439: InventoryFacade (DI-резолв AnalogOfferLookupAdapter) — единственный import модуля.
-  imports: [InventoryModule],
+  // DTJ-439: InventoryFacade (DI-резолв AnalogOfferLookupAdapter, офферы аналогов принадлежат inventory)
+  // приходит из `@Global()` InventoryModule без явного import: inventory импортирует CatalogModule
+  // (матчинг строк импорта), обратный import дал бы цикл `no-circular`.
   providers: [
     // Волна 5, блок B: единственная продакшен-реализация — Drizzle, читает `medicines`/
     // `medicine_substances`/`categories` (см. комментарий у импорта выше и
@@ -131,6 +132,8 @@ const MS_PER_SECOND = 1000
     // (они используются существующими use case'ами волны 3.5); use case'ы
     // DTJ-094..096 будут постепенно переведены на этот порт в своих тикетах.
     { provide: CATALOG_REPOSITORY, useClass: CatalogRepositoryAdapter },
+    // Батч-матчинг строк инвентаря (штрихкоды + trigram) для CatalogFacade.findMedicineIdsByBarcodes/findFuzzyCandidates.
+    { provide: CATALOG_MATCHING_REPOSITORY, useClass: CatalogMatchingRepositoryAdapter },
     // DTJ-097: composite-матчинг (точная проверка штрихкода + trigram fuzzy
     // + постфильтр по дозировке, D-06). Использует `DrizzleDb` напрямую.
     { provide: FUZZY_MEDICINE_MATCHER, useClass: FuzzyMedicineMatcherAdapter },

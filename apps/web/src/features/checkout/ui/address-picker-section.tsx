@@ -62,7 +62,9 @@ const MapPickerStub = ({ latitude, longitude, onPick, t }: MapPickerStubProps): 
     <button
       type="button"
       data-testid="checkout-address-map-picker-button"
-      onClick={() => { onPick(DEMO_MAP_PICK.latitude, DEMO_MAP_PICK.longitude) }}
+      onClick={() => {
+        onPick(DEMO_MAP_PICK.latitude, DEMO_MAP_PICK.longitude)
+      }}
       className="inline-flex min-h-12 w-fit items-center justify-center rounded-md border border-line px-3 text-sm font-semibold text-ink"
     >
       {t('checkout.address.map_picker_button')}
@@ -102,8 +104,11 @@ export const AddressPickerSection = ({
   onApartmentChange,
   t,
 }: AddressPickerSectionProps): ReactElement => (
-  <section data-testid="checkout-address-picker-section">
-    <h2 className="mb-2 text-sm font-semibold text-ink">{t('checkout.address.title')}</h2>
+  <section
+    data-testid="checkout-address-picker-section"
+    className="rounded-card border border-line bg-surface p-4 shadow-sm"
+  >
+    <h2 className="mb-3 text-base font-bold text-ink">{t('checkout.address.title')}</h2>
 
     {savedAddresses.length === 0 ? null : (
       <div className="mb-3 flex flex-col gap-2" data-testid="checkout-address-saved-list">
@@ -112,7 +117,9 @@ export const AddressPickerSection = ({
             key={option.id}
             type="button"
             data-testid={`checkout-address-saved-option-${option.id}`}
-            onClick={() => { onSelectSavedAddress(option.id) }}
+            onClick={() => {
+              onSelectSavedAddress(option.id)
+            }}
             className={`min-h-12 rounded-md border p-3 text-left text-sm ${
               state.addressMode === 'saved' && state.savedAddressId === option.id
                 ? 'border-brand-primary'
@@ -142,13 +149,19 @@ export const AddressPickerSection = ({
           id="checkout-address-text"
           data-testid="checkout-address-text-input"
           value={state.inlineAddress.addressText}
-          onChange={(event) => { onAddressTextChange(event.target.value) }}
+          onChange={(event) => {
+            onAddressTextChange(event.target.value)
+          }}
           placeholder={t('checkout.address.text_placeholder')}
           aria-invalid={validation.addressText !== undefined}
           className={`${FIELD_INPUT_CLASS} ${validation.addressText === undefined ? 'mb-3' : 'mb-1'}`}
         />
         {validation.addressText === undefined ? null : (
-          <p role="alert" data-testid="checkout-address-text-error" className="mb-3 text-xs text-brand-danger">
+          <p
+            role="alert"
+            data-testid="checkout-address-text-error"
+            className="mb-3 text-xs text-brand-danger"
+          >
             {t('checkout.address.error_text_required')}
           </p>
         )}
@@ -160,7 +173,11 @@ export const AddressPickerSection = ({
           t={t}
         />
         {validation.coordinates === undefined ? null : (
-          <p role="alert" data-testid="checkout-address-coordinates-error" className="mb-3 -mt-2 text-xs text-brand-danger">
+          <p
+            role="alert"
+            data-testid="checkout-address-coordinates-error"
+            className="mb-3 -mt-2 text-xs text-brand-danger"
+          >
             {t('checkout.address.error_coordinates_required')}
           </p>
         )}
@@ -172,7 +189,9 @@ export const AddressPickerSection = ({
           id="checkout-address-landmark"
           data-testid="checkout-address-landmark-input"
           value={state.landmark}
-          onChange={(event) => { onLandmarkChange(event.target.value) }}
+          onChange={(event) => {
+            onLandmarkChange(event.target.value)
+          }}
           placeholder={t('checkout.address.landmark_placeholder')}
           className={`${FIELD_INPUT_CLASS} mb-3`}
         />
@@ -181,21 +200,27 @@ export const AddressPickerSection = ({
           <input
             data-testid="checkout-address-entrance-input"
             value={state.entrance}
-            onChange={(event) => { onEntranceChange(event.target.value) }}
+            onChange={(event) => {
+              onEntranceChange(event.target.value)
+            }}
             placeholder={t('checkout.address.entrance_placeholder')}
             className={FIELD_INPUT_CLASS}
           />
           <input
             data-testid="checkout-address-floor-input"
             value={state.floor}
-            onChange={(event) => { onFloorChange(event.target.value) }}
+            onChange={(event) => {
+              onFloorChange(event.target.value)
+            }}
             placeholder={t('checkout.address.floor_placeholder')}
             className={FIELD_INPUT_CLASS}
           />
           <input
             data-testid="checkout-address-apartment-input"
             value={state.apartment}
-            onChange={(event) => { onApartmentChange(event.target.value) }}
+            onChange={(event) => {
+              onApartmentChange(event.target.value)
+            }}
             placeholder={t('checkout.address.apartment_placeholder')}
             className={FIELD_INPUT_CLASS}
           />

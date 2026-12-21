@@ -7,9 +7,15 @@ import { useState, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useT } from '@dorutj/i18n'
-import { Button } from '@dorutj/ui'
+import { Badge, Tabs } from '@dorutj/ui'
 import { httpRequest } from '@/shared/api/http-client'
 import { useLocale } from '@/shared/config/locale-provider'
+import { formatIsoDate } from '@/shared/lib/format'
+import { LINK_CLASS } from '@/shared/ui/classes'
+import { DataState } from '@/shared/ui/data-state'
+import { DataTable, type DataTableColumn } from '@/shared/ui/data-table'
+import { LoadMore } from '@/shared/ui/load-more'
+import { PageShell } from '@/shared/ui/page-shell'
 
 type SubjectType = 'pharmacy-chains' | 'pharmacy-accounts'
 
@@ -29,8 +35,6 @@ interface QueuePageData {
 interface QueueResponse {
   readonly data: QueuePageData
 }
-
-const ISO_DATE_LENGTH = 10
 
 async function fetchQueuePage(subjectType: SubjectType, cursor: string | null): Promise<QueuePageData> {
   const params = new URLSearchParams({ status: 'pending_review' })
@@ -56,46 +60,71 @@ export const OnboardingQueuePage = (): ReactElement => {
   })
   const items = (queue.data?.pages ?? []).flatMap((page) => page.items)
 
+  const columns: readonly DataTableColumn<QueueItem>[] = [
+    {
+      key: 'id',
+      header: t('admin.onboarding_queue.column.id'),
+      render: (item) => (
+        <Link className={LINK_CLASS} to={`/admin/onboarding-queue/${subjectType}/${item.id}`}>
+          {item.id}
+        </Link>
+      ),
+    },
+    {
+      key: 'status',
+      header: t('admin.onboarding_queue.column.status'),
+      render: (item) => <Badge tone="warning">{item.status}</Badge>,
+    },
+    {
+      key: 'submittedAt',
+      header: t('admin.onboarding_queue.column.submitted_at'),
+      render: (item) => (item.submittedAt === null ? '—' : formatIsoDate(item.submittedAt)),
+    },
+  ]
+
   return (
-    <section className="onboarding-queue" data-testid="onboarding-queue">
-      <h2>{t('admin.onboarding_queue.title')}</h2>
-      <div className="subject-type-toggle">
-        <button
-          type="button"
-          aria-pressed={subjectType === 'pharmacy-chains'}
-          onClick={() => { setSubjectType('pharmacy-chains') }}
-        >
-          {t('admin.onboarding_queue.chains')}
-        </button>
-        <button
-          type="button"
-          aria-pressed={subjectType === 'pharmacy-accounts'}
-          onClick={() => { setSubjectType('pharmacy-accounts') }}
-        >
-          {t('admin.onboarding_queue.pharmacies')}
-        </button>
-      </div>
-      {queue.isLoading ? <p role="status">{t('admin.onboarding_queue.loading')}</p> : null}
-      {queue.isError ? <p role="alert">{t('admin.onboarding_queue.error')}</p> : null}
-      {queue.isSuccess && items.length === 0 ? <p>{t('admin.onboarding_queue.empty')}</p> : null}
-      <ul>
-        {items.map((item) => (
-          <li key={item.id}>
-            <Link to={`/admin/onboarding-queue/${subjectType}/${item.id}`}>
-              {item.id} — {item.status} ({(item.submittedAt ?? '').slice(0, ISO_DATE_LENGTH)})
-            </Link>
-          </li>
-        ))}
-      </ul>
-      {queue.hasNextPage ? (
-        <Button
-          variant="secondary"
-          onClick={() => { void queue.fetchNextPage() }}
-          disabled={queue.isFetchingNextPage}
-        >
-          {t('admin.onboarding_queue.load_more')}
-        </Button>
-      ) : null}
-    </section>
+    <PageShell
+      title={t('admin.onboarding_queue.title')}
+      testId="onboarding-queue"
+      actions={
+        <Tabs
+          aria-label={t('admin.onboarding_queue.subject_aria_label')}
+          activeId={subjectType}
+          tabs={[
+            { id: 'pharmacy-chains', label: t('admin.onboarding_queue.chains') },
+            { id: 'pharmacy-accounts', label: t('admin.onboarding_queue.pharmacies') },
+          ]}
+          onChange={(id) => {
+            setSubjectType(id as SubjectType)
+          }}
+        />
+      }
+    >
+      <DataState
+        isLoading={queue.isLoading}
+        error={queue.isError ? queue.error : null}
+        onRetry={() => void queue.refetch()}
+        isEmpty={queue.isSuccess && items.length === 0}
+        loadingLabel={t('admin.onboarding_queue.loading')}
+        errorKey="admin.onboarding_queue.error"
+        emptyKey="admin.onboarding_queue.empty"
+      >
+        <DataTable
+          ariaLabel={t('admin.onboarding_queue.title')}
+          columns={columns}
+          rows={items}
+          getRowKey={(item) => item.id}
+        />
+        {queue.hasNextPage ? (
+          <LoadMore
+            label={t('admin.onboarding_queue.load_more')}
+            onClick={() => {
+              void queue.fetchNextPage()
+            }}
+            isLoading={queue.isFetchingNextPage}
+          />
+        ) : null}
+      </DataState>
+    </PageShell>
   )
 }

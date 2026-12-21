@@ -111,6 +111,8 @@ function applyTestEnv(): void {
 
 /** См. JSDoc файла — минимальный модуль вместо полного `AdminModule`. */
 @Module({
+  // AuthGuard на контроллере резолвит JWT_SIGNER/SessionStatusService в скоупе этого модуля.
+  imports: [AuthModule],
   controllers: [FeatureFlagsController],
   providers: [FEATURE_FLAGS_REPOSITORY_PROVIDER, ListFeatureFlagsUseCase, UpsertFeatureFlagUseCase],
 })

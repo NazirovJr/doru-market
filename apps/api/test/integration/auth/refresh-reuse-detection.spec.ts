@@ -23,9 +23,12 @@
  */
 import type { Server } from 'node:http'
 import type { INestApplication } from '@nestjs/common'
+import { eq } from 'drizzle-orm'
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SMS_PROVIDER, type SmsProviderPort } from '@/modules/auth/application/ports/sms-provider.port.js'
+import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
+import { authSessions } from '@/db/schema/auth-sessions.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
 const PHONE = '+992917123456'
@@ -70,10 +73,7 @@ describe('auth.refresh-reuse-detection (DTJ-029, SRS-API-027)', () => {
    * Хелпер: полный login-flow → возвращает `{ accessToken, refreshToken, userId }`.
    */
   async function login(): Promise<{ accessToken: string; refreshToken: string; userId: string }> {
-    const req = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: PHONE })
-      .expect(202)
+    const req = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE }).expect(202)
     const otpRequestId = (req.body as RequestOtpBody).data.otpRequestId
     const code = sms.peekLast()?.code
     if (code === undefined) throw new Error('mock SMS did not capture code')
@@ -142,5 +142,28 @@ describe('auth.refresh-reuse-detection (DTJ-029, SRS-API-027)', () => {
     expect(resp.status).toBe(401)
     const body = resp.body as ErrorBody
     expect(body.error.code).toBe('REFRESH_TOKEN_INVALID')
+  })
+
+  it('4. параллельные refresh одним токеном: не больше одного успеха, вся семья отозвана (аудит M3)', async () => {
+    // Иначе supertest поднимает сервер на первый запрос и закрывает его, обрывая остальные.
+    await app.listen(0)
+    const PARALLEL = 10
+    const initial = await login()
+
+    const responses = await Promise.all(
+      Array.from({ length: PARALLEL }, () =>
+        request(httpServer).post('/api/v1/auth/refresh').send({ refreshToken: initial.refreshToken }),
+      ),
+    )
+
+    const succeeded = responses.filter((response) => response.status === 200)
+    expect(succeeded.length).toBeLessThanOrEqual(1)
+    expect(responses.filter((response) => response.status === 401)).toHaveLength(PARALLEL - succeeded.length)
+    const rows = await app
+      .get<DrizzleDb>(DRIZZLE_DB)
+      .select()
+      .from(authSessions)
+      .where(eq(authSessions.userId, initial.userId))
+    expect(rows.filter((row) => row.revokedAt === null)).toHaveLength(0)
   })
 })

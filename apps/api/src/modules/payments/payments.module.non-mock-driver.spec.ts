@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Test } from '@nestjs/testing'
 import type { PaymentProvider } from './application/ports/payment-provider.port.js'
 import type { BankWebhookVerifierPort } from './application/ports/bank-webhook-verifier.port.js'
+import type { BankWebhookVerifierRegistryPort } from './application/ports/bank-webhook-verifier-registry.port.js'
 
 /** Тот же приём (Record + loop), что `payments.module.full-boot.di.spec.ts` — цепочка `??=` даёт complexity > C3. */
 const REQUIRED_TEST_ENV: Readonly<Record<string, string>> = {
@@ -94,41 +95,52 @@ describe('PaymentsModule — PAYMENT_DRIVER=alif_mobi (DTJ-239)', () => {
     }
   })
 
-  it('компилируется через реальный Nest-контейнер без ошибок резолвинга (AC1), резолвит alif_mobi', async () => {
-    const { AppConfigModule } = await import('@/config/config.module.js')
-    const { LoggerModule } = await import('@/common/logging/logger.module.js')
-    const { SharedKernelModule } = await import('@/shared-kernel/shared-kernel.module.js')
-    const { DatabaseModule } = await import('@/infrastructure/database/database.module.js')
-    const { RedisModule } = await import('@/infrastructure/redis/redis.module.js')
-    const { IdempotencyModule } = await import('@/common/idempotency/idempotency.module.js')
-    // ДОБАВЛЕНО (DTJ-306) — OrdersModule требует AUDIT_LOG_PORT, см. JSDoc orders.module.full-boot.di.spec.ts.
-    const { AuditLogModule } = await import('@/common/audit/audit-log.module.js')
-    const { DomainEventsModule } = await import('@/common/events/domain-events.module.js')
-    const { OrdersModule } = await import('@/modules/orders/orders.module.js')
-    const { PaymentsModule } = await import('./payments.module.js')
-    const { PAYMENT_PROVIDER_TOKEN } = await import('./application/ports/payment-provider.port.js')
-    const { BANK_WEBHOOK_VERIFIER_PORT } = await import('./application/ports/bank-webhook-verifier.port.js')
+  it(
+    'компилируется через реальный Nest-контейнер без ошибок резолвинга (AC1), резолвит alif_mobi',
+    async () => {
+      const { AppConfigModule } = await import('@/config/config.module.js')
+      const { LoggerModule } = await import('@/common/logging/logger.module.js')
+      const { SharedKernelModule } = await import('@/shared-kernel/shared-kernel.module.js')
+      const { DatabaseModule } = await import('@/infrastructure/database/database.module.js')
+      const { RedisModule } = await import('@/infrastructure/redis/redis.module.js')
+      const { IdempotencyModule } = await import('@/common/idempotency/idempotency.module.js')
+      // ДОБАВЛЕНО (DTJ-306) — OrdersModule требует AUDIT_LOG_PORT, см. JSDoc orders.module.full-boot.di.spec.ts.
+      const { AuditLogModule } = await import('@/common/audit/audit-log.module.js')
+      const { DomainEventsModule } = await import('@/common/events/domain-events.module.js')
+      const { OrdersModule } = await import('@/modules/orders/orders.module.js')
+      const { PaymentsModule } = await import('./payments.module.js')
+      const { PAYMENT_PROVIDER_TOKEN } = await import('./application/ports/payment-provider.port.js')
+      const { BANK_WEBHOOK_VERIFIER_PORT } = await import('./application/ports/bank-webhook-verifier.port.js')
+      const { BANK_WEBHOOK_VERIFIER_REGISTRY } =
+        await import('./application/ports/bank-webhook-verifier-registry.port.js')
 
-    const moduleRef = await Test.createTestingModule({
-      imports: [
-        AppConfigModule,
-        LoggerModule,
-        SharedKernelModule,
-        DatabaseModule,
-        RedisModule,
-        IdempotencyModule,
-        AuditLogModule,
-        DomainEventsModule,
-        OrdersModule,
-        PaymentsModule,
-      ],
-    }).compile()
+      const moduleRef = await Test.createTestingModule({
+        imports: [
+          AppConfigModule,
+          LoggerModule,
+          SharedKernelModule,
+          DatabaseModule,
+          RedisModule,
+          IdempotencyModule,
+          AuditLogModule,
+          DomainEventsModule,
+          OrdersModule,
+          PaymentsModule,
+        ],
+      }).compile()
 
-    const provider = moduleRef.get<PaymentProvider>(PAYMENT_PROVIDER_TOKEN)
-    const verifier = moduleRef.get<BankWebhookVerifierPort>(BANK_WEBHOOK_VERIFIER_PORT)
-    expect(provider.capabilities().providerName).toBe('alif_mobi')
-    expect(verifier).toBeDefined()
+      const provider = moduleRef.get<PaymentProvider>(PAYMENT_PROVIDER_TOKEN)
+      const verifier = moduleRef.get<BankWebhookVerifierPort>(BANK_WEBHOOK_VERIFIER_PORT)
+      expect(provider.capabilities().providerName).toBe('alif_mobi')
+      expect(verifier).toBeDefined()
+      // Аудит H4: вебхук принимает только активный драйвер, мок-банк при боевом банке не отвечает.
+      const registry = moduleRef.get<BankWebhookVerifierRegistryPort>(BANK_WEBHOOK_VERIFIER_REGISTRY)
+      expect(registry.resolve('alif_mobi')).toBe(verifier)
+      expect(registry.resolve('mock_bank')).toBeNull()
+      expect(registry.resolve('')).toBeNull()
 
-    await moduleRef.close()
-  }, FULL_BOOT_TIMEOUT_MS)
+      await moduleRef.close()
+    },
+    FULL_BOOT_TIMEOUT_MS,
+  )
 })

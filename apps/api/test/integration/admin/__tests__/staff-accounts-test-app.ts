@@ -15,8 +15,14 @@ import { DomainEventsModule } from '@/common/events/domain-events.module.js' // 
 import { AuditLogModule } from '@/common/audit/audit-log.module.js' // @Global() — DeliveryModule's ManageDeliveryZonesUseCase требует AUDIT_LOG_PORT
 import type { UserRole } from '@dorutj/contracts'
 import { AuthModule } from '@/modules/auth/auth.module.js'
-import { JWT_SIGNER, USERS_REPOSITORY, type JwtSignerPort, type UsersRepository } from '@/modules/auth/index.js'
+import {
+  JWT_SIGNER,
+  USERS_REPOSITORY,
+  type JwtSignerPort,
+  type UsersRepository,
+} from '@/modules/auth/index.js'
 import { DeliveryModule } from '@/modules/delivery/delivery.module.js'
+import { InventoryModule } from '@/modules/inventory/inventory.module.js'
 import { ORDERS_FACADE, type OrdersFacade } from '@/modules/orders/index.js'
 import { StaffAccountsController } from '@/modules/admin/presentation/staff-accounts.controller.js'
 import { IDENTITY_FACADE_PORT_PROVIDER } from '@/modules/admin/infrastructure/adapters/identity-facade.adapter.js'
@@ -75,7 +81,8 @@ function applyTestEnv(): void {
 class StubOrdersFacadeModule {}
 
 @Module({
-  imports: [AuthModule, DeliveryModule],
+  // InventoryModule: @Global, даёт InventoryFacade для CatalogModule (транзитивно через DeliveryModule).
+  imports: [AuthModule, InventoryModule, DeliveryModule],
   controllers: [StaffAccountsController],
   providers: [
     IDENTITY_FACADE_PORT_PROVIDER,
@@ -99,7 +106,15 @@ const BEARER_PREFIX = 'Bearer '
 export async function createTestApp(): Promise<TestApp> {
   applyTestEnv()
   const moduleRef = await Test.createTestingModule({
-    imports: [SharedKernelModule, LoggerModule, AuthModule, DomainEventsModule, AuditLogModule, StubOrdersFacadeModule, StaffAccountsAdminTestModule],
+    imports: [
+      SharedKernelModule,
+      LoggerModule,
+      AuthModule,
+      DomainEventsModule,
+      AuditLogModule,
+      StubOrdersFacadeModule,
+      StaffAccountsAdminTestModule,
+    ],
   }).compile()
   const app = moduleRef.createNestApplication<NestFastifyApplication>(new FastifyAdapter())
   const config = app.get(AppConfigService)
@@ -155,7 +170,12 @@ function resolveFromBearerClaims(
   app: NestFastifyApplication,
   authHeader: string | undefined,
 ): { tenantId: string | null; slug: string; chainId: string | null; isNeutral: boolean } {
-  const guest = { tenantId: NEUTRAL_TENANT_ID, slug: 'test-staff-accounts-guest', chainId: null, isNeutral: true }
+  const guest = {
+    tenantId: NEUTRAL_TENANT_ID,
+    slug: 'test-staff-accounts-guest',
+    chainId: null,
+    isNeutral: true,
+  }
   if (typeof authHeader !== 'string' || !authHeader.startsWith(BEARER_PREFIX)) {
     return guest
   }
@@ -178,10 +198,17 @@ export async function seedActor(
   app: INestApplication,
   role: UserRole,
   chainId: string | null,
-): Promise<{ userId: string; accessToken: string }> {
+): Promise<{ userId: string; tenantId: string; accessToken: string }> {
   const users = app.get<UsersRepository>(USERS_REPOSITORY)
   const phone = `+992${randomUUID().replace(/-/g, '').slice(0, 9)}`
-  const created = await users.create({ tenantId: randomUUID(), phoneNumber: phone, role, fullName: 'Test Actor', pharmacyId: null, chainId }) // tenantId ≠ chainId, изоляция по chainId
+  const created = await users.create({
+    tenantId: randomUUID(),
+    phoneNumber: phone,
+    role,
+    fullName: 'Test Actor',
+    pharmacyId: null,
+    chainId,
+  }) // tenantId ≠ chainId, изоляция по chainId
   const jwtSigner = app.get<JwtSignerPort>(JWT_SIGNER)
   const accessToken = jwtSigner.sign({
     sub: created.id,
@@ -191,7 +218,7 @@ export async function seedActor(
     chainId: created.chainId,
     sessionId: randomUUID(),
   })
-  return { userId: created.id, accessToken }
+  return { userId: created.id, tenantId: created.tenantId, accessToken }
 }
 
 // couriers.chain_id — РЕАЛЬНЫЙ FK на pharmacy_chains.id (в отличие от users.chain_id, отложенного).
@@ -199,6 +226,11 @@ export async function seedChain(app: INestApplication, chainId: string): Promise
   const db = app.get<DrizzleDb>(DRIZZLE_DB)
   await db
     .insert(pharmacyChains)
-    .values({ id: chainId, name: `Test Chain ${chainId}`, legalEntityName: 'Test LLC', tinInn: randomUUID().slice(0, 20) })
+    .values({
+      id: chainId,
+      name: `Test Chain ${chainId}`,
+      legalEntityName: 'Test LLC',
+      tinInn: randomUUID().slice(0, 20),
+    })
     .onConflictDoNothing()
 }

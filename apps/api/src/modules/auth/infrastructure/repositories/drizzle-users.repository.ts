@@ -33,13 +33,7 @@ export class DrizzleUsersRepository implements UsersRepository {
     const rows = await client
       .select()
       .from(users)
-      .where(
-        and(
-          eq(users.tenantId, tenantId),
-          eq(users.phoneNumber, phoneNumber),
-          isNull(users.deletedAt),
-        ),
-      )
+      .where(and(eq(users.tenantId, tenantId), eq(users.phoneNumber, phoneNumber), isNull(users.deletedAt)))
       .limit(1)
     const row = rows[0]
     if (row === undefined) {
@@ -62,28 +56,15 @@ export class DrizzleUsersRepository implements UsersRepository {
     return Promise.resolve(userRowToDomain(row))
   }
 
-  /**
-   * [Task 5, handoff §6] Глобальный поиск по phone — см. JSDoc в port.
-   * Используется только в VerifyOtpUseCase для логина (после успешной
-   * verify-OTP, когда пользователь уже «предъявил» identity через код).
-   * Нарушает обычную tenant-isolation, но оправдан фактом владения
-   * одноразовым OTP-кодом (DTJ-024). Без этого метода pharmacist, созданный
-   * в TENANT_ID через /staff-accounts, не находился бы при логине — verify
-   * видел бы только `tenantId='neutral'` placeholder из контроллера.
-   */
-  async findActiveByPhone(phoneNumber: string, tx?: UnitOfWorkTx): Promise<User | null> {
-    const client = resolveDrizzleClient(this.db, tx)
-    const rows = await client
+  async findActiveByIdForShare(id: string, tx: UnitOfWorkTx): Promise<User | null> {
+    const rows = await resolveDrizzleClient(this.db, tx)
       .select()
       .from(users)
-      .where(and(eq(users.phoneNumber, phoneNumber), isNull(users.deletedAt)))
-      .orderBy(users.createdAt)
+      .where(and(eq(users.id, id), eq(users.isActive, true), isNull(users.deletedAt)))
       .limit(1)
+      .for('share')
     const row = rows[0]
-    if (row === undefined) {
-      return Promise.resolve(null)
-    }
-    return Promise.resolve(userRowToDomain(row))
+    return row === undefined ? null : userRowToDomain(row)
   }
 
   async create(input: CreateUserInput, tx?: UnitOfWorkTx): Promise<User> {
@@ -139,7 +120,9 @@ export class DrizzleUsersRepository implements UsersRepository {
     }
     const existing = await this.findByTenantAndPhone(input.tenantId, input.phoneNumber ?? '', tx)
     if (existing === null) {
-      throw new Error(`findOrCreateByTenantAndPhone: race after conflict for ${input.tenantId}|${String(input.phoneNumber)}`)
+      throw new Error(
+        `findOrCreateByTenantAndPhone: race after conflict for ${input.tenantId}|${String(input.phoneNumber)}`,
+      )
     }
     return existing
   }
@@ -175,7 +158,10 @@ export class DrizzleUsersRepository implements UsersRepository {
     const last = page[page.length - 1]
     return {
       items: page.map(userRowToDomain),
-      nextCursor: hasMore && last !== undefined ? { v: normalizeCreatedAt(last.createdAt).toISOString(), id: last.id } : null,
+      nextCursor:
+        hasMore && last !== undefined
+          ? { v: normalizeCreatedAt(last.createdAt).toISOString(), id: last.id }
+          : null,
       hasMore,
     }
   }
@@ -205,7 +191,10 @@ export class DrizzleUsersRepository implements UsersRepository {
 
 function keysetCondition(cursor: UsersListCursor): SQL | undefined {
   const anchorCreatedAt = new Date(cursor.v)
-  return or(lt(users.createdAt, anchorCreatedAt), and(eq(users.createdAt, anchorCreatedAt), lt(users.id, cursor.id)))
+  return or(
+    lt(users.createdAt, anchorCreatedAt),
+    and(eq(users.createdAt, anchorCreatedAt), lt(users.id, cursor.id)),
+  )
 }
 
 /** Вынесено из `list()` — снижает цикломатическую сложность (C1). */
@@ -215,7 +204,8 @@ function buildListConditions(query: UsersListQuery): SQL[] {
   if (query.filter.roles !== undefined) conditions.push(inArray(users.role, query.filter.roles as UserRole[]))
   if (query.filter.tenantId !== undefined) conditions.push(eq(users.tenantId, query.filter.tenantId))
   if (query.filter.chainId !== undefined) conditions.push(eq(users.chainId, query.filter.chainId))
-  if (query.filter.phoneLike !== undefined) conditions.push(ilike(users.phoneNumber, `%${query.filter.phoneLike}%`))
+  if (query.filter.phoneLike !== undefined)
+    conditions.push(ilike(users.phoneNumber, `%${query.filter.phoneLike}%`))
   const cursorCondition = query.cursor != null ? keysetCondition(query.cursor) : undefined
   if (cursorCondition !== undefined) conditions.push(cursorCondition)
   return conditions

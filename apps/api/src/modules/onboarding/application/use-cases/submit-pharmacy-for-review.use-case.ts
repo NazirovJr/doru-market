@@ -3,15 +3,23 @@
  * для заявки аптечной точки. Зеркало `SubmitChainForReviewUseCase`.
  */
 import { ConflictException, Inject, Injectable } from '@nestjs/common'
-import { PHARMACY_ACCOUNT_REPOSITORY, type PharmacyAccountRepositoryPort } from '@/modules/onboarding/application/ports/pharmacy-account.repository.port.js'
+import {
+  PHARMACY_ACCOUNT_REPOSITORY,
+  type PharmacyAccountRepositoryPort,
+} from '@/modules/onboarding/application/ports/pharmacy-account.repository.port.js'
 import {
   PHARMACY_VERIFICATION_REPOSITORY,
   type PharmacyVerificationRepositoryPort,
 } from '@/modules/onboarding/application/ports/pharmacy-verification.repository.port.js'
+import {
+  ApplicationAccessService,
+  type ApplicationAccess,
+} from '@/modules/onboarding/application/services/application-access.service.js'
 import { addBusinessDays } from './submit-chain-for-review.use-case.js'
 
 export interface SubmitPharmacyForReviewInput {
   readonly pharmacyId: string
+  readonly access: ApplicationAccess
 }
 
 @Injectable()
@@ -21,13 +29,17 @@ export class SubmitPharmacyForReviewUseCase {
     private readonly pharmacyAccountRepository: PharmacyAccountRepositoryPort,
     @Inject(PHARMACY_VERIFICATION_REPOSITORY)
     private readonly pharmacyVerificationRepository: PharmacyVerificationRepositoryPort,
+    @Inject(ApplicationAccessService) private readonly applicationAccess: ApplicationAccessService,
   ) {}
 
-  async execute(input: SubmitPharmacyForReviewInput): Promise<{ id: string; status: string; slaTargetAt: Date }> {
+  async execute(
+    input: SubmitPharmacyForReviewInput,
+  ): Promise<{ id: string; status: string; slaTargetAt: Date }> {
     const account = await this.pharmacyAccountRepository.findById(input.pharmacyId)
     if (account === null) {
       throw new ConflictException(`PharmacyAccount not found: ${input.pharmacyId}`)
     }
+    await this.applicationAccess.assertCanManageChainId(account.chainId, input.access)
     if (account.status !== 'draft' && account.status !== 'rejected') {
       throw new ConflictException(`Cannot submit pharmacy in status ${account.status}`)
     }
