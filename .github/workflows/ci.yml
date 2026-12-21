@@ -12,8 +12,8 @@ on:
   push:
     branches: [main, development]
     tags: ['v*.*.*']
+  # Без фильтра по базовой ветке: PR в промежуточную ветку (стек PR) тоже должен проходить все проверки.
   pull_request:
-    branches: [main, development]
 
 env:
   NODE_VERSION: '22.13'
