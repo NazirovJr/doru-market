@@ -16,7 +16,7 @@ on:
   pull_request:
 
 env:
-  NODE_VERSION: '22.13'
+  NODE_VERSION: '22.24.0'
 
 jobs:
   # Быстрый статический гейт без БД. lint и arch:check резолвят @dorutj/* только после сборки packages/*.
