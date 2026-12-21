@@ -1,6 +1,10 @@
 import { z } from 'zod'
 // Общий дефолт с apps/api — worker не импортирует apps/api напрямую.
-import { AUDIT_LOG_RETENTION_YEARS_DEFAULT } from '@dorutj/contracts'
+import {
+  AUDIT_LOG_RETENTION_YEARS_DEFAULT,
+  findCommonProductionIssues,
+  isRepositorySecret,
+} from '@dorutj/contracts'
 
 /**
  * Валидация ENV apps/worker на старте процесса (DTJ-002, шаг 3).
@@ -71,12 +75,18 @@ const DEFAULT_AUDIT_LOG_RETENTION_BATCH_SIZE = 1000
 const LOG_LEVELS = ['fatal', 'error', 'warn', 'info', 'debug', 'trace'] as const
 
 export const envSchema = z.object({
+  /** `production` включает проверки `findProductionIssues`; образ runtime-worker задаёт его сам. */
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   REDIS_URL: z.url({ error: 'REDIS_URL обязателен и должен быть валидным URL (redis://...)' }),
   DATABASE_URL: z.url({ error: 'DATABASE_URL обязателен и должен быть валидным URL (postgres://...)' }),
   WORKER_HEALTH_PORT: z.coerce.number().int().positive().default(DEFAULT_WORKER_HEALTH_PORT),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   // DTJ-181: горизонт хранения apps/worker/src/jobs/prune-search-query-log.
-  SEARCH_QUERY_LOG_RETENTION_DAYS: z.coerce.number().int().positive().default(DEFAULT_SEARCH_QUERY_LOG_RETENTION_DAYS),
+  SEARCH_QUERY_LOG_RETENTION_DAYS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_SEARCH_QUERY_LOG_RETENTION_DAYS),
   // DTJ-224: горизонты хранения apps/worker/src/jobs/cart-cleanup (D-EP09-15 — `.min(1)`
   // отказывает процессу СТАРТОВАТЬ при значении < 1 дня; `CartAbandonedCleanupJob.runOnce`
   // добавляет тот же guard как defense-in-depth на случай прямого создания вне ConfigModule).
@@ -100,9 +110,9 @@ export const envSchema = z.object({
   // деплоя apps/api. ASSUMPTION этого тикета (риск «Самоссылающийся HTTP-вызов» в тексте
   // тикета: конвенции `API_INTERNAL_URL` в проекте ещё не было — заведена здесь явно, не
   // домыслена молча). Дефолт — типичный dev-адрес apps/api (`main.ts` DEFAULT_PORT=3000).
-  API_INTERNAL_URL: z.url({ error: 'API_INTERNAL_URL должен быть валидным URL (http://host:port)' }).default(
-    DEFAULT_API_INTERNAL_URL,
-  ),
+  API_INTERNAL_URL: z
+    .url({ error: 'API_INTERNAL_URL должен быть валидным URL (http://host:port)' })
+    .default(DEFAULT_API_INTERNAL_URL),
   // DTJ-247, DoD «RECONCILIATION_CRON/RECONCILIATION_DEDUP_DAYS — ENV/именованные константы».
   RECONCILIATION_CRON: z.string().min(1).default(DEFAULT_RECONCILIATION_CRON),
   RECONCILIATION_DEDUP_DAYS: z.coerce.number().int().positive().default(DEFAULT_RECONCILIATION_DEDUP_DAYS),
@@ -138,16 +148,30 @@ export const envSchema = z.object({
   // DTJ-249, DoD «PAYOUT_SCHEDULER_CRON — именованная ENV-константа».
   PAYOUT_SCHEDULER_CRON: z.string().min(1).default(DEFAULT_PAYOUT_SCHEDULER_CRON),
   // DTJ-251, ticket «Что сделать» п.2/3: два раздельных расписания одной джобы.
-  CASH_COMMISSION_AGGREGATION_DAILY_CRON: z.string().min(1).default(DEFAULT_CASH_COMMISSION_AGGREGATION_DAILY_CRON),
-  CASH_COMMISSION_AGGREGATION_WEEKLY_ISSUE_CRON: z.string().min(1).default(DEFAULT_CASH_COMMISSION_AGGREGATION_WEEKLY_ISSUE_CRON),
+  CASH_COMMISSION_AGGREGATION_DAILY_CRON: z
+    .string()
+    .min(1)
+    .default(DEFAULT_CASH_COMMISSION_AGGREGATION_DAILY_CRON),
+  CASH_COMMISSION_AGGREGATION_WEEKLY_ISSUE_CRON: z
+    .string()
+    .min(1)
+    .default(DEFAULT_CASH_COMMISSION_AGGREGATION_WEEKLY_ISSUE_CRON),
   // DTJ-252, DoD «GRACE_PERIOD_DAYS — именованная ENV-константа»/«BillingInvoiceOverdueJob (BullMQ repeatable, ежедневно)».
   BILLING_INVOICE_OVERDUE_CRON: z.string().min(1).default(DEFAULT_BILLING_INVOICE_OVERDUE_CRON),
-  BILLING_INVOICE_OVERDUE_GRACE_PERIOD_DAYS: z.coerce.number().int().positive().default(DEFAULT_BILLING_INVOICE_OVERDUE_GRACE_PERIOD_DAYS),
+  BILLING_INVOICE_OVERDUE_GRACE_PERIOD_DAYS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_BILLING_INVOICE_OVERDUE_GRACE_PERIOD_DAYS),
   // Та же переменная, что apps/api — оба процесса читают одно имя ENV независимо, optional.
   TELEGRAM_BOT_TOKEN_NEUTRAL: z.string().optional(),
   AUDIT_LOG_RETENTION_YEARS: z.coerce.number().int().positive().default(AUDIT_LOG_RETENTION_YEARS_DEFAULT),
   AUDIT_LOG_RETENTION_CRON: z.string().min(1).default(DEFAULT_AUDIT_LOG_RETENTION_CRON),
-  AUDIT_LOG_RETENTION_BATCH_SIZE: z.coerce.number().int().positive().default(DEFAULT_AUDIT_LOG_RETENTION_BATCH_SIZE),
+  AUDIT_LOG_RETENTION_BATCH_SIZE: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(DEFAULT_AUDIT_LOG_RETENTION_BATCH_SIZE),
   // optional, НЕ .default(DATABASE_URL) — молчаливый fallback запускал бы DELETE под app_role.
   AUDIT_RETENTION_DATABASE_URL: z
     .url({ error: 'AUDIT_RETENTION_DATABASE_URL должен быть валидным URL (postgres://...)' })
@@ -156,11 +180,26 @@ export const envSchema = z.object({
 
 export type WorkerEnv = z.infer<typeof envSchema>
 
+function findProductionIssues(env: WorkerEnv): readonly string[] {
+  const issues = findCommonProductionIssues(env).map((issue) => `${issue.name}: ${issue.message}`)
+  if (
+    env.AUDIT_RETENTION_DATABASE_URL !== undefined &&
+    isRepositorySecret(env.AUDIT_RETENTION_DATABASE_URL)
+  ) {
+    issues.push('AUDIT_RETENTION_DATABASE_URL: пароль из репозитория запрещён в production')
+  }
+  return issues
+}
+
 export function validateWorkerEnv(config: Record<string, unknown>): WorkerEnv {
   const result = envSchema.safeParse(config)
   if (!result.success) {
     const details = result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')
     throw new Error(`Невалидная конфигурация apps/worker: ${details}`)
+  }
+  const productionIssues = result.data.NODE_ENV === 'production' ? findProductionIssues(result.data) : []
+  if (productionIssues.length > 0) {
+    throw new Error(`Невалидная конфигурация apps/worker: ${productionIssues.join('; ')}`)
   }
   return result.data
 }

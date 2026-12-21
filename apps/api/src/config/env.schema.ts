@@ -6,6 +6,7 @@
 import { z } from 'zod'
 import { AUDIT_LOG_RETENTION_YEARS_DEFAULT } from '@dorutj/contracts'
 import { looksLikePem, normalizePem } from './pem-env.js'
+import { findProductionIssues } from './production-guard.js'
 
 const DEFAULT_PORT = 3000
 /** SRS-API-067 (ASSUMPTION 30000). */
@@ -149,7 +150,7 @@ export const envSchema = z.object({
   // [DTJ-238, SRS-PAY-009] Единственный переключатель адаптера PaymentProvider на уровне DI
   // (`{ provide: PAYMENT_PROVIDER_TOKEN, useClass: ... }`, payments.module.ts) — ОДНА
   // инсталляция API обслуживает ОДИН PAYMENT_DRIVER глобально, не per-tenant в R1. Дефолт
-  // 'mock_bank' — единственный реально включённый провайдер в R1-проде (Charter DoD п.7).
+  // 'mock_bank' — только dev и test: он сам «оплачивает» заказы, в production запрещён (production-guard.ts).
   PAYMENT_DRIVER: z.enum(['mock_bank', 'alif_mobi', 'dc_next']).default('mock_bank'),
   // [DTJ-238, SRS-PAY-005] HMAC-секрет мок-банка — ТОТ ЖЕ алгоритм/код-путь верификации, что
   // реальные адаптеры (§5.2). `optional` (не `.default`): dev-окружение генерирует значение при
@@ -236,18 +237,15 @@ function formatIssues(issues: readonly z.core.$ZodIssue[]): string {
  * обязательном ENV бросает `Error` с понятным сообщением — Nest пробрасывает её из
  * `NestFactory.create`, `main.ts` ловит и завершает процесс ненулевым кодом (критерий №4).
  */
-const PRODUCTION_FORBIDDEN_FLAGS = ['DEV_FIXED_OTP', 'E2E_TEST_ENDPOINTS'] as const
-
 export function validateEnv(rawConfig: Record<string, unknown>): EnvConfig {
   const result = envSchema.safeParse(rawConfig)
   if (!result.success) {
     throw new Error(`Некорректная конфигурация окружения apps/api:\n${formatIssues(result.error.issues)}`)
   }
-  const forbidden = PRODUCTION_FORBIDDEN_FLAGS.find(
-    (flag) => result.data.NODE_ENV === 'production' && result.data[flag] === 'true',
-  )
-  if (forbidden !== undefined) {
-    throw new Error(`Некорректная конфигурация окружения apps/api:\n  - ${forbidden}: запрещён в production`)
+  const productionIssues = result.data.NODE_ENV === 'production' ? findProductionIssues(result.data) : []
+  if (productionIssues.length > 0) {
+    const details = productionIssues.map((issue) => `  - ${issue.name}: ${issue.message}`).join('\n')
+    throw new Error(`Некорректная конфигурация окружения apps/api:\n${details}`)
   }
   return result.data
 }

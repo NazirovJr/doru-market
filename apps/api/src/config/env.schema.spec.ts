@@ -1,4 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { validateEnv } from '@/config/env.schema'
 
@@ -109,5 +111,88 @@ describe('validateEnv', () => {
 
   it('бросает ошибку при недопустимом NODE_ENV', () => {
     expect(() => validateEnv({ ...VALID_ENV, NODE_ENV: 'staging' })).toThrow()
+  })
+})
+
+const REPO_ROOT = fileURLToPath(new URL('../../../..', import.meta.url))
+const STRONG_SECRET = 'f'.repeat(64)
+const PRODUCTION_ENV = {
+  ...VALID_ENV,
+  NODE_ENV: 'production',
+  DATABASE_URL: 'postgres://app_role:8c1f0e77@postgres:5432/dorutj',
+  REDIS_URL: 'redis://:41ab99cd@redis:6379/0',
+  PAYMENT_DRIVER: 'alif_mobi',
+  ALIF_MOBI_WEBHOOK_SECRET: STRONG_SECRET,
+  INTERNAL_API_KEY: STRONG_SECRET,
+}
+
+describe('validateEnv: production (аудит C1, M6, L10)', () => {
+  it('стартует с боевым драйвером и своими секретами', () => {
+    expect(validateEnv(PRODUCTION_ENV).NODE_ENV).toBe('production')
+    expect(
+      validateEnv({ ...PRODUCTION_ENV, PAYMENT_DRIVER: 'dc_next', DC_NEXT_WEBHOOK_SECRET: STRONG_SECRET })
+        .PAYMENT_DRIVER,
+    ).toBe('dc_next')
+  })
+
+  it.each([
+    ['мок-банк', { PAYMENT_DRIVER: 'mock_bank', MOCK_BANK_WEBHOOK_SECRET: STRONG_SECRET }, /PAYMENT_DRIVER/],
+    ['драйвер по умолчанию', { PAYMENT_DRIVER: undefined }, /PAYMENT_DRIVER/],
+    ['код OTP в ответе', { MOCK_SMS_EXPOSE_CODE_IN_RESPONSE: 'true' }, /MOCK_SMS_EXPOSE_CODE_IN_RESPONSE/],
+    ['LOG_LEVEL=debug', { LOG_LEVEL: 'debug' }, /LOG_LEVEL/],
+    ['LOG_LEVEL=trace', { LOG_LEVEL: 'trace' }, /LOG_LEVEL/],
+    ['нет INTERNAL_API_KEY', { INTERNAL_API_KEY: undefined }, /INTERNAL_API_KEY/],
+    [
+      'INTERNAL_API_KEY из compose',
+      { INTERNAL_API_KEY: 'dev-only-internal-api-key-change-me' },
+      /INTERNAL_API_KEY/,
+    ],
+    ['пустой секрет Alif', { ALIF_MOBI_WEBHOOK_SECRET: '' }, /ALIF_MOBI_WEBHOOK_SECRET/],
+    ['нет секрета DC Next', { PAYMENT_DRIVER: 'dc_next' }, /DC_NEXT_WEBHOOK_SECRET/],
+    [
+      'пароль app_role из миграции',
+      { DATABASE_URL: 'postgres://app_role:dorutj_dev_app_role_password@db:5432/d' },
+      /DATABASE_URL/,
+    ],
+    [
+      'пароль Redis из compose',
+      { REDIS_URL: 'redis://:dorutj_dev_redis_password@redis:6379/0' },
+      /REDIS_URL/,
+    ],
+  ])('%s: процесс не стартует', (_name, override, message) => {
+    expect(() => validateEnv({ ...PRODUCTION_ENV, ...override })).toThrow(message)
+  })
+
+  it('тестовая JWT-пара из репозитория запрещена, в development разрешена', () => {
+    const testPair = {
+      JWT_PRIVATE_KEY: readFileSync(`${REPO_ROOT}/tests/e2e/fixtures/test-jwt-private-key.pem`, 'utf8'),
+      JWT_PUBLIC_KEY: readFileSync(`${REPO_ROOT}/tests/e2e/fixtures/test-jwt-public-key.pem`, 'utf8'),
+    }
+    expect(() => validateEnv({ ...PRODUCTION_ENV, ...testPair })).toThrow(
+      /JWT_PRIVATE_KEY.*\n.*JWT_PUBLIC_KEY/,
+    )
+    expect(validateEnv({ ...VALID_ENV, ...testPair }).NODE_ENV).toBe('development')
+  })
+
+  it('PEM с правильными границами, но битым телом отклоняется', () => {
+    const broken = '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----'
+    expect(() => validateEnv({ ...PRODUCTION_ENV, JWT_PUBLIC_KEY: broken })).toThrow(/JWT_PUBLIC_KEY/)
+  })
+
+  it('перечисляет все проблемы сразу и не печатает значения', () => {
+    const run = () => validateEnv({ ...VALID_ENV, NODE_ENV: 'production', INTERNAL_API_KEY: 'leaked-value' })
+    expect(run).toThrow(/PAYMENT_DRIVER[\s\S]*INTERNAL_API_KEY/)
+    expect(run).not.toThrow(/leaked-value/)
+  })
+
+  it('дев-набор из .env.example по-прежнему стартует в development', () => {
+    const config = validateEnv({
+      ...VALID_ENV,
+      DATABASE_URL: 'postgres://app_role:dorutj_dev_app_role_password@localhost:5432/dorutj',
+      DEV_FIXED_OTP: 'true',
+      LOG_LEVEL: 'debug',
+      PAYMENT_DRIVER: 'mock_bank',
+    })
+    expect(config.PAYMENT_DRIVER).toBe('mock_bank')
   })
 })
