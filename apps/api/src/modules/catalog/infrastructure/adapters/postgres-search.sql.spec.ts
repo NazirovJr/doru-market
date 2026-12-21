@@ -147,7 +147,7 @@ describe('buildSearchQuery — фильтры', () => {
         }),
       ),
     ).sql
-    expect(filtered).toContain('category_id"')
+    expect(filtered).toContain('category_id" IN (WITH RECURSIVE')
     expect(filtered).toContain('lower(')
     expect(filtered).toContain('is_prescription_required"')
     expect(filtered).toContain('price" >=')

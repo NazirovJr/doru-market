@@ -166,6 +166,24 @@ export class CatalogSearchController {
   }
 }
 
+const FILTER_PARAM_PREFIX = 'filters.'
+
+/**
+ * `?filters.categoryId=7` приходит от Fastify плоским ключом `'filters.categoryId'`, а схема ждёт
+ * вложенный объект — без этого шага zod молча отбрасывал ВСЕ фильтры поиска.
+ */
+function nestFilterParams(rawQuery: Record<string, unknown>): Record<string, unknown> {
+  const entries = Object.entries(rawQuery)
+  const filters = entries
+    .filter(([key]) => key.startsWith(FILTER_PARAM_PREFIX))
+    .map(([key, value]) => [key.slice(FILTER_PARAM_PREFIX.length), value] as const)
+  if (filters.length === 0) {
+    return rawQuery
+  }
+  const rest = entries.filter(([key]) => !key.startsWith(FILTER_PARAM_PREFIX))
+  return { ...Object.fromEntries(rest), filters: Object.fromEntries(filters) }
+}
+
 /**
  * `SearchQuerySchema.safeParse` + перевод ПЕРВОЙ ошибки в `ValidationError` брошенный НАПРЯМУЮ
  * (не `BadRequestException` — см. JSDoc файла). `radiusMeters` — отдельная ветка ПЕРВОЙ
@@ -173,7 +191,7 @@ export class CatalogSearchController {
  * generic ветка с `field` из пути первого issue (напр. `limit`, `text`, `filters.categoryId`).
  */
 function parseSearchQuery(rawQuery: Record<string, unknown>): SearchQueryDto {
-  const parsed = SearchQuerySchema.safeParse(rawQuery)
+  const parsed = SearchQuerySchema.safeParse(nestFilterParams(rawQuery))
   if (parsed.success) {
     assertSortRequiresGeo(parsed.data)
     return parsed.data

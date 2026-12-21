@@ -107,6 +107,20 @@ describe('CatalogSearchController.search', () => {
     expect(command.locale).toBe('tj')
   })
 
+  it('фильтры из query-строки (плоские ключи `filters.*`, как их отдаёт Fastify) доходят до use case', async () => {
+    const execute = vi.fn().mockResolvedValue(makePage([]))
+    const controller = makeController(execute)
+
+    await TenantContext.run(RESOLVED_STORE, () =>
+      controller.search({ text: '', 'filters.categoryId': '7', 'filters.inStockOnly': 'true' }, undefined),
+    )
+
+    expect(execute.mock.calls[0]?.[0]).toMatchObject({
+      text: '',
+      filters: { categoryId: 7, inStockOnly: true, openNowOnly: false, is24x7Only: false },
+    })
+  })
+
   it('AC3 (TC-CAT-077): текст без совпадений — 200 с data: [] и hasMore: false, НЕ 404', async () => {
     const execute = vi.fn().mockResolvedValue(makePage([]))
     const controller = makeController(execute)

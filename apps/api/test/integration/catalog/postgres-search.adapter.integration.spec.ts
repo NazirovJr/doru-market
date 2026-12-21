@@ -423,5 +423,36 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)(
       expect(result.items).toHaveLength(1)
       expect(result.items[0]?.cheapestOffer?.distanceMeters).toBeNull()
     })
+
+    it('SRS-CAT-023: фильтр по категории берёт и вложенные категории, соседнюю — нет', async () => {
+      const { rows } = await pool.query<{ id: number }>(
+        `INSERT INTO categories (parent_id, slug, name_tj, name_ru, name_en, commission_category, sort_order, is_active)
+       VALUES ($1, 'child', 'C', 'C', 'C', 'otc', 0, true), (NULL, 'other', 'O', 'O', 'O', 'otc', 0, true)
+       RETURNING id`,
+        [CATEGORY_ID],
+      )
+      const [childId, otherId] = rows.map((row) => row.id)
+      const own = '10000000-0000-4000-8000-000000000011'
+      const nested = '10000000-0000-4000-8000-000000000012'
+      const foreign = '10000000-0000-4000-8000-000000000013'
+      const placements = [
+        { id: own, categoryId: CATEGORY_ID },
+        { id: nested, categoryId: childId },
+        { id: foreign, categoryId: otherId },
+      ]
+      for (const { id, categoryId } of placements) {
+        await seedMedicine({ id, tradeName: `Препарат ${id}`, innName: 'X' })
+        await pool.query('UPDATE medicines SET category_id = $1 WHERE id = $2', [categoryId, id])
+        await seedOffer({ medicineId: id, priceDiram: 300 })
+      }
+
+      const result = await provider.search(
+        baseSearchQuery({
+          filters: { categoryId: CATEGORY_ID, inStockOnly: false, openNowOnly: false, is24x7Only: false },
+        }),
+      )
+
+      expect(result.items.map((item) => item.medicineId).sort()).toEqual([own, nested])
+    })
   },
 )
