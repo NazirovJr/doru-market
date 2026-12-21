@@ -46,6 +46,13 @@ const SEARCH_CACHE_TTL_MS = 30_000
 const POLL_MARGIN_MS = 5_000
 const POLL_INTERVAL_MS = 3_000
 
+// Один вход на файл: лимит OTP — 3 кода за 10 минут на номер.
+let chainAdminToken: Promise<string> | null = null
+function loginChainAdmin(): Promise<string> {
+  chainAdminToken ??= loginViaApi(SEED_USERS.pharmacyAdminOneC.phone).then((session) => session.accessToken)
+  return chainAdminToken
+}
+
 function uniqueName(label: string): string {
   return `E2E DTJ-421 ${label} ${String(Date.now())}`
 }
@@ -75,20 +82,24 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
     test.skip(adminUrlRaw === undefined, 'запускается только с E2E_ADMIN_URL=<адрес поднятого apps/admin>')
     const adminUrl = adminUrlRaw!
 
-    const licenseUrl = await uploadLicenseDocument()
-    const application = await submitPharmacyApplication({
-      chainId: SEED_CHAINS.oneC.id,
-      name: uniqueName('Test Pharmacy A'),
-      addressText: 'г. Душанбе, ул. Тестовая, 1',
-      latitude: DUSHANBE_LAT,
-      longitude: DUSHANBE_LON,
-      phone: freshPhone('001'),
-      licenseNumber: `E2E-421-A-${String(Date.now())}`,
-      licenseExpiryDate: FUTURE_LICENSE_EXPIRY,
-      pharmacistInChargeName: 'Тестов Тест Тестович',
-      licenseScanUrl: licenseUrl,
-    })
-    await submitPharmacyForReview(application.id)
+    const token = await loginChainAdmin()
+    const licenseUrl = await uploadLicenseDocument(SEED_CHAINS.oneC.id, { token })
+    const application = await submitPharmacyApplication(
+      {
+        chainId: SEED_CHAINS.oneC.id,
+        name: uniqueName('Test Pharmacy A'),
+        addressText: 'г. Душанбе, ул. Тестовая, 1',
+        latitude: DUSHANBE_LAT,
+        longitude: DUSHANBE_LON,
+        phone: freshPhone('001'),
+        licenseNumber: `E2E-421-A-${String(Date.now())}`,
+        licenseExpiryDate: FUTURE_LICENSE_EXPIRY,
+        pharmacistInChargeName: 'Тестов Тест Тестович',
+        licenseScanUrl: licenseUrl,
+      },
+      { token },
+    )
+    await submitPharmacyForReview(application.id, { token })
 
     await loginAdminUiOtp(page, adminUrl, SEED_USERS.superAdmin1.phone)
 
@@ -108,19 +119,23 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
 
   test('approving application: pending_review queue updates, medicine flips invisible→visible in search/map (single test, DoD invariant)', async () => {
     const medicine = await pickUnstockedCatalogMedicine()
+    const token = await loginChainAdmin()
 
-    const application = await submitPharmacyApplication({
-      chainId: SEED_CHAINS.oneC.id,
-      name: uniqueName('Test Pharmacy B'),
-      addressText: 'г. Душанбе, ул. Тестовая, 2',
-      latitude: DUSHANBE_LAT,
-      longitude: DUSHANBE_LON,
-      phone: freshPhone('002'),
-      licenseNumber: `E2E-421-B-${String(Date.now())}`,
-      licenseExpiryDate: FUTURE_LICENSE_EXPIRY,
-      pharmacistInChargeName: 'Вторая Тест Точка',
-    })
-    await submitPharmacyForReview(application.id)
+    const application = await submitPharmacyApplication(
+      {
+        chainId: SEED_CHAINS.oneC.id,
+        name: uniqueName('Test Pharmacy B'),
+        addressText: 'г. Душанбе, ул. Тестовая, 2',
+        latitude: DUSHANBE_LAT,
+        longitude: DUSHANBE_LON,
+        phone: freshPhone('002'),
+        licenseNumber: `E2E-421-B-${String(Date.now())}`,
+        licenseExpiryDate: FUTURE_LICENSE_EXPIRY,
+        pharmacistInChargeName: 'Вторая Тест Точка',
+      },
+      { token },
+    )
+    await submitPharmacyForReview(application.id, { token })
 
     const admin = await loginViaApi(SEED_USERS.superAdmin2.phone)
 
@@ -151,10 +166,18 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
     const foundBefore = searchBefore.find((item) => item.medicineId === medicine.medicineId)
     expect(foundBefore?.cheapestOffer?.pharmacyId).not.toBe(application.id)
 
-    const mapBefore = await getPharmacyMapPins({ lat: DUSHANBE_LAT, lon: DUSHANBE_LON, medicineId: medicine.medicineId })
+    const mapBefore = await getPharmacyMapPins({
+      lat: DUSHANBE_LAT,
+      lon: DUSHANBE_LON,
+      medicineId: medicine.medicineId,
+    })
     expect(mapBefore.some((pin) => pin.pharmacyId === application.id)).toBe(false)
 
-    const approveResponse = await approvePharmacyApplication({ token: admin.accessToken, pharmacyId: application.id, checklist: FULL_CHECKLIST })
+    const approveResponse = await approvePharmacyApplication({
+      token: admin.accessToken,
+      pharmacyId: application.id,
+      checklist: FULL_CHECKLIST,
+    })
     expect(approveResponse.status).toBe(HTTP_OK)
 
     const queueAfter = await listPendingPharmacyVerifications(admin.accessToken, 'pending_review')
@@ -172,26 +195,37 @@ test.describe('CUJ-9: модерация и онбординг аптеки (DTJ
       )
       .toBe(application.id)
 
-    const mapAfter = await getPharmacyMapPins({ lat: DUSHANBE_LAT, lon: DUSHANBE_LON, medicineId: medicine.medicineId })
+    const mapAfter = await getPharmacyMapPins({
+      lat: DUSHANBE_LAT,
+      lon: DUSHANBE_LON,
+      medicineId: medicine.medicineId,
+    })
     expect(mapAfter.some((pin) => pin.pharmacyId === application.id)).toBe(true)
   })
 
   test('non-super_admin approve attempt returns 403 INSUFFICIENT_ROLE', async () => {
-    const application = await submitPharmacyApplication({
-      chainId: SEED_CHAINS.oneC.id,
-      name: uniqueName('Test Pharmacy C RBAC'),
-      addressText: 'г. Душанбе, ул. Тестовая, 3',
-      latitude: DUSHANBE_LAT,
-      longitude: DUSHANBE_LON,
-      phone: freshPhone('004'),
-      licenseNumber: `E2E-421-C-${String(Date.now())}`,
-      licenseExpiryDate: FUTURE_LICENSE_EXPIRY,
-      pharmacistInChargeName: 'Третья Тест Точка',
-    })
+    const token = await loginChainAdmin()
+    const application = await submitPharmacyApplication(
+      {
+        chainId: SEED_CHAINS.oneC.id,
+        name: uniqueName('Test Pharmacy C RBAC'),
+        addressText: 'г. Душанбе, ул. Тестовая, 3',
+        latitude: DUSHANBE_LAT,
+        longitude: DUSHANBE_LON,
+        phone: freshPhone('004'),
+        licenseNumber: `E2E-421-C-${String(Date.now())}`,
+        licenseExpiryDate: FUTURE_LICENSE_EXPIRY,
+        pharmacistInChargeName: 'Третья Тест Точка',
+      },
+      { token },
+    )
     // Без submitForReview — RolesGuard отклоняет по роли ДО чтения статуса заявки.
 
-    const pharmacyAdmin = await loginViaApi(SEED_USERS.pharmacyAdminOneC.phone)
-    const response = await approvePharmacyApplication({ token: pharmacyAdmin.accessToken, pharmacyId: application.id, checklist: FULL_CHECKLIST })
+    const response = await approvePharmacyApplication({
+      token,
+      pharmacyId: application.id,
+      checklist: FULL_CHECKLIST,
+    })
 
     expect(response.status).toBe(HTTP_FORBIDDEN)
     expect(response.body.error?.code).toBe('INSUFFICIENT_ROLE')

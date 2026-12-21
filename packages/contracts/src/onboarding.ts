@@ -18,6 +18,9 @@ const PHONE_REGEX = /^\+992[3-9]\d{8}$/u
 
 export const PHONE_NUMBER_MESSAGE = 'Phone must be in format +992XXXXXXXXX (Tajikistan)'
 
+/** Заголовок с токеном владельца заявки: приходит в ответе на её создание и на подтверждение контактного телефона. */
+export const APPLICATION_TOKEN_HEADER = 'x-application-token'
+
 const TIN_INN_MIN = 9
 const TIN_INN_MAX = 20
 const NAME_MAX_LENGTH = 255
@@ -31,11 +34,7 @@ const LON_MAX = 180
 export const SubmitChainApplicationRequestSchema = z
   .object({
     legalEntityName: z.string().min(1).max(NAME_MAX_LENGTH),
-    tinInn: z
-      .string()
-      .min(TIN_INN_MIN)
-      .max(TIN_INN_MAX)
-      .regex(/^\d+$/u, 'tinInn must be digits only'),
+    tinInn: z.string().min(TIN_INN_MIN).max(TIN_INN_MAX).regex(/^\d+$/u, 'tinInn must be digits only'),
     legalAddress: z.string().min(1).max(ADDRESS_MAX_LENGTH).nullable().default(null),
     directorFullName: z.string().min(1).max(NAME_MAX_LENGTH),
     contactPhone: z.string().regex(PHONE_REGEX, PHONE_NUMBER_MESSAGE),
@@ -125,8 +124,9 @@ export const SubmitPharmacyApplicationRequestSchema = z
 
 export type SubmitPharmacyApplicationRequest = z.infer<typeof SubmitPharmacyApplicationRequestSchema>
 
-/** Schema для `POST /onboarding-documents` (DTJ-065) — base64 + meta. */
+/** Schema для `POST /onboarding-documents` (DTJ-065) — base64 + meta. `chainId` — заявка, к которой относится файл. */
 export const OnboardingDocumentUploadRequestSchema = z.object({
+  chainId: z.uuid(),
   base64: z.string().min(1),
   mimeType: z.string().min(1),
   fileName: z.string().min(1).max(NAME_MAX_LENGTH),

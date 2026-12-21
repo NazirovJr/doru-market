@@ -1,8 +1,9 @@
 /**
  * `LocalObjectStorageAdapter` (DTJ-065) — ЗАГЛУШКА-адаптер `ObjectStoragePort`
  * для development-среды. Сохраняет файлы в `rootDir` (ENV `LOCAL_STORAGE_DIR`, по умолчанию
- * `os.tmpdir()` — только для тестов), возвращает `file://` URL.
- * Временные ссылки — HMAC-подпись с ключом процесса (после рестарта ссылки протухают).
+ * `os.tmpdir()` — только для тестов), возвращает `storage://<bucket>/<key>`: путь на сервере наружу не выходит.
+ * Записи старых версий хранят `file://` URL, они по-прежнему открываются.
+ * Временные ссылки — HMAC-подпись; ключ приходит из модуля, поэтому ссылка работает на любой реплике и после рестарта.
  *
  * В production-сборке ЗАМЕНЯЕТСЯ MinIO/S3-адаптером (`27-module...` §11).
  */
@@ -22,7 +23,8 @@ import type {
   UploadedFile,
 } from '@/modules/onboarding/application/ports/object-storage.port.js'
 
-const FILE_URL_PREFIX = 'file://'
+const STORAGE_URL_PREFIX = 'storage://'
+const LEGACY_FILE_URL_PREFIX = 'file://'
 const MS_PER_SECOND = 1000
 const SIGNING_KEY_BYTES = 32
 const LINK_ROUTE = '/api/v1/onboarding-documents/files'
@@ -48,21 +50,27 @@ const OBJECT_KEY_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-
 
 @Injectable()
 export class LocalObjectStorageAdapter implements ObjectStoragePort {
-  private readonly signingKey = randomBytes(SIGNING_KEY_BYTES)
-
-  // Значение по умолчанию — не инжектируемый параметр (см. apps/api/AGENTS.md); в модуле адаптер собирает фабрика.
+  // Значения по умолчанию — не инжектируемые параметры (см. apps/api/AGENTS.md); в модуле адаптер собирает фабрика.
   private readonly rootDir: string
 
-  constructor(rootDir: string = tmpdir()) {
-    // Абсолютный путь: он же попадает в `file://` URL, который хранится в БД.
+  constructor(
+    rootDir: string = tmpdir(),
+    private readonly signingKey: Buffer = randomBytes(SIGNING_KEY_BYTES),
+  ) {
     this.rootDir = resolve(rootDir)
   }
 
   async upload(file: UploadFileInput, options: UploadFileOptions): Promise<UploadedFile> {
     if (file.sizeBytes > options.maxSizeBytes) {
-      throw new PayloadTooLargeException(`File too large: ${String(file.sizeBytes)} > ${String(options.maxSizeBytes)}`)
+      throw new PayloadTooLargeException(
+        `File too large: ${String(file.sizeBytes)} > ${String(options.maxSizeBytes)}`,
+      )
     }
-    if (!options.allowedMimeTypes.some((allowed) => file.mimeType === allowed || matchMimeGlob(allowed, file.mimeType))) {
+    if (
+      !options.allowedMimeTypes.some(
+        (allowed) => file.mimeType === allowed || matchMimeGlob(allowed, file.mimeType),
+      )
+    ) {
       throw new UnsupportedMediaTypeException(`MIME not allowed: ${file.mimeType}`)
     }
     const dir = join(this.rootDir, options.bucket)
@@ -70,7 +78,7 @@ export class LocalObjectStorageAdapter implements ObjectStoragePort {
     const filename = `${randomUUID()}.${EXTENSION_BY_MIME[file.mimeType] ?? FALLBACK_EXTENSION}`
     const fullPath = join(dir, filename)
     await writeFile(fullPath, file.buffer)
-    return { url: `${FILE_URL_PREFIX}${fullPath}` }
+    return { url: `${STORAGE_URL_PREFIX}${options.bucket}/${filename}` }
   }
 
   createTemporaryLink(input: TemporaryLinkInput): TemporaryLink | null {
@@ -87,7 +95,11 @@ export class LocalObjectStorageAdapter implements ObjectStoragePort {
   }
 
   async openTemporary(input: OpenTemporaryInput): Promise<OpenedObject | null> {
-    if (!OBJECT_KEY_PATTERN.test(input.key) || !Number.isFinite(input.expires) || input.expires * MS_PER_SECOND < Date.now()) {
+    if (
+      !OBJECT_KEY_PATTERN.test(input.key) ||
+      !Number.isFinite(input.expires) ||
+      input.expires * MS_PER_SECOND < Date.now()
+    ) {
       return null
     }
     const expected = Buffer.from(this.sign(input.bucket, input.key, input.expires))
@@ -105,16 +117,23 @@ export class LocalObjectStorageAdapter implements ObjectStoragePort {
 
   // storedUrl приходит от заявителя — подписываем только файлы, лежащие ровно в каталоге нашего бакета.
   private ownedKey(storedUrl: string, bucket: string): string | null {
-    if (!storedUrl.startsWith(FILE_URL_PREFIX)) {
+    const bucketPrefix = `${STORAGE_URL_PREFIX}${bucket}/`
+    if (storedUrl.startsWith(bucketPrefix)) {
+      const key = storedUrl.slice(bucketPrefix.length)
+      return OBJECT_KEY_PATTERN.test(key) ? key : null
+    }
+    if (!storedUrl.startsWith(LEGACY_FILE_URL_PREFIX)) {
       return null
     }
-    const path = storedUrl.slice(FILE_URL_PREFIX.length)
+    const path = storedUrl.slice(LEGACY_FILE_URL_PREFIX.length)
     const key = basename(path)
     return dirname(path) === join(this.rootDir, bucket) && OBJECT_KEY_PATTERN.test(key) ? key : null
   }
 
   private sign(bucket: string, key: string, expires: number): string {
-    return createHmac('sha256', this.signingKey).update(`${bucket}/${key}/${String(expires)}`).digest('hex')
+    return createHmac('sha256', this.signingKey)
+      .update(`${bucket}/${key}/${String(expires)}`)
+      .digest('hex')
   }
 }
 

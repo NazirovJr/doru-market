@@ -53,6 +53,15 @@ describe('@RateLimit', () => {
     const { keyGenerator } = readConfig({ max: 1, windowSec: WINDOW_SEC, keyBy: 'pharmacyId' })
     expect(keyGenerator(requestWithKey(header))).toBe('pharmacy:unknown')
   })
+
+  it('keyBy=ip: ключ — адрес клиента, заголовок ключа аптеки не учитывается', () => {
+    const { keyGenerator } = readConfig({ max: 1, windowSec: WINDOW_SEC, keyBy: 'ip' })
+    const request = {
+      ip: '203.0.113.7',
+      headers: { 'x-pharmacy-api-key': 'key42.secret' },
+    } as unknown as FastifyRequest
+    expect(keyGenerator(request)).toBe('ip:203.0.113.7')
+  })
 })
 
 describe('resolveRateLimit1cBatchPerMin', () => {

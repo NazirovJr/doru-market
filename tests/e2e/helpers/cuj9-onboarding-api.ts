@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 
 const DEFAULT_TEST_API_BASE_URL = 'http://localhost:3000'
-const LICENSE_PDF_PATH = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../fixtures/onboarding/license-valid.pdf')
+const LICENSE_PDF_PATH = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../fixtures/onboarding/license-valid.pdf',
+)
 
 export interface HttpOptions {
   readonly baseUrl?: string
@@ -40,15 +43,22 @@ async function call<T>(
   return { status: response.status, body: parsed as T }
 }
 
+/** Заявку и документы сети меняет только её `pharmacy_admin` или заявитель с токеном заявки — нужен `token`. */
+export interface OwnerOptions extends HttpOptions {
+  readonly token: string
+}
+
 /** POST /api/v1/onboarding-documents — загружает license-valid.pdf, возвращает URL. */
-export async function uploadLicenseDocument(options: HttpOptions = {}): Promise<string> {
+export async function uploadLicenseDocument(chainId: string, options: OwnerOptions): Promise<string> {
   const base64 = readFileSync(LICENSE_PDF_PATH).toString('base64')
   const result = await call<{ data: { url: string } }>('POST', '/api/v1/onboarding-documents', {
     ...options,
-    body: { base64, mimeType: 'application/pdf', fileName: 'license-valid.pdf' },
+    body: { chainId, base64, mimeType: 'application/pdf', fileName: 'license-valid.pdf' },
   })
   if (result.status !== 200 && result.status !== 201) {
-    throw new Error(`uploadLicenseDocument: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `uploadLicenseDocument: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data.url
 }
@@ -72,26 +82,33 @@ export interface SubmittedPharmacyApplication {
   readonly status: string
 }
 
-/** `POST /api/v1/pharmacy-accounts` (`@Public()`) — заявка попадает в `status='draft'`. */
+/** `POST /api/v1/pharmacy-accounts` — заявка попадает в `status='draft'`. */
 export async function submitPharmacyApplication(
   input: SubmitPharmacyApplicationInput,
-  options: HttpOptions = {},
+  options: OwnerOptions,
 ): Promise<SubmittedPharmacyApplication> {
   const result = await call<{ data: SubmittedPharmacyApplication }>('POST', '/api/v1/pharmacy-accounts', {
     ...options,
     body: { ...input, isOpen247: true },
   })
   if (result.status !== 200 && result.status !== 201) {
-    throw new Error(`submitPharmacyApplication: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `submitPharmacyApplication: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data
 }
 
 /** POST /api/v1/pharmacy-accounts/:id/submit — draft → pending_review. */
-export async function submitPharmacyForReview(pharmacyId: string, options: HttpOptions = {}): Promise<void> {
-  const result = await call('POST', `/api/v1/pharmacy-accounts/${pharmacyId}/submit`, { ...options, body: {} })
+export async function submitPharmacyForReview(pharmacyId: string, options: OwnerOptions): Promise<void> {
+  const result = await call('POST', `/api/v1/pharmacy-accounts/${pharmacyId}/submit`, {
+    ...options,
+    body: {},
+  })
   if (result.status !== 200 && result.status !== 201) {
-    throw new Error(`submitPharmacyForReview: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `submitPharmacyForReview: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
 }
 
@@ -113,7 +130,9 @@ export async function listPendingPharmacyVerifications(
     { ...options, token },
   )
   if (result.status !== 200) {
-    throw new Error(`listPendingPharmacyVerifications: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `listPendingPharmacyVerifications: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data.items
 }
@@ -128,7 +147,9 @@ export interface ApprovePharmacyApplicationInput {
 export async function approvePharmacyApplication(
   input: ApprovePharmacyApplicationInput,
   options: HttpOptions = {},
-): Promise<RawResponse<{ readonly data?: { readonly status: string }; readonly error?: { readonly code: string } }>> {
+): Promise<
+  RawResponse<{ readonly data?: { readonly status: string }; readonly error?: { readonly code: string } }>
+> {
   return call('POST', `/api/v1/admin/verifications/pharmacy-accounts/${input.pharmacyId}/approve`, {
     ...options,
     token: input.token,
@@ -156,7 +177,9 @@ export async function createStaffAccount(
     body: input,
   })
   if (result.status !== 200 && result.status !== 201) {
-    throw new Error(`createStaffAccount: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `createStaffAccount: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data
 }
@@ -174,13 +197,19 @@ export async function ingestInventoryRow(
   row: ManualEntryRow,
   options: HttpOptions = {},
 ): Promise<{ readonly acceptedRows: number; readonly rejectedRows: number }> {
-  const result = await call<{ data: { acceptedRows: number; rejectedRows: number } }>('POST', '/api/v1/inventory-manual-entry', {
-    ...options,
-    token,
-    body: { rows: [row] },
-  })
+  const result = await call<{ data: { acceptedRows: number; rejectedRows: number } }>(
+    'POST',
+    '/api/v1/inventory-manual-entry',
+    {
+      ...options,
+      token,
+      body: { rows: [row] },
+    },
+  )
   if (result.status !== 200) {
-    throw new Error(`ingestInventoryRow: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `ingestInventoryRow: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data
 }
@@ -196,10 +225,19 @@ interface SearchItem {
 }
 
 /** `GET /api/v1/medicines/search?text=...` — `@Public()`, без авторизации (гость/`customer`). */
-export async function searchMedicinesByText(text: string, options: HttpOptions = {}): Promise<readonly SearchItem[]> {
-  const result = await call<{ data: readonly SearchItem[] }>('GET', `/api/v1/medicines/search?text=${encodeURIComponent(text)}`, options)
+export async function searchMedicinesByText(
+  text: string,
+  options: HttpOptions = {},
+): Promise<readonly SearchItem[]> {
+  const result = await call<{ data: readonly SearchItem[] }>(
+    'GET',
+    `/api/v1/medicines/search?text=${encodeURIComponent(text)}`,
+    options,
+  )
   if (result.status !== 200) {
-    throw new Error(`searchMedicinesByText: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `searchMedicinesByText: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data
 }
@@ -209,14 +247,18 @@ const CATALOG_LIST_OFFSET = 280
 
 // offset ближе к концу общего каталога — меньше шанс коллизии с чужими фикстурами,
 // которые обычно берут медикаменты сначала списка.
-export async function pickUnstockedCatalogMedicine(options: HttpOptions = {}): Promise<CatalogMedicineSummary> {
+export async function pickUnstockedCatalogMedicine(
+  options: HttpOptions = {},
+): Promise<CatalogMedicineSummary> {
   const listResult = await call<{ data: { items: readonly CatalogMedicineSummary[] } }>(
     'GET',
     `/api/v1/medicines?limit=${String(CATALOG_LIST_LIMIT)}&offset=${String(CATALOG_LIST_OFFSET)}`,
     options,
   )
   if (listResult.status !== 200) {
-    throw new Error(`pickUnstockedCatalogMedicine: неожиданный статус ${String(listResult.status)}: ${JSON.stringify(listResult.body)}`)
+    throw new Error(
+      `pickUnstockedCatalogMedicine: неожиданный статус ${String(listResult.status)}: ${JSON.stringify(listResult.body)}`,
+    )
   }
   const candidates = listResult.body.data.items
   for (const candidate of candidates) {
@@ -226,7 +268,9 @@ export async function pickUnstockedCatalogMedicine(options: HttpOptions = {}): P
       return candidate
     }
   }
-  throw new Error('pickUnstockedCatalogMedicine: все кандидаты из окна каталога уже имеют активный оффер — расширить offset/limit')
+  throw new Error(
+    'pickUnstockedCatalogMedicine: все кандидаты из окна каталога уже имеют активный оффер — расширить offset/limit',
+  )
 }
 
 export interface MapPin {
@@ -240,12 +284,21 @@ export interface GetPharmacyMapPinsInput {
 }
 
 /** `GET /api/v1/pharmacies/map?bbox=...&medicineId=...` — `@Public()`. */
-export async function getPharmacyMapPins(input: GetPharmacyMapPinsInput, options: HttpOptions = {}): Promise<readonly MapPin[]> {
+export async function getPharmacyMapPins(
+  input: GetPharmacyMapPinsInput,
+  options: HttpOptions = {},
+): Promise<readonly MapPin[]> {
   const delta = 0.05
   const bbox = `${String(input.lon - delta)},${String(input.lat - delta)},${String(input.lon + delta)},${String(input.lat + delta)}`
-  const result = await call<{ data: readonly MapPin[] }>('GET', `/api/v1/pharmacies/map?bbox=${bbox}&medicineId=${input.medicineId}`, options)
+  const result = await call<{ data: readonly MapPin[] }>(
+    'GET',
+    `/api/v1/pharmacies/map?bbox=${bbox}&medicineId=${input.medicineId}`,
+    options,
+  )
   if (result.status !== 200) {
-    throw new Error(`getPharmacyMapPins: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`)
+    throw new Error(
+      `getPharmacyMapPins: неожиданный статус ${String(result.status)}: ${JSON.stringify(result.body)}`,
+    )
   }
   return result.body.data
 }
