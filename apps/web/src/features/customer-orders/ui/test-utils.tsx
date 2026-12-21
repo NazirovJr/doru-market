@@ -12,8 +12,14 @@ import { useAuthStore } from '@/shared/api/auth-store'
 /** Локаль по умолчанию в `LocaleProvider` — `tj`; ожидаемые подписи берём из того же словаря. */
 export const { t } = useT('tj')
 
-export function renderWithProviders(ui: ReactElement, initialEntries: readonly string[] = ['/'], path = '*'): RenderResult {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+export function renderWithProviders(
+  ui: ReactElement,
+  initialEntries: readonly string[] = ['/'],
+  path = '*',
+): RenderResult {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   return render(
     <QueryClientProvider client={queryClient}>
       <LocaleProvider>
@@ -30,13 +36,12 @@ export function renderWithProviders(ui: ReactElement, initialEntries: readonly s
 export function signIn(): void {
   useAuthStore.setState({
     accessToken: 'test-token',
-    refreshToken: 'test-refresh',
     user: { id: 'customer-1', role: 'customer', tenantId: 'tenant-1', phoneNumber: null, fullName: null },
   })
 }
 
 export function signOut(): void {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 }
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>
@@ -64,7 +69,16 @@ export function orderDetail(overrides: Partial<CustomerOrderDetailDto> = {}): Cu
     deliveryAddress: 'Душанбе, Рудаки 1',
     cancelReason: null,
     pharmacy: { id: 'ph-1', name: 'Аптека Салом', address: 'Душанбе, Сомони 5', phone: '+992900000001' },
-    items: [{ id: 'i-1', medicineId: 'm-1', medicineName: 'Парацетамол', quantity: 2, unitPriceDiram: 6_025, totalPriceDiram: 12_050 }],
+    items: [
+      {
+        id: 'i-1',
+        medicineId: 'm-1',
+        medicineName: 'Парацетамол',
+        quantity: 2,
+        unitPriceDiram: 6_025,
+        totalPriceDiram: 12_050,
+      },
+    ],
     statusHistory: [
       { status: 'confirmed', at: '2026-03-10T08:00:00.000Z' },
       { status: 'processing', at: '2026-03-10T08:10:00.000Z' },

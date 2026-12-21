@@ -20,7 +20,7 @@ function stubFetch(impl: FetchImpl): void {
 
 beforeEach(() => {
   window.localStorage.clear()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 afterEach(() => {

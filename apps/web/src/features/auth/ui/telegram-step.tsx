@@ -73,7 +73,13 @@ export const TelegramStep = ({ onSuccess }: TelegramStepProps): ReactElement => 
             // 401 INVALID_TELEGRAM_INIT_DATA / TELEGRAM_AUTH_DATE_EXPIRED,
             // 503 SERVICE_UNAVAILABLE (telegram_bot_not_configured) — общий
             // текст ошибки без раскрытия причины (security).
-            setErrorMessage(t('auth.login.telegram_auth_failed'))
+            setErrorMessage(
+              t(
+                err.code === 'ACCOUNT_BLOCKED'
+                  ? 'ux.error.account_blocked'
+                  : 'auth.login.telegram_auth_failed',
+              ),
+            )
           } else {
             setErrorMessage(t('ux.error.network_offline'))
           }

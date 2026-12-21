@@ -46,6 +46,8 @@ const HMAC_SHA256_OUTPUT_BYTES = 32
 const HEX_CHARS_PER_BYTE = 2
 const HMAC_SHA256_HEX_LENGTH = HMAC_SHA256_OUTPUT_BYTES * HEX_CHARS_PER_BYTE
 const TELEGRAM_WEBAPP_DATA_LABEL = 'WebAppData'
+/** Допустимое опережение часов Telegram относительно наших. */
+const MAX_CLOCK_SKEW_SECONDS = 60
 
 @Injectable()
 export class TelegramInitDataVerifierAdapter implements TelegramInitDataVerifierPort {
@@ -126,7 +128,7 @@ function verifySignature(botToken: string, dataCheckString: string, hash: string
   }
 }
 
-/** Шаг 7: auth_date ≤ now - maxAgeSeconds. */
+/** Шаг 7: now - maxAgeSeconds ≤ auth_date ≤ now + допуск на расхождение часов. */
 function verifyAuthDate(params: URLSearchParams, now: Date, maxAgeSeconds: number): Date {
   const authDateStr = params.get('auth_date')
   if (authDateStr === null) {
@@ -137,6 +139,10 @@ function verifyAuthDate(params: URLSearchParams, now: Date, maxAgeSeconds: numbe
     throw new InvalidTelegramInitDataError({ reason: 'invalid_auth_date' })
   }
   const nowSec = Math.floor(now.getTime() / 1000)
+  if (authDateSec - nowSec > MAX_CLOCK_SKEW_SECONDS) {
+    // Дата из будущего обходила бы окно maxAgeSeconds: такой initData не устаревал бы до неё.
+    throw new InvalidTelegramInitDataError({ reason: 'auth_date_in_future' })
+  }
   if (nowSec - authDateSec > maxAgeSeconds) {
     throw new TelegramAuthDateExpiredError({
       ageSeconds: nowSec - authDateSec,

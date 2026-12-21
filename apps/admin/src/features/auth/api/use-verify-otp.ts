@@ -9,7 +9,6 @@ interface VerifyOtpRequest {
 
 interface VerifyOtpResponse {
   readonly accessToken: string
-  readonly refreshToken: string
   readonly user: {
     readonly id: string
     readonly role: string
@@ -27,7 +26,7 @@ export function useVerifyOtp(): UseMutationResult<VerifyOtpResponse, HttpError, 
     retry: 0,
     mutationFn: async (input: VerifyOtpRequest): Promise<VerifyOtpResponse> => {
       const response = await httpPostJson<VerifyOtpResponse>('/api/v1/auth/otp/verify', input)
-      const session: AuthSession = { accessToken: response.accessToken, refreshToken: response.refreshToken, user: response.user }
+      const session: AuthSession = { accessToken: response.accessToken, user: response.user }
       useAuthStore.getState().setSession(session)
       return response
     },

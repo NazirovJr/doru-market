@@ -26,6 +26,7 @@ import {
   type UsersRepository,
 } from '@/modules/auth/application/ports/users.repository.port.js'
 import { type User } from '@/modules/auth/domain/user.js'
+import { type UnitOfWorkTx } from '@/modules/auth/application/ports/unit-of-work.port.js'
 import { type JwtClaims } from '@/modules/auth/application/ports/jwt-signer.port.js'
 import { CreateStaffAccountUseCase } from './create-staff-account.use-case.js'
 
@@ -71,7 +72,7 @@ class FakeUsersRepository implements UsersRepository {
     return existing ?? this.create(input)
   }
 
-  findActiveByPhone(_phoneNumber: string): Promise<User | null> {
+  findActiveByIdForShare(_id: string, _tx: UnitOfWorkTx): Promise<User | null> {
     throw new Error('not used in DTJ-030 tests')
   }
 

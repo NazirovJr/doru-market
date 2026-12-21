@@ -12,10 +12,7 @@
  *   6. `codeHash` в репозитории — sha256(code + otpRequestId), НЕ равен сырому коду.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import {
-  InvalidPhoneNumberFormatError,
-  OtpRequestRateLimitedError,
-} from '@dorutj/contracts'
+import { InvalidPhoneNumberFormatError, OtpRequestRateLimitedError } from '@dorutj/contracts'
 import { type Clock, type IdGenerator } from '@/shared-kernel/index.js'
 import { type UnitOfWorkTx } from '../ports/unit-of-work.port.js'
 import { RequestOtpUseCase } from './request-otp.use-case.js'
@@ -91,22 +88,18 @@ class StubOtpCodesRepository implements OtpCodesRepository {
     return Promise.resolve(record)
   }
 
-
   findById(id: string): Promise<OtpCodeRecord | null> {
     return Promise.resolve(this.rows.get(id) ?? null)
   }
-
 
   findByIdForUpdate(_tx: UnitOfWorkTx, _id: string): Promise<OtpCodeRecord | null> {
     return Promise.resolve(null)
   }
 
-   
   markConsumed(_tx: UnitOfWorkTx, _id: string, _now: Date): Promise<void> {
     return Promise.resolve()
   }
 
-   
   incrementAttempts(_tx: UnitOfWorkTx, _id: string): Promise<void> {
     return Promise.resolve()
   }
@@ -143,6 +136,12 @@ class FakeRateLimiter implements RateLimitCheckerPort {
     existing.count += 1
     return Promise.resolve({ count: existing.count, ttlSeconds: existing.ttlSeconds })
   }
+
+  release(key: string): Promise<void> {
+    const existing = this.state.get(key)
+    if (existing !== undefined) existing.count -= 1
+    return Promise.resolve()
+  }
 }
 
 /** Минимальный интерфейс конфига, нужный use case'у (узкий, чтобы не тащить весь AppConfigService). */
@@ -171,9 +170,7 @@ const TENANT = 'neutral'
 const IP = '10.0.0.1'
 const NOW = new Date('2026-08-28T10:00:00.000Z')
 
-function buildUseCase(deps: {
-  rateLimiter: FakeRateLimiter
-}): {
+function buildUseCase(deps: { rateLimiter: FakeRateLimiter }): {
   useCase: RequestOtpUseCase
   sms: StubSmsProvider
   otpCodes: StubOtpCodesRepository
@@ -225,7 +222,13 @@ describe('RequestOtpUseCase (DTJ-023, SRS-API-018/019/020/021)', () => {
   it('1b. purpose=onboarding_contact: код привязан к переданному subjectRef, те же лимиты, SMS на телефон (DTJ-064)', async () => {
     const { useCase, sms, otpCodes, rateLimiter: limiter } = buildUseCase({ rateLimiter })
     const subjectRef = `chain-1:${PHONE}`
-    await useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT, purpose: 'onboarding_contact', subjectRef })
+    await useCase.execute({
+      phone: PHONE,
+      ipAddress: IP,
+      tenantId: TENANT,
+      purpose: 'onboarding_contact',
+      subjectRef,
+    })
     expect(otpCodes.created[0]).toMatchObject({ purpose: 'onboarding_contact', subjectRef })
     expect(otpCodes.superseded).toEqual([{ subjectRef, createdBefore: 0 }])
     expect(sms.lastPhone).toBe(PHONE)
@@ -245,12 +248,10 @@ describe('RequestOtpUseCase (DTJ-023, SRS-API-018/019/020/021)', () => {
   it('3. превышение cooldown → OtpRequestRateLimitedError(scope="phone_cooldown")', async () => {
     rateLimiter.state.set(`otp_rl_test:${TENANT}:cooldown:${PHONE}`, { count: 1, ttlSeconds: 60 })
     const { useCase, sms } = buildUseCase({ rateLimiter })
-    const caught = await useCase
-      .execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT })
-      .then(
-        () => null,
-        (e: unknown) => e,
-      )
+    const caught = await useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT }).then(
+      () => null,
+      (e: unknown) => e,
+    )
     expect(caught).toBeInstanceOf(OtpRequestRateLimitedError)
     const err = caught as OtpRequestRateLimitedError
     expect(err.scope).toBe('phone_cooldown')
@@ -261,19 +262,34 @@ describe('RequestOtpUseCase (DTJ-023, SRS-API-018/019/020/021)', () => {
   it('4. превышение 10-мин лимита → OtpRequestRateLimitedError(scope="phone_10min")', async () => {
     rateLimiter.state.set(`otp_rl_test:${TENANT}:10m:${PHONE}`, { count: 3, ttlSeconds: 600 })
     const { useCase, sms } = buildUseCase({ rateLimiter })
-    await expect(
-      useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT }),
-    ).rejects.toMatchObject({ scope: 'phone_10min' })
+    await expect(useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT })).rejects.toMatchObject({
+      scope: 'phone_10min',
+    })
     expect(sms.callCount).toBe(0)
   })
 
   it('5. превышение IP-лимита → OtpRequestRateLimitedError(scope="ip_hour")', async () => {
     rateLimiter.state.set(`otp_rl_test:${TENANT}:ip1h:${IP}`, { count: 20, ttlSeconds: 3600 })
     const { useCase, sms } = buildUseCase({ rateLimiter })
-    await expect(
-      useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT }),
-    ).rejects.toMatchObject({ scope: 'ip_hour' })
+    await expect(useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT })).rejects.toMatchObject({
+      scope: 'ip_hour',
+    })
     expect(sms.callCount).toBe(0)
+  })
+
+  it('5a. отклонённые запросы не расходуют лимиты: после паузы код выдаётся, как бы часто ни нажимали', async () => {
+    const { useCase, sms } = buildUseCase({ rateLimiter })
+    const request = (): Promise<unknown> => useCase.execute({ phone: PHONE, ipAddress: IP, tenantId: TENANT })
+    await request()
+
+    const REPEATED_CLICKS = 30
+    const rejected = await Promise.allSettled(Array.from({ length: REPEATED_CLICKS }, request))
+    expect(rejected.every((attempt) => attempt.status === 'rejected')).toBe(true)
+    expect([...rateLimiter.state.values()].map((counter) => counter.count)).toEqual([1, 1, 1, 1])
+
+    rateLimiter.state.delete(`otp_rl_test:${TENANT}:cooldown:${PHONE}`)
+    await request()
+    expect(sms.callCount).toBe(2)
   })
 
   it('6. codeHash в репозитории — sha256(code + otpRequestId), не равен сырому коду', async () => {

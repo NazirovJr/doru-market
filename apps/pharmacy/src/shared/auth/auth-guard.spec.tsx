@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { useAuthStore } from '@/shared/api/auth-store'
-import { AuthGuard, hasPharmacyAccess, isPharmacyRole, PHARMACY_ALLOWED_ROLES } from '@/shared/auth/auth-guard'
+import {
+  AuthGuard,
+  hasPharmacyAccess,
+  isPharmacyRole,
+  PHARMACY_ALLOWED_ROLES,
+} from '@/shared/auth/auth-guard'
 
 /**
  * DTJ-166 тест-план: «AuthGuard редиректит неавторизованного пользователя на /login» и
@@ -11,7 +16,7 @@ import { AuthGuard, hasPharmacyAccess, isPharmacyRole, PHARMACY_ALLOWED_ROLES } 
  */
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('isPharmacyRole / PHARMACY_ALLOWED_ROLES', () => {
@@ -29,26 +34,27 @@ describe('isPharmacyRole / PHARMACY_ALLOWED_ROLES', () => {
 })
 
 describe('hasPharmacyAccess', () => {
-  it('нет ни access, ни refresh токена — доступа нет', () => {
-    expect(hasPharmacyAccess({ accessToken: null, refreshToken: null, user: null })).toBe(false)
+  it('нет ни access-токена, ни сохранённого user — доступа нет', () => {
+    expect(hasPharmacyAccess({ accessToken: null, user: null })).toBe(false)
   })
 
   it('есть accessToken, user ещё не гидратирован (null) — доступ есть (не блокируем по этой причине)', () => {
-    expect(hasPharmacyAccess({ accessToken: 'tok', refreshToken: null, user: null })).toBe(true)
+    expect(hasPharmacyAccess({ accessToken: 'tok', user: null })).toBe(true)
   })
 
   it('есть сессия и подходящая роль — доступ есть', () => {
     const user = { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null }
-    expect(hasPharmacyAccess({ accessToken: 'tok', refreshToken: null, user })).toBe(true)
+    expect(hasPharmacyAccess({ accessToken: 'tok', user })).toBe(true)
   })
 
   it('критерий приёмки 4: есть сессия, но роль customer — доступа нет', () => {
     const user = { id: 'u1', role: 'customer', tenantId: null, phoneNumber: null, fullName: null }
-    expect(hasPharmacyAccess({ accessToken: 'tok', refreshToken: 'ref', user })).toBe(false)
+    expect(hasPharmacyAccess({ accessToken: 'tok', user })).toBe(false)
   })
 
-  it('только refreshToken (access ещё не восстановлен после перезагрузки) — доступ есть', () => {
-    expect(hasPharmacyAccess({ accessToken: null, refreshToken: 'ref', user: null })).toBe(true)
+  it('только сохранённый user (access ещё не восстановлен после перезагрузки) — доступ есть', () => {
+    const user = { id: 'u1', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null }
+    expect(hasPharmacyAccess({ accessToken: null, user })).toBe(true)
   })
 })
 
@@ -77,7 +83,6 @@ describe('<AuthGuard />', () => {
   it('пропускает авторизованного пользователя с подходящей ролью', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u1', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null },
     })
 
@@ -90,7 +95,6 @@ describe('<AuthGuard />', () => {
   it('критерий приёмки 4: редиректит пользователя с ролью customer, несмотря на валидную сессию', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u1', role: 'customer', tenantId: null, phoneNumber: null, fullName: null },
     })
 

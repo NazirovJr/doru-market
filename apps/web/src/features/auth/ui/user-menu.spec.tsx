@@ -25,7 +25,7 @@ function renderMenu(): void {
 }
 
 afterEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('UserMenu', () => {
@@ -39,7 +39,6 @@ describe('UserMenu', () => {
   it('вошедший: меню содержит «Мои заказы» на /orders и закрывается по Escape', () => {
     useAuthStore.setState({
       accessToken: 'a',
-      refreshToken: 'r',
       user: { id: '1', role: 'customer', tenantId: null, phoneNumber: '+992900000000', fullName: null },
     })
     renderMenu()
@@ -55,7 +54,6 @@ describe('UserMenu', () => {
   it('«Выйти» очищает сессию и возвращает на главную', () => {
     useAuthStore.setState({
       accessToken: 'a',
-      refreshToken: 'r',
       user: { id: '1', role: 'customer', tenantId: null, phoneNumber: null, fullName: 'Алишер' },
     })
     renderMenu()

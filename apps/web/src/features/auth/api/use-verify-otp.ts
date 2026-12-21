@@ -8,13 +8,13 @@ import { useAuthStore, type AuthSession } from '@/shared/api/auth-store'
  *
  * Контракт (бэкенд DTJ-024, OtpVerifyController):
  *   - input:  `{ otpRequestId: uuid, code: string (6 цифр) }`
- *   - 200:    `{ data: { accessToken, refreshToken, user: { id, role, tenantId, phoneNumber, fullName } } }`
+ *   - 200:    `{ data: { accessToken, user: { id, role, tenantId, phoneNumber, fullName } } }`
  *   - 400:    `OTP_EXPIRED`, `OTP_MISMATCH`, `VALIDATION_ERROR` (Zod)
  *   - 423:    `OTP_LOCKED` (6-я попытка)
  *   - 500:    `INTERNAL_ERROR`
  *
- * На УСПЕХЕ вызывает `useAuthStore.setSession({ accessToken, refreshToken, user })`
- * — refresh персистится в `localStorage` (DTJ-028).
+ * На УСПЕХЕ вызывает `useAuthStore.setSession({ accessToken, user })`
+ * — refresh-токен API кладёт в HttpOnly-cookie, в ответе его нет.
  *
  * БЕЗ ретраев (`retry: 0`): verify-код заведомо не повторится успешно
  * за 1 ретрай, а rate-limit-counters на бэке уже инкрементированы.
@@ -27,7 +27,6 @@ interface VerifyOtpRequest {
 
 interface VerifyOtpResponse {
   readonly accessToken: string
-  readonly refreshToken: string
   readonly user: {
     readonly id: string
     readonly role: string
@@ -37,11 +36,7 @@ interface VerifyOtpResponse {
   }
 }
 
-export function useVerifyOtp(): UseMutationResult<
-  VerifyOtpResponse,
-  HttpError,
-  VerifyOtpRequest
-> {
+export function useVerifyOtp(): UseMutationResult<VerifyOtpResponse, HttpError, VerifyOtpRequest> {
   return useMutation<VerifyOtpResponse, HttpError, VerifyOtpRequest>({
     mutationKey: ['auth', 'verify-otp'],
     retry: 0,
@@ -49,7 +44,6 @@ export function useVerifyOtp(): UseMutationResult<
       const response = await httpPostJson<VerifyOtpResponse>('/api/v1/auth/otp/verify', input)
       const session: AuthSession = {
         accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
         user: response.user,
       }
       useAuthStore.getState().setSession(session)

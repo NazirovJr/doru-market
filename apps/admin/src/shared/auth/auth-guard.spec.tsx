@@ -7,7 +7,7 @@ import { useAuthStore } from './auth-store'
 import { ADMIN_ALLOWED_ROLES, AuthGuard, hasAdminAccess, isAdminRole } from './auth-guard'
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('isAdminRole / ADMIN_ALLOWED_ROLES', () => {
@@ -27,17 +27,17 @@ describe('isAdminRole / ADMIN_ALLOWED_ROLES', () => {
 
 describe('hasAdminAccess', () => {
   it('нет ни access, ни refresh токена — доступа нет', () => {
-    expect(hasAdminAccess({ accessToken: null, refreshToken: null, user: null })).toBe(false)
+    expect(hasAdminAccess({ accessToken: null, user: null })).toBe(false)
   })
 
   it('есть сессия и подходящая роль — доступ есть', () => {
     const user = { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null }
-    expect(hasAdminAccess({ accessToken: 'tok', refreshToken: null, user })).toBe(true)
+    expect(hasAdminAccess({ accessToken: 'tok', user })).toBe(true)
   })
 
   it('критерий приёмки 4: есть сессия, но роль pharmacist — доступа нет', () => {
     const user = { id: 'u1', role: 'pharmacist', tenantId: null, phoneNumber: null, fullName: null }
-    expect(hasAdminAccess({ accessToken: 'tok', refreshToken: 'ref', user })).toBe(false)
+    expect(hasAdminAccess({ accessToken: 'tok', user })).toBe(false)
   })
 })
 
@@ -67,7 +67,6 @@ describe('<AuthGuard />', () => {
   it('пропускает авторизованного пользователя с подходящей ролью', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u1', role: 'super_admin', tenantId: null, phoneNumber: null, fullName: null },
     })
 
@@ -80,7 +79,6 @@ describe('<AuthGuard />', () => {
   it('критерий приёмки 4: пользователю с ролью pharmacist раздел не открывается — экран «нет доступа» с выходом', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u1', role: 'pharmacist', tenantId: null, phoneNumber: null, fullName: null },
     })
 

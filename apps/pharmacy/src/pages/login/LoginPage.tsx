@@ -6,6 +6,7 @@ import { useLocale } from '@/shared/config/locale-provider'
 import { PhoneStep } from '@/features/auth/ui/phone-step'
 import { CodeStep } from '@/features/auth/ui/code-step'
 import { useAuthStore } from '@/shared/api/auth-store'
+import { logout } from '@/shared/api/http-client'
 import { isPharmacyRole } from '@/shared/auth/auth-guard'
 import { initialState, loginFlowReducer } from '@/features/auth/model/login-flow.model'
 
@@ -19,9 +20,8 @@ import { initialState, loginFlowReducer } from '@/features/auth/model/login-flow
  *
  * Критерий приёмки 4 (DTJ-166): `customer`/`courier` технически проходят OTP-verify (эндпоинт
  * роле-агностичен, см. `use-verify-otp.ts`), но здесь, СРАЗУ после успеха и ДО навигации на `/`
- * (очередь заказов, DTJ-310), проверяется `user.role`. Неподходящая роль → сессия немедленно очищается
- * (`useAuthStore.clear()` — нет смысла держать в localStorage валидный refresh-токен для
- * кабинета, куда этой роли нет доступа), пользователь возвращается на шаг «телефон» с понятным
+ * (очередь заказов, DTJ-310), проверяется `user.role`. Неподходящая роль → сессия немедленно закрывается
+ * (`logout()` — нет смысла держать живую сессию для кабинета, куда этой роли нет доступа), пользователь возвращается на шаг «телефон» с понятным
  * сообщением, БЕЗ навигации. `shared/auth/auth-guard.tsx` — вторая линия защиты (defense-in-depth)
  * на случай прямого перехода по URL с уже сохранённой (чужой) сессией.
  */
@@ -41,7 +41,7 @@ const LoginPage = (): ReactElement => {
     // use-verify-otp уже положил session в стор; здесь — только проверка роли (критерий приёмки 4).
     const user = useAuthStore.getState().user
     if (user !== null && !isPharmacyRole(user.role)) {
-      useAuthStore.getState().clear()
+      logout()
       setAccessDeniedMessage(t('auth.login.pharmacy_role_denied'))
       dispatch({ type: 'goBackToPhone' })
       return

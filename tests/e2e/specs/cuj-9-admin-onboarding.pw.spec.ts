@@ -57,7 +57,7 @@ function uniqueName(label: string): string {
   return `E2E DTJ-421 ${label} ${String(Date.now())}`
 }
 
-// accessToken не персистится в localStorage (только refreshToken/user) — сессию нельзя
+// accessToken не персистится в localStorage (только user; refresh-токен в HttpOnly-cookie) — сессию нельзя
 // подложить в обход формы, только реальный UI OTP-вход.
 async function loginAdminUiOtp(page: Page, adminUrl: string, phone: string): Promise<void> {
   await page.goto(`${adminUrl}/login`)

@@ -19,6 +19,7 @@ import { Inject, Injectable } from '@nestjs/common'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { type DrizzleDb, DRIZZLE_DB } from '@/infrastructure/database/drizzle.provider.js'
 import { authSessions, type AuthSessionRow } from '@/db/schema/auth-sessions.js'
+import { users } from '@/db/schema/users.js'
 import {
   AUTH_SESSIONS_REPOSITORY,
   type AuthSessionsRepository,
@@ -101,21 +102,24 @@ export class DrizzleAuthSessionsRepository implements AuthSessionsRepository {
   /**
    * Атомарная refresh-rotation (DTJ-025 §2.6): `UPDATE previous SET
    * rotated_at/last_seen_at` + `INSERT` новой строки с тем же `family_id`.
-   * Оба запроса — на `tx`, полученном из `uow.run` (одна транзакция).
+   * Оба запроса — на `tx`, полученном из `uow.run` (одна транзакция). Условие по
+   * `rotated_at`/`revoked_at` в самом UPDATE: из параллельных ротаций одного токена проходит одна.
    */
   async revokeCurrentAndCreateNext(
     tx: UnitOfWorkTx,
     previousId: string,
     input: RotateAuthSessionInput,
-  ): Promise<AuthSession> {
+  ): Promise<AuthSession | null> {
     const client = resolveDrizzleClient(this.db, tx)
     const updatedPrevious = await client
       .update(authSessions)
       .set({ rotatedAt: input.now, lastSeenAt: input.now })
-      .where(eq(authSessions.id, previousId))
+      .where(
+        and(eq(authSessions.id, previousId), isNull(authSessions.rotatedAt), isNull(authSessions.revokedAt)),
+      )
       .returning({ id: authSessions.id })
     if (updatedPrevious[0] === undefined) {
-      throw new Error(`AuthSession not found: ${previousId} (DTJ-025 revokeCurrentAndCreateNext)`)
+      return null
     }
     const inserted = await client
       .insert(authSessions)
@@ -143,10 +147,12 @@ export class DrizzleAuthSessionsRepository implements AuthSessionsRepository {
   async revokeAllByFamilyId(input: {
     tx: UnitOfWorkTx
     familyId: string
+    userId: string
     reason: RevokeReason
     now: Date
   }): Promise<number> {
     const client = resolveDrizzleClient(this.db, input.tx)
+    await this.lockUser(client, input.userId)
     const rows = await client
       .update(authSessions)
       .set({ revokedAt: input.now, revokeReason: input.reason })
@@ -180,6 +186,7 @@ export class DrizzleAuthSessionsRepository implements AuthSessionsRepository {
     now: Date
   }): Promise<number> {
     const client = resolveDrizzleClient(this.db, input.tx)
+    await this.lockUser(client, input.userId)
     const rows = await client
       .update(authSessions)
       .set({ revokedAt: input.now, revokeReason: input.reason })
@@ -187,6 +194,15 @@ export class DrizzleAuthSessionsRepository implements AuthSessionsRepository {
       .returning({ id: authSessions.id })
     await this.statusCache.markRevoked(rows.map((row) => row.id))
     return rows.length
+  }
+
+  /**
+   * Массовый отзыв и выпуск сессий одного пользователя идут по очереди: выпуск держит `FOR SHARE`
+   * (`UsersRepository.findActiveByIdForShare`). Без этого UPDATE не увидел бы сессию, вставленную ещё
+   * не закоммиченной ротацией, и она пережила бы отзыв. `NO KEY` не мешает проверкам внешних ключей.
+   */
+  private async lockUser(client: DrizzleDb, userId: string): Promise<void> {
+    await client.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update')
   }
 }
 

@@ -46,7 +46,9 @@ function routeFetch(manualEntryResponse: () => Response): FetchImpl {
 }
 
 function renderForm(): void {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
     <LocaleProvider>
       <QueryClientProvider client={queryClient}>
@@ -62,7 +64,9 @@ async function selectMedicine(): Promise<void> {
   const input = screen.getByTestId('medicine-autocomplete-input')
   fireEvent.focus(input)
   fireEvent.change(input, { target: { value: 'цитра' } })
-  await waitFor(() => { expect(screen.getByTestId('medicine-autocomplete-option')).toBeInTheDocument() })
+  await waitFor(() => {
+    expect(screen.getByTestId('medicine-autocomplete-option')).toBeInTheDocument()
+  })
   fireEvent.mouseDown(screen.getByTestId('medicine-autocomplete-option'))
 }
 
@@ -74,12 +78,15 @@ function fillValidRow(): void {
 
 beforeEach(() => {
   // Сценарии этого файла — про валидацию формы, не про ролевой доступ (см. отдельный describe ниже) — pharmacy_admin имеет право сохранять (DTJ-433).
-  useAuthStore.setState({ accessToken: 'tok', refreshToken: 'ref', user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null } })
+  useAuthStore.setState({
+    accessToken: 'tok',
+    user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null },
+  })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 /** DTJ-167 тест-план: «PointEditForm блокирует отправку при невалидной форме» (критерий приёмки 3). */
@@ -108,7 +115,11 @@ describe('<PointEditForm /> (DTJ-167)', () => {
 
   it('happy path: выбор медикамента + валидные поля → POST resolved:true-строкой, Toast успеха, форма очищается (критерий приёмки 2)', async () => {
     const fetchMock = stubFetch(
-      routeFetch(() => jsonResponse({ data: { batchId: 'b-1', status: 'completed', acceptedRows: 1, rejectedRows: 0, errors: [] } })),
+      routeFetch(() =>
+        jsonResponse({
+          data: { batchId: 'b-1', status: 'completed', acceptedRows: 1, rejectedRows: 0, errors: [] },
+        }),
+      ),
     )
     renderForm()
     await selectMedicine()
@@ -117,7 +128,9 @@ describe('<PointEditForm /> (DTJ-167)', () => {
     expect(screen.getByTestId('point-edit-submit')).not.toHaveAttribute('aria-disabled')
     fireEvent.click(screen.getByTestId('point-edit-submit'))
 
-    await waitFor(() => { expect(screen.getByRole('status')).toHaveTextContent('Мондагӣ навсозӣ шуд') })
+    await waitFor(() => {
+      expect(screen.getByRole('status')).toHaveTextContent('Мондагӣ навсозӣ шуд')
+    })
 
     const submitCall = fetchMock.mock.calls.find(([url]) => url.includes('/inventory-manual-entry'))
     const [, init] = submitCall as [string, RequestInit]
@@ -131,14 +144,23 @@ describe('<PointEditForm /> (DTJ-167)', () => {
   })
 
   it('403 INSUFFICIENT_ROLE — понятное сообщение, не сырой JSON (критерий приёмки 4)', async () => {
-    stubFetch(routeFetch(() => jsonResponse({ error: { code: 'INSUFFICIENT_ROLE', message: 'role pharmacist is not in [...]' } }, 403)))
+    stubFetch(
+      routeFetch(() =>
+        jsonResponse(
+          { error: { code: 'INSUFFICIENT_ROLE', message: 'role pharmacist is not in [...]' } },
+          403,
+        ),
+      ),
+    )
     renderForm()
     await selectMedicine()
     fillValidRow()
 
     fireEvent.click(screen.getByTestId('point-edit-submit'))
 
-    await waitFor(() => { expect(screen.getByRole('alert')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument()
+    })
     expect(screen.getByRole('alert')).not.toHaveTextContent('INSUFFICIENT_ROLE')
     expect(screen.getByRole('alert')).not.toHaveTextContent('{')
   })
@@ -153,7 +175,10 @@ describe('<PointEditForm /> (DTJ-167)', () => {
 /** DTJ-433 foundIssue: API (inventory-manual-entry.controller.ts) разрешает сохранение только pharmacy_admin/super_admin — pharmacist получал бы 403. */
 describe('<PointEditForm /> — сохранение недоступно роли pharmacist (DTJ-433)', () => {
   it('pharmacist: кнопка «Сохранить» скрыта, показана подсказка, поля недоступны для ввода', () => {
-    useAuthStore.setState({ accessToken: 'tok', refreshToken: 'ref', user: { id: 'u2', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null } })
+    useAuthStore.setState({
+      accessToken: 'tok',
+      user: { id: 'u2', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null },
+    })
     renderForm()
 
     expect(screen.queryByTestId('point-edit-submit')).not.toBeInTheDocument()

@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { ErrorCode } from './errors.js'
 import {
   AmbiguousDateFormatError,
+  AccountBlockedError,
   AutomaticReactivationForbiddenError,
   BusinessRuleViolationError,
   CashAmountMismatchError,
@@ -163,6 +164,7 @@ const EXPECTED_CONCRETE_CLASSES: ReadonlySet<string> = new Set<string>([
   'RefreshTokenReuseDetectedError',
   'TokenInvalidatedError',
   'ForbiddenError',
+  'AccountBlockedError',
   'InvalidTelegramInitDataError',
   'TelegramAuthDateExpiredError',
   'TelegramBotNotConfiguredError',
@@ -256,6 +258,7 @@ const CASES: readonly (readonly [() => DomainError, ErrorCode])[] = [
   [() => new RefreshTokenReuseDetectedError(), ErrorCode.REFRESH_TOKEN_REUSE_DETECTED],
   [() => new TokenInvalidatedError(), ErrorCode.TOKEN_INVALID],
   [() => new ForbiddenError(), ErrorCode.FORBIDDEN],
+  [() => new AccountBlockedError(), ErrorCode.ACCOUNT_BLOCKED],
   [() => new InvalidTelegramInitDataError(), ErrorCode.INVALID_TELEGRAM_INIT_DATA],
   [() => new TelegramAuthDateExpiredError(), ErrorCode.TELEGRAM_AUTH_DATE_EXPIRED],
   [() => new TelegramBotNotConfiguredError(), ErrorCode.SERVICE_UNAVAILABLE],
@@ -295,7 +298,10 @@ const CASES: readonly (readonly [() => DomainError, ErrorCode])[] = [
   // Support — модуль support (EP-14, DTJ-282, SRS-ADM-076).
   [() => new TicketNotFoundError('ticket-1'), ErrorCode.TICKET_NOT_FOUND],
   [() => new TicketAlreadyTerminalError('ticket-1'), ErrorCode.TICKET_ALREADY_TERMINAL],
-  [() => new InvalidTicketStatusTransitionError('ticket-1', 'closed', 'open'), ErrorCode.INVALID_TICKET_STATUS_TRANSITION],
+  [
+    () => new InvalidTicketStatusTransitionError('ticket-1', 'closed', 'open'),
+    ErrorCode.INVALID_TICKET_STATUS_TRANSITION,
+  ],
 ]
 
 describe('domain-errors — иерархия 1:1 с 10-domain-model.md', () => {

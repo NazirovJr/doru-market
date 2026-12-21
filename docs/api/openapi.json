@@ -866,6 +866,18 @@
         }
       }
     },
+    "/api/v1/auth/browser/logout": {
+      "post": {
+        "tags": [
+          "BrowserLogoutController"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/_test/last-otp": {
       "get": {
         "tags": [
