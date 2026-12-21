@@ -60,7 +60,14 @@ describe('useSearchResults (DTJ-193)', () => {
   })
 
   it('2. успешная первая страница — items заполнены, isDegraded=false', async () => {
-    stubFetch(() => Promise.resolve(jsonResponse({ data: [resultItem('m1')], meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } } })))
+    stubFetch(() =>
+      Promise.resolve(
+        jsonResponse({
+          data: [resultItem('m1')],
+          meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } },
+        }),
+      ),
+    )
 
     const { result } = renderHook(() => useSearchResults('аспирин'), { wrapper })
 
@@ -75,11 +82,17 @@ describe('useSearchResults (DTJ-193)', () => {
     const fetchMock = stubFetch((url) => {
       if (url.includes('cursor=page-2')) {
         return Promise.resolve(
-          jsonResponse({ data: [resultItem('m2')], meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } } }),
+          jsonResponse({
+            data: [resultItem('m2')],
+            meta: { pagination: { nextCursor: null, hasMore: false, limit: 20 } },
+          }),
         )
       }
       return Promise.resolve(
-        jsonResponse({ data: [resultItem('m1')], meta: { pagination: { nextCursor: 'page-2', hasMore: true, limit: 20 } } }),
+        jsonResponse({
+          data: [resultItem('m1')],
+          meta: { pagination: { nextCursor: 'page-2', hasMore: true, limit: 20 } },
+        }),
       )
     })
 
@@ -96,7 +109,11 @@ describe('useSearchResults (DTJ-193)', () => {
       expect(result.current.items).toHaveLength(2)
     })
     expect(result.current.hasNextPage).toBe(false)
-    expect(fetchMock.mock.calls.some(([url]) => url.startsWith(`${searchUrl}?text=`) && url.includes('cursor=page-2'))).toBe(true)
+    expect(
+      fetchMock.mock.calls.some(
+        ([url]) => url.startsWith(`${searchUrl}?text=`) && url.includes('cursor=page-2'),
+      ),
+    ).toBe(true)
   })
 
   it('4. сетевая/сервисная ошибка (не 503) — error установлен, isDegraded=false', async () => {
@@ -111,7 +128,11 @@ describe('useSearchResults (DTJ-193)', () => {
   })
 
   it('5. деградация поиска (SRS-CAT-075) — HTTP 503 распознан как isDegraded, а не как generic error', async () => {
-    stubFetch(() => Promise.resolve(jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 503)))
+    stubFetch(() =>
+      Promise.resolve(
+        jsonResponse({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error' } }, 503),
+      ),
+    )
 
     const { result } = renderHook(() => useSearchResults('аспирин'), { wrapper })
 

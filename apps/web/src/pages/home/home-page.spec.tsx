@@ -60,7 +60,9 @@ describe('HomePage (DTJ-192, SRS-CAT-001)', () => {
     expect(home.querySelector('h1')).not.toBeNull()
     const quick = screen.getByTestId('home-quick-map')
     expect(searchBar.compareDocumentPosition(quick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(home.querySelector('h1')?.compareDocumentPosition(searchBar)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(home.querySelector('h1')?.compareDocumentPosition(searchBar)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('быстрые ссылки ведут на карту, поддержку и заявку аптеки', () => {

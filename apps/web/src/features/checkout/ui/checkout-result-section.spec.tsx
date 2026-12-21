@@ -17,11 +17,28 @@ const PHARMACY_NAMES = new Map<string, string | null>([
 describe('CheckoutResultSection (DTJ-235, AC2)', () => {
   it('1. частичный успех — оформленные заказы И провалившиеся группы видны ОДНОВРЕМЕННО', () => {
     const result: CreateOrderResponse = {
-      orders: [{ orderId: 'order-1', orderNumber: 'A-1001', pharmacyId: 'p1', status: 'confirmed', totalAmountDiram: 5000, paymentPending: false }],
+      orders: [
+        {
+          orderId: 'order-1',
+          orderNumber: 'A-1001',
+          pharmacyId: 'p1',
+          status: 'confirmed',
+          totalAmountDiram: 5000,
+          paymentPending: false,
+        },
+      ],
       failedGroups: [{ pharmacyId: 'p2', reason: ErrorCode.INSUFFICIENT_STOCK }],
       excludedItems: [],
     }
-    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={vi.fn()} t={t} />)
+    render(
+      <CheckoutResultSection
+        result={result}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={vi.fn()}
+        t={t}
+      />,
+    )
 
     expect(screen.getAllByTestId('checkout-result-order')).toHaveLength(1)
     expect(screen.getByText('Аптека Салом')).toBeInTheDocument()
@@ -35,7 +52,15 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
       failedGroups: [{ pharmacyId: 'p1', reason: ErrorCode.PRICE_OR_STOCK_CHANGED }],
       excludedItems: [],
     }
-    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={vi.fn()} t={t} />)
+    render(
+      <CheckoutResultSection
+        result={result}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={vi.fn()}
+        t={t}
+      />,
+    )
     expect(screen.queryByTestId('checkout-result-order')).not.toBeInTheDocument()
     expect(screen.getAllByTestId('checkout-result-failed-group')).toHaveLength(1)
   })
@@ -49,7 +74,15 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
       ],
       excludedItems: [],
     }
-    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={vi.fn()} t={t} />)
+    render(
+      <CheckoutResultSection
+        result={result}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={vi.fn()}
+        t={t}
+      />,
+    )
     expect(screen.getByText(/цена или наличие/i)).toBeInTheDocument()
     expect(screen.getByText(/специальному учёту/i)).toBeInTheDocument()
   })
@@ -60,14 +93,30 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
       failedGroups: [{ pharmacyId: 'p1', reason: 'SOME_UNKNOWN_CODE' }],
       excludedItems: [],
     }
-    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={vi.fn()} t={t} />)
+    render(
+      <CheckoutResultSection
+        result={result}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={vi.fn()}
+        t={t}
+      />,
+    )
     expect(screen.getByText(/не удалось оформить заказ для этой аптеки/i)).toBeInTheDocument()
   })
 
   it('5. кнопка «Продолжить покупки» зовёт onContinue', () => {
     const onContinue = vi.fn()
     const result: CreateOrderResponse = { orders: [], failedGroups: [], excludedItems: [] }
-    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={onContinue} t={t} />)
+    render(
+      <CheckoutResultSection
+        result={result}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={onContinue}
+        t={t}
+      />,
+    )
     fireEvent.click(screen.getByTestId('checkout-result-continue'))
     expect(onContinue).toHaveBeenCalledTimes(1)
   })
@@ -75,11 +124,29 @@ describe('CheckoutResultSection (DTJ-235, AC2)', () => {
   it('6. onViewOrder → кнопка «Открыть заказ» зовёт его с id заказа', () => {
     const onViewOrder = vi.fn()
     const result: CreateOrderResponse = {
-      orders: [{ orderId: 'order-1', orderNumber: 'A-1001', pharmacyId: 'p1', status: 'confirmed', totalAmountDiram: 5000, paymentPending: false }],
+      orders: [
+        {
+          orderId: 'order-1',
+          orderNumber: 'A-1001',
+          pharmacyId: 'p1',
+          status: 'confirmed',
+          totalAmountDiram: 5000,
+          paymentPending: false,
+        },
+      ],
       failedGroups: [],
       excludedItems: [],
     }
-    render(<CheckoutResultSection result={result} pharmacyNameById={PHARMACY_NAMES} locale="ru" onContinue={vi.fn()} onViewOrder={onViewOrder} t={t} />)
+    render(
+      <CheckoutResultSection
+        result={result}
+        pharmacyNameById={PHARMACY_NAMES}
+        locale="ru"
+        onContinue={vi.fn()}
+        onViewOrder={onViewOrder}
+        t={t}
+      />,
+    )
     fireEvent.click(screen.getByTestId('checkout-result-view-order'))
     expect(onViewOrder).toHaveBeenCalledWith('order-1')
   })

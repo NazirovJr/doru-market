@@ -106,7 +106,10 @@ describe('buildSearchQuery — sort (тикет п.3: bypass композитн�
 describe('buildSearchQuery — фильтры', () => {
   it('inStockOnly=true → INNER JOIN aggregated (не LEFT), медикамент без офферов исчезает (SRS-CAT-045)', () => {
     const { sql: text } = renderSql(
-      buildSearchQuery({ kind: 'text', text: 'x' }, baseParams({ filters: { ...BASE_FILTERS, inStockOnly: true } })),
+      buildSearchQuery(
+        { kind: 'text', text: 'x' },
+        baseParams({ filters: { ...BASE_FILTERS, inStockOnly: true } }),
+      ),
     )
     expect(text).toMatch(/(?<!LEFT )JOIN aggregated a ON a\.medicine_id = c\.id/)
   })
@@ -118,7 +121,10 @@ describe('buildSearchQuery — фильтры', () => {
 
   it('geo передан → гаверсинус-выражение и радиус-условие присутствуют, geo НЕ передан → их нет', () => {
     const withGeo = renderSql(
-      buildSearchQuery({ kind: 'text', text: 'x' }, baseParams({ geo: { lat: 38.5, lon: 68.7, radiusMeters: 5000 } })),
+      buildSearchQuery(
+        { kind: 'text', text: 'x' },
+        baseParams({ geo: { lat: 38.5, lon: 68.7, radiusMeters: 5000 } }),
+      ),
     ).sql
     const withoutGeo = renderSql(buildSearchQuery({ kind: 'text', text: 'x' }, baseParams())).sql
     expect(withGeo).toContain('asin(sqrt(')

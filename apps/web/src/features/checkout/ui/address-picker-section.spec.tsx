@@ -46,7 +46,9 @@ describe('AddressPickerSection (DTJ-235)', () => {
   it('3. ввод текста адреса вызывает onAddressTextChange', () => {
     const onAddressTextChange = vi.fn()
     render(<AddressPickerSection {...baseProps({ onAddressTextChange })} />)
-    fireEvent.change(screen.getByTestId('checkout-address-text-input'), { target: { value: 'ул. Рудаки, 12' } })
+    fireEvent.change(screen.getByTestId('checkout-address-text-input'), {
+      target: { value: 'ул. Рудаки, 12' },
+    })
     expect(onAddressTextChange).toHaveBeenCalledWith('ул. Рудаки, 12')
   })
 

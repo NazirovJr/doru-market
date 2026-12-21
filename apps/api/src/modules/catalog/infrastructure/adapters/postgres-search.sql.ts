@@ -84,8 +84,7 @@ export interface SearchFiltersParams {
 }
 
 export type SearchCandidatesMode =
-  | { readonly kind: 'text'; readonly text: string }
-  | { readonly kind: 'browsing' }
+  { readonly kind: 'text'; readonly text: string } | { readonly kind: 'browsing' }
 
 export interface SearchQueryParams {
   readonly tenantId: string
@@ -225,7 +224,10 @@ function buildOffersFilterFragment(params: SearchQueryParams): SQL {
 // ─── Текстовая релевантность (SRS-CAT-019) ─────────────────────────────────────────────
 
 /** `clamp((similarity - floor) / range, 0, 1)` — SRS-CAT-019 п.3. */
-function trigramRelevanceExpr(column: typeof medicines.tradeName | typeof medicines.innName, text: string): SQL {
+function trigramRelevanceExpr(
+  column: typeof medicines.tradeName | typeof medicines.innName,
+  text: string,
+): SQL {
   return sql`LEAST(GREATEST((similarity(${column}, ${text}) - ${TRIGRAM_SIMILARITY_FLOOR}::real) / ${TRIGRAM_SIMILARITY_RANGE}::real, ${RELEVANCE_FLOOR}::real), ${RELEVANCE_CEILING}::real)`
 }
 
@@ -368,7 +370,10 @@ export function buildSearchQuery(mode: SearchCandidatesMode, params: SearchQuery
 }
 
 /** `searchByBarcode()` — точное совпадение, максимум одна запись (`barcode` уникален), без пагинации. */
-export function buildBarcodeSearchQuery(barcode: string, params: Omit<SearchQueryParams, 'sort' | 'limit' | 'offset'>): SQL {
+export function buildBarcodeSearchQuery(
+  barcode: string,
+  params: Omit<SearchQueryParams, 'sort' | 'limit' | 'offset'>,
+): SQL {
   return sql`
     WITH candidates AS (${buildBarcodeCandidatesQuery(barcode)}),
     ${buildOffersCte({ ...params, sort: 'relevance', limit: BARCODE_RESULT_LIMIT, offset: 0 })},

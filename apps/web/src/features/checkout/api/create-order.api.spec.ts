@@ -34,7 +34,9 @@ afterEach(() => {
 describe('createOrder (DTJ-235)', () => {
   it('1. POST /api/v1/orders с заголовком Idempotency-Key и JSON-телом = input', async () => {
     const fetchMock = stubFetch(() =>
-      Promise.resolve(new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 })),
+      Promise.resolve(
+        new Response(JSON.stringify({ data: { orders: [], failedGroups: [] } }), { status: 200 }),
+      ),
     )
     await createOrder(INPUT, IDEMPOTENCY_KEY)
 
@@ -55,7 +57,14 @@ describe('createOrder (DTJ-235)', () => {
           JSON.stringify({
             data: {
               orders: [
-                { orderId: 'order-1', orderNumber: 'A-1', pharmacyId: 'pharm-1', status: 'confirmed', totalAmountDiram: 5000, paymentPending: false },
+                {
+                  orderId: 'order-1',
+                  orderNumber: 'A-1',
+                  pharmacyId: 'pharm-1',
+                  status: 'confirmed',
+                  totalAmountDiram: 5000,
+                  paymentPending: false,
+                },
               ],
               failedGroups: [{ pharmacyId: 'pharm-2', reason: 'INSUFFICIENT_STOCK' }],
             },
@@ -78,7 +87,9 @@ describe('createOrder (DTJ-235)', () => {
     stubFetch(() =>
       Promise.resolve(
         new Response(
-          JSON.stringify({ data: { orders: [], failedGroups: [{ pharmacyId: 'pharm-1', reason: 'PRICE_OR_STOCK_CHANGED' }] } }),
+          JSON.stringify({
+            data: { orders: [], failedGroups: [{ pharmacyId: 'pharm-1', reason: 'PRICE_OR_STOCK_CHANGED' }] },
+          }),
           { status: 200 },
         ),
       ),
@@ -92,16 +103,22 @@ describe('createOrder (DTJ-235)', () => {
   it('4. 400 IDEMPOTENCY_KEY_REQUIRED — бросает HttpError с этим кодом (сервер отвечает без заголовка, дефект вызывающего кода)', async () => {
     stubFetch(() =>
       Promise.resolve(
-        new Response(JSON.stringify({ error: { code: 'IDEMPOTENCY_KEY_REQUIRED', message: 'x' } }), { status: 400 }),
+        new Response(JSON.stringify({ error: { code: 'IDEMPOTENCY_KEY_REQUIRED', message: 'x' } }), {
+          status: 400,
+        }),
       ),
     )
-    await expect(createOrder(INPUT, IDEMPOTENCY_KEY)).rejects.toMatchObject({ code: 'IDEMPOTENCY_KEY_REQUIRED' })
+    await expect(createOrder(INPUT, IDEMPOTENCY_KEY)).rejects.toMatchObject({
+      code: 'IDEMPOTENCY_KEY_REQUIRED',
+    })
   })
 
   it('5. 409 IDEMPOTENCY_KEY_CONFLICT (параллельный дубль с тем же ключом) — HttpError, не тихо проглатывается', async () => {
     stubFetch(() =>
       Promise.resolve(
-        new Response(JSON.stringify({ error: { code: 'IDEMPOTENCY_KEY_CONFLICT', message: 'x' } }), { status: 409 }),
+        new Response(JSON.stringify({ error: { code: 'IDEMPOTENCY_KEY_CONFLICT', message: 'x' } }), {
+          status: 409,
+        }),
       ),
     )
     const error: unknown = await createOrder(INPUT, IDEMPOTENCY_KEY).catch((e: unknown) => e)

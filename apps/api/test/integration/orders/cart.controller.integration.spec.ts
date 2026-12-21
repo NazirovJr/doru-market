@@ -116,10 +116,10 @@ describe.skipIf(!postgresAvailable)('CartController — Supertest integration (D
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: TEST_DATABASE_URL })
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [
-      GUEST_TENANT_ID,
-      'test-orders-guest',
-    ])
+    await pool.query(
+      `INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+      [GUEST_TENANT_ID, 'test-orders-guest'],
+    )
     const id = randomUUID()
     await pool.query(
       `INSERT INTO pharmacies (id, name, address_text, latitude, longitude, phone)
@@ -224,7 +224,9 @@ describe.skipIf(!postgresAvailable)('CartController — Supertest integration (D
   })
 
   it('POST /api/v1/cart/items — 201, тело — созданная строка', async () => {
-    const res = await request(httpServer).post('/api/v1/cart/items').send({ medicineId, pharmacyId, quantity: 3 })
+    const res = await request(httpServer)
+      .post('/api/v1/cart/items')
+      .send({ medicineId, pharmacyId, quantity: 3 })
 
     expect(res.status).toBe(201)
     const body = res.body as SuccessBody<{ id: string; medicineId: string; quantity: number }>
@@ -238,10 +240,10 @@ describe.skipIf(!postgresAvailable)('CartController — Supertest integration (D
     const secondMedicineId = await seedMedicine('none')
     await seedInventory(pharmacyId, secondMedicineId)
     const substanceId = randomUUID()
-    await pool.query(
-      `INSERT INTO substances (id, inn_name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`,
-      [substanceId, `Ibuprofen-DTJ234-${substanceId}`],
-    )
+    await pool.query(`INSERT INTO substances (id, inn_name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING`, [
+      substanceId,
+      `Ibuprofen-DTJ234-${substanceId}`,
+    ])
     await pool.query(
       `INSERT INTO medicine_substances (medicine_id, substance_id, strength_value, strength_unit)
        VALUES ($1, $3, 200, 'mg'), ($2, $3, 200, 'mg')`,
@@ -329,7 +331,9 @@ describe.skipIf(!postgresAvailable)('CartController — Supertest integration (D
     const token = created.headers['x-cart-session-token']!
     const itemId = (created.body as SuccessBody<{ id: string }>).data.id
 
-    const res = await request(httpServer).delete(`/api/v1/cart/items/${itemId}`).set('X-Cart-Session-Token', token)
+    const res = await request(httpServer)
+      .delete(`/api/v1/cart/items/${itemId}`)
+      .set('X-Cart-Session-Token', token)
 
     expect(res.status).toBe(204)
   })

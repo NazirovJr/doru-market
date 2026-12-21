@@ -47,7 +47,11 @@ describe('AnalogCard (DTJ-104)', () => {
 
   it('3. TC-CAT-016: смешанный список — Rx-бейдж присутствует ТОЛЬКО у Rx-карточки, не у обеих', () => {
     const otcItem = buildItem({ medicineId: 'otc-id', isPrescriptionRequired: false })
-    const rxItem = buildItem({ medicineId: 'rx-id', isPrescriptionRequired: true, manufacturerName: 'Завод №2' })
+    const rxItem = buildItem({
+      medicineId: 'rx-id',
+      isPrescriptionRequired: true,
+      manufacturerName: 'Завод №2',
+    })
 
     renderCards([otcItem, rxItem])
 

@@ -86,10 +86,20 @@ import { TenantId } from '@/modules/tenancy/index.js'
 import { GeoPoint } from '@/shared-kernel/index.js'
 import { SearchMedicinesUseCase } from '@/modules/catalog/application/use-cases/search-medicines.use-case.js'
 import { SuggestMedicinesUseCase } from '@/modules/catalog/application/use-cases/suggest-medicines.use-case.js'
-import type { SearchFilters, SearchQuery } from '@/modules/catalog/application/search/ports/search-provider.port.js'
-import { toSearchResultPageItems, toSuggestResponseDto, type SuggestResponseItemDto } from '../mappers/search-result.mapper.js'
+import type {
+  SearchFilters,
+  SearchQuery,
+} from '@/modules/catalog/application/search/ports/search-provider.port.js'
+import {
+  toSearchResultPageItems,
+  toSuggestResponseDto,
+  type SuggestResponseItemDto,
+} from '../mappers/search-result.mapper.js'
 import { SearchServiceUnavailableError } from '../errors/search-service-unavailable.error.js'
-import { MedicineSuggestQuerySchema, type MedicineSuggestQueryDto } from '../dto/medicine-suggest-query.dto.js'
+import {
+  MedicineSuggestQuerySchema,
+  type MedicineSuggestQueryDto,
+} from '../dto/medicine-suggest-query.dto.js'
 
 /** `SRS-CAT-008`/`MedicinesController.getById` — тот же дефолт локали для всего каталога. */
 const SUPPORTED_LOCALE_VALUES = ['tj', 'ru', 'en'] as const
@@ -142,7 +152,9 @@ export class CatalogSearchController {
   }
 
   @Get('suggest')
-  async suggest(@Query() rawQuery: Record<string, unknown>): Promise<SuccessEnvelope<readonly SuggestResponseItemDto[]>> {
+  async suggest(
+    @Query() rawQuery: Record<string, unknown>,
+  ): Promise<SuccessEnvelope<readonly SuggestResponseItemDto[]>> {
     const query = parseSuggestQuery(rawQuery)
     const tenantId = resolveTenantId()
     const items = await this.suggestMedicines.execute({
@@ -211,7 +223,9 @@ function toPortSearchFilters(filters: SearchQueryDto['filters']): SearchFilters 
     ...(filters.priceMinDiram === undefined ? {} : { priceMinDiram: filters.priceMinDiram }),
     ...(filters.priceMaxDiram === undefined ? {} : { priceMaxDiram: filters.priceMaxDiram }),
     ...(filters.manufacturerName === undefined ? {} : { manufacturerName: filters.manufacturerName }),
-    ...(filters.isPrescriptionRequired === undefined ? {} : { isPrescriptionRequired: filters.isPrescriptionRequired }),
+    ...(filters.isPrescriptionRequired === undefined
+      ? {}
+      : { isPrescriptionRequired: filters.isPrescriptionRequired }),
   }
 }
 

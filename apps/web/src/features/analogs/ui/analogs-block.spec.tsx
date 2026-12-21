@@ -73,14 +73,24 @@ describe('AnalogsBlock (DTJ-104)', () => {
     const data = buildData({
       titleKey: 'catalog.analogs.title_savings',
       savingsDiram: 6500,
-      items: [{ medicineId: 'a1', tradeName: 'Аналог', manufacturerName: 'Завод', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'Аналог',
+          manufacturerName: 'Завод',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
     renderBlock()
 
     await waitFor(() => {
-      expect(screen.getByTestId('analogs-savings-banner')).toHaveTextContent(`${formatMoney(6500, 'tj')} сарфа кунед`)
+      expect(screen.getByTestId('analogs-savings-banner')).toHaveTextContent(
+        `${formatMoney(6500, 'tj')} сарфа кунед`,
+      )
     })
   })
 
@@ -88,7 +98,15 @@ describe('AnalogsBlock (DTJ-104)', () => {
     const data = buildData({
       titleKey: 'catalog.analogs.title_neutral',
       savingsDiram: null,
-      items: [{ medicineId: 'a1', tradeName: 'Аналог', manufacturerName: 'Завод', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'Аналог',
+          manufacturerName: 'Завод',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
@@ -107,7 +125,15 @@ describe('AnalogsBlock (DTJ-104)', () => {
       titleKey: 'catalog.analogs.title_savings',
       savingsDiram: 6500,
       disclaimer: 'ДИСКЛЕЙМЕР-А',
-      items: [{ medicineId: 'a1', tradeName: 'X', manufacturerName: 'Y', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'X',
+          manufacturerName: 'Y',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
@@ -124,7 +150,15 @@ describe('AnalogsBlock (DTJ-104)', () => {
       titleKey: 'catalog.analogs.title_neutral',
       savingsDiram: null,
       disclaimer: 'ДИСКЛЕЙМЕР-Б',
-      items: [{ medicineId: 'a1', tradeName: 'X', manufacturerName: 'Y', cheapestOffer: rxOffer, isPrescriptionRequired: false }],
+      items: [
+        {
+          medicineId: 'a1',
+          tradeName: 'X',
+          manufacturerName: 'Y',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+      ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
@@ -137,7 +171,12 @@ describe('AnalogsBlock (DTJ-104)', () => {
   })
 
   it('3c. TC-CAT-015 (расширено указанием CTO): дисклеймер в DOM даже при ПУСТОМ items — блок не скрывается целиком', async () => {
-    const data = buildData({ titleKey: 'catalog.analogs.title_neutral', savingsDiram: null, disclaimer: 'ДИСКЛЕЙМЕР-В', items: [] })
+    const data = buildData({
+      titleKey: 'catalog.analogs.title_neutral',
+      savingsDiram: null,
+      disclaimer: 'ДИСКЛЕЙМЕР-В',
+      items: [],
+    })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))
 
     renderBlock()
@@ -154,8 +193,20 @@ describe('AnalogsBlock (DTJ-104)', () => {
       titleKey: 'catalog.analogs.title_neutral',
       savingsDiram: null,
       items: [
-        { medicineId: 'otc-1', tradeName: 'OTC-товар', manufacturerName: 'Завод А', cheapestOffer: rxOffer, isPrescriptionRequired: false },
-        { medicineId: 'rx-1', tradeName: 'Rx-товар', manufacturerName: 'Завод Б', cheapestOffer: rxOffer, isPrescriptionRequired: true },
+        {
+          medicineId: 'otc-1',
+          tradeName: 'OTC-товар',
+          manufacturerName: 'Завод А',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: false,
+        },
+        {
+          medicineId: 'rx-1',
+          tradeName: 'Rx-товар',
+          manufacturerName: 'Завод Б',
+          cheapestOffer: rxOffer,
+          isPrescriptionRequired: true,
+        },
       ],
     })
     stubFetch(() => Promise.resolve(jsonResponse({ data })))

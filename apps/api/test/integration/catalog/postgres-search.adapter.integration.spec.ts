@@ -121,57 +121,56 @@ function baseSearchQuery(overrides: Partial<SearchQuery> = {}): SearchQuery {
   }
 }
 
-describe.skipIf(!postgresAvailable || !migratorAvailable)('PostgresSearchProvider.search() — integration (DTJ-185)', () => {
-  let pool: Pool
-  let db: NodePgDatabase
-  let migratorPool: Pool
-  let provider: PostgresSearchProvider
+describe.skipIf(!postgresAvailable || !migratorAvailable)(
+  'PostgresSearchProvider.search() — integration (DTJ-185)',
+  () => {
+    let pool: Pool
+    let db: NodePgDatabase
+    let migratorPool: Pool
+    let provider: PostgresSearchProvider
 
-  beforeAll(async () => {
-    pool = new Pool({ connectionString: TEST_DATABASE_URL })
-    db = drizzle(pool)
-    migratorPool = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
-    // DDL — под ролью-владельцем `dorutj_migrator` (см. блок «ИСПРАВЛЕНО» в шапке файла).
-    await migrate(drizzle(migratorPool), { migrationsFolder: MIGRATIONS_DIR })
-    const logger = pino({ enabled: false })
-    provider = new PostgresSearchProvider(
-      db,
-      logger,
-      { now: () => new Date() },
-      { searchQueryTimeoutMs: 2_000 } as ConstructorParameters<typeof PostgresSearchProvider>[3],
-    )
-  })
+    beforeAll(async () => {
+      pool = new Pool({ connectionString: TEST_DATABASE_URL })
+      db = drizzle(pool)
+      migratorPool = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
+      // DDL — под ролью-владельцем `dorutj_migrator` (см. блок «ИСПРАВЛЕНО» в шапке файла).
+      await migrate(drizzle(migratorPool), { migrationsFolder: MIGRATIONS_DIR })
+      const logger = pino({ enabled: false })
+      provider = new PostgresSearchProvider(db, logger, { now: () => new Date() }, {
+        searchQueryTimeoutMs: 2_000,
+      } as ConstructorParameters<typeof PostgresSearchProvider>[3])
+    })
 
-  afterAll(async () => {
-    await migratorPool.end().catch(() => undefined)
-    await pool.end().catch(() => undefined)
-  })
+    afterAll(async () => {
+      await migratorPool.end().catch(() => undefined)
+      await pool.end().catch(() => undefined)
+    })
 
-  async function truncateAll(): Promise<void> {
-    // `RESTART IDENTITY` требует владения соответствующими sequence — `test` им не владеет
-    // (см. блок «ИСПРАВЛЕНО» в шапке файла) — под `migratorPool`, как и остальной DDL/admin-DML.
-    await migratorPool.query(
-      'TRUNCATE pharmacy_reliability_scores, pharmacy_inventory, pharmacies, pharmacy_chains, tenants, medicine_substances, medicines, categories RESTART IDENTITY CASCADE',
-    )
-  }
+    async function truncateAll(): Promise<void> {
+      // `RESTART IDENTITY` требует владения соответствующими sequence — `test` им не владеет
+      // (см. блок «ИСПРАВЛЕНО» в шапке файла) — под `migratorPool`, как и остальной DDL/admin-DML.
+      await migratorPool.query(
+        'TRUNCATE pharmacy_reliability_scores, pharmacy_inventory, pharmacies, pharmacy_chains, tenants, medicine_substances, medicines, categories RESTART IDENTITY CASCADE',
+      )
+    }
 
-  async function seedBaseFixtures(): Promise<void> {
-    await pool.query(
-      `INSERT INTO categories (slug, name_tj, name_ru, name_en, commission_category, sort_order, is_active)
+    async function seedBaseFixtures(): Promise<void> {
+      await pool.query(
+        `INSERT INTO categories (slug, name_tj, name_ru, name_en, commission_category, sort_order, is_active)
        VALUES ('root', 'Корень', 'Root', 'Root', 'otc', 0, true)`,
-    )
-    // Ж13: `TRUNCATE ... tenants ... CASCADE` в truncateAll() сносит и `tenant_settings`
-    // (FK на tenants.id) — восстанавливаем ОБЕ строки, иначе `tenantFromDb` считает
-    // нейтрального тенанта неконсистентным (null) и ЛЮБОЙ анонимный запрос к общей БД
-    // после этого файла получает 500 «neutral tenant not configured». Значения — 1:1 из
-    // `migrations/0021_seed_neutral_tenant.sql`, тем же id, чтобы не конфликтовать с ней.
-    await pool.query(
-      `INSERT INTO tenants (id, slug, is_neutral, courier_sourcing_mode, custom_domain_status)
+      )
+      // Ж13: `TRUNCATE ... tenants ... CASCADE` в truncateAll() сносит и `tenant_settings`
+      // (FK на tenants.id) — восстанавливаем ОБЕ строки, иначе `tenantFromDb` считает
+      // нейтрального тенанта неконсистентным (null) и ЛЮБОЙ анонимный запрос к общей БД
+      // после этого файла получает 500 «neutral tenant not configured». Значения — 1:1 из
+      // `migrations/0021_seed_neutral_tenant.sql`, тем же id, чтобы не конфликтовать с ней.
+      await pool.query(
+        `INSERT INTO tenants (id, slug, is_neutral, courier_sourcing_mode, custom_domain_status)
        VALUES ($1, 'neutral', true, 'platform_pool', 'none')`,
-      [NEUTRAL_TENANT_ID],
-    )
-    await pool.query(
-      `INSERT INTO tenant_settings (
+        [NEUTRAL_TENANT_ID],
+      )
+      await pool.query(
+        `INSERT INTO tenant_settings (
          tenant_id, brand_name, brand_palette, default_locale,
          cod_limit_diram, hold_period_days, pickup_sla_minutes, pickup_sla_buffer_minutes,
          delivery_sla_city_minutes, delivery_sla_remote_minutes, dispute_window_hours,
@@ -198,221 +197,231 @@ describe.skipIf(!postgresAvailable || !migratorAvailable)('PostgresSearchProvide
          240, 1440, 24,
          5, 30
        )`,
-      [NEUTRAL_TENANT_ID],
-    )
-    await pool.query(
-      `INSERT INTO pharmacy_chains (id, name, legal_entity_name, tin_inn, status, tenant_id)
+        [NEUTRAL_TENANT_ID],
+      )
+      await pool.query(
+        `INSERT INTO pharmacy_chains (id, name, legal_entity_name, tin_inn, status, tenant_id)
        VALUES ($1, 'Сеть 1', 'ООО Сеть 1', '000000001', 'active', NULL)`,
-      [CHAIN_ID],
-    )
-    await pool.query(
-      `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone, status)
+        [CHAIN_ID],
+      )
+      await pool.query(
+        `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone, status)
        VALUES ($1, $2, 'Аптека 1', 'ул. Тестовая 1', $3, $4, '+992900000000', 'active')`,
-      [PHARMACY_ID, CHAIN_ID, CENTER.lat, CENTER.lon],
-    )
-  }
+        [PHARMACY_ID, CHAIN_ID, CENTER.lat, CENTER.lon],
+      )
+    }
 
-  beforeEach(async () => {
-    await truncateAll()
-    await seedBaseFixtures()
-  })
+    beforeEach(async () => {
+      await truncateAll()
+      await seedBaseFixtures()
+    })
 
-  interface SeedMedicineInput {
-    readonly id: string
-    readonly tradeName: string
-    readonly innName: string
-    readonly barcode?: string | null
-    readonly controlCategory?: 'none' | 'potent' | 'psychotropic' | 'narcotic'
-    readonly isPublished?: boolean
-  }
+    interface SeedMedicineInput {
+      readonly id: string
+      readonly tradeName: string
+      readonly innName: string
+      readonly barcode?: string | null
+      readonly controlCategory?: 'none' | 'potent' | 'psychotropic' | 'narcotic'
+      readonly isPublished?: boolean
+    }
 
-  async function seedMedicine(input: SeedMedicineInput): Promise<void> {
-    const controlCategory = input.controlCategory ?? 'none'
-    const isPrescriptionRequired = controlCategory !== 'none'
-    await pool.query(
-      `INSERT INTO medicines
+    async function seedMedicine(input: SeedMedicineInput): Promise<void> {
+      const controlCategory = input.controlCategory ?? 'none'
+      const isPrescriptionRequired = controlCategory !== 'none'
+      await pool.query(
+        `INSERT INTO medicines
          (id, trade_name, inn_name, barcode, category_id, dosage_form, dosage_form_class, dosage_strength,
           manufacturer_country, manufacturer_name, is_prescription_required, control_category,
           is_published, requires_cold_chain, is_globally_identifiable_by_barcode)
        VALUES ($1, $2, $3, $4, $5, 'таблетки', 'tablet', '500 мг', 'Tajikistan', 'Test Pharma', $6, $7, $8, false, true)`,
-      [
-        input.id,
-        input.tradeName,
-        input.innName,
-        input.barcode ?? null,
-        CATEGORY_ID,
-        isPrescriptionRequired,
-        controlCategory,
-        input.isPublished ?? true,
-      ],
-    )
-  }
-
-  interface SeedOfferInput {
-    readonly medicineId: string
-    readonly pharmacyId?: string
-    readonly priceDiram: number
-    readonly quantity?: number
-  }
-
-  async function seedOffer(input: SeedOfferInput): Promise<void> {
-    await pool.query(
-      `INSERT INTO pharmacy_inventory (pharmacy_id, medicine_id, price, quantity, expires_at)
-       VALUES ($1, $2, $3, $4, CURRENT_DATE + INTERVAL '1 year')`,
-      [input.pharmacyId ?? PHARMACY_ID, input.medicineId, input.priceDiram, input.quantity ?? 10],
-    )
-  }
-
-  async function seedReliability(pharmacyId: string, score: number): Promise<void> {
-    await pool.query(
-      `INSERT INTO pharmacy_reliability_scores (pharmacy_id, score) VALUES ($1, $2)
-       ON CONFLICT (pharmacy_id) DO UPDATE SET score = EXCLUDED.score`,
-      [pharmacyId, score],
-    )
-  }
-
-  it('AC1/TC-CAT-002/SRS-CAT-020: опечатка «цытрамон» находит «Цитрамон», finalScore по формуле ранжирования из живой similarity', async () => {
-    const medicineId = '10000000-0000-4000-8000-000000000001'
-    const cheapestPharmacyId = PHARMACY_ID
-    // AC1 дословно: «4 аптеки в радиусе на 800 м» — offersCountInRadius=4 обязано насытить
-    // availability до 1.0 (AVAILABILITY_SATURATION_OFFERS=3). Прежняя фикстура создавала РОВНО
-    // ОДИН оффер — дефект фикстуры (availability=1/3), а не кода ранжирования (разбор CTO).
-    const extraPharmacyIds = [
-      '00000000-0000-4000-8000-000000000010',
-      '00000000-0000-4000-8000-000000000011',
-      '00000000-0000-4000-8000-000000000012',
-    ]
-    await seedMedicine({ id: medicineId, tradeName: 'Цитрамон', innName: 'Ацетилсалициловая кислота' })
-
-    // Все 4 аптеки — в той же геоточке, что и исходная CENTER-аптека (~800м от geo-запроса ниже),
-    // поэтому nearestOfferDistanceMeters (MIN по всем офферам) остаётся 800м независимо от того,
-    // сколько их — proximityScore не меняется добавлением дополнительных аптек.
-    for (const pharmacyId of extraPharmacyIds) {
-      await pool.query(
-        `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone, status)
-         VALUES ($1, $2, 'Аптека доп.', 'ул. Тестовая доп.', $3, $4, '+992900000001', 'active')`,
-        [pharmacyId, CHAIN_ID, CENTER.lat, CENTER.lon],
+        [
+          input.id,
+          input.tradeName,
+          input.innName,
+          input.barcode ?? null,
+          CATEGORY_ID,
+          isPrescriptionRequired,
+          controlCategory,
+          input.isPublished ?? true,
+        ],
       )
     }
 
-    // AC1: цена самого дешёвого оффера — 12.00 TJS (1200 диram), reliability его аптеки — 4.2/5.
-    // У трёх дополнительных аптек цена заведомо выше 1200, чтобы ARRAY_AGG(... ORDER BY price ASC)
-    // однозначно (без гонки на равных ценах) выбрал cheapestPharmacyId «самым дешёвым» оффером.
-    await seedOffer({ medicineId, pharmacyId: cheapestPharmacyId, priceDiram: 1200 })
-    await seedReliability(cheapestPharmacyId, 4.2)
-    for (const pharmacyId of extraPharmacyIds) {
-      await seedOffer({ medicineId, pharmacyId, priceDiram: 1500 })
+    interface SeedOfferInput {
+      readonly medicineId: string
+      readonly pharmacyId?: string
+      readonly priceDiram: number
+      readonly quantity?: number
     }
 
-    const geo = GeoPoint.create(CENTER.lat + 0.0072, CENTER.lon) // ~800м к северу
-    if (!geo.ok) throw new Error('fixture GeoPoint invalid')
+    async function seedOffer(input: SeedOfferInput): Promise<void> {
+      await pool.query(
+        `INSERT INTO pharmacy_inventory (pharmacy_id, medicine_id, price, quantity, expires_at)
+       VALUES ($1, $2, $3, $4, CURRENT_DATE + INTERVAL '1 year')`,
+        [input.pharmacyId ?? PHARMACY_ID, input.medicineId, input.priceDiram, input.quantity ?? 10],
+      )
+    }
 
-    // Живая similarity ИЗ ЭТОЙ ЖЕ БД (см. JSDoc файла — версия pg_trgm меняет это число, спека
-    // приводит его лишь как иллюстрацию формулы). Тест считает ожидаемый finalScore из НЕЁ, а не
-    // из литерала спецификации.
-    const similarityProbe = await pool.query<{ sim: number }>(
-      `SELECT similarity('Цитрамон', 'цытрамон')::real AS sim`,
-    )
-    const similarity = similarityProbe.rows[0]?.sim
-    if (similarity === undefined) throw new Error('similarity probe returned no rows')
+    async function seedReliability(pharmacyId: string, score: number): Promise<void> {
+      await pool.query(
+        `INSERT INTO pharmacy_reliability_scores (pharmacy_id, score) VALUES ($1, $2)
+       ON CONFLICT (pharmacy_id) DO UPDATE SET score = EXCLUDED.score`,
+        [pharmacyId, score],
+      )
+    }
 
-    // SRS-CAT-019 п.3: clamp((similarity - floor) / (1 - floor), 0, 1). AC1 «без tsvector-хита» —
-    // весовые CASE-компоненты (A/C) не срабатывают, textRelevance определяется триграммой trade_name.
-    const textRelevance = Math.min(
-      Math.max((similarity - TRIGRAM_SIMILARITY_FLOOR) / (1 - TRIGRAM_SIMILARITY_FLOOR), 0),
-      1,
-    )
-    const availability = Math.min(4 / AVAILABILITY_SATURATION_OFFERS, 1) // AC1: 4 аптеки → насыщение
-    const proximity = 1 - Math.min(800 / 5000, 1) // AC1: 800м из радиуса 5000м
-    const price = 1 // единственный медикамент на странице → вырожденный случай computePriceScore
-    const reliability = 4.2 / RELIABILITY_SCALE_MAX // AC1: reliability самой дешёвой аптеки
+    it('AC1/TC-CAT-002/SRS-CAT-020: опечатка «цытрамон» находит «Цитрамон», finalScore по формуле ранжирования из живой similarity', async () => {
+      const medicineId = '10000000-0000-4000-8000-000000000001'
+      const cheapestPharmacyId = PHARMACY_ID
+      // AC1 дословно: «4 аптеки в радиусе на 800 м» — offersCountInRadius=4 обязано насытить
+      // availability до 1.0 (AVAILABILITY_SATURATION_OFFERS=3). Прежняя фикстура создавала РОВНО
+      // ОДИН оффер — дефект фикстуры (availability=1/3), а не кода ранжирования (разбор CTO).
+      const extraPharmacyIds = [
+        '00000000-0000-4000-8000-000000000010',
+        '00000000-0000-4000-8000-000000000011',
+        '00000000-0000-4000-8000-000000000012',
+      ]
+      await seedMedicine({ id: medicineId, tradeName: 'Цитрамон', innName: 'Ацетилсалициловая кислота' })
 
-    const expectedFinalScore =
-      RANKING_WEIGHT_TEXT * textRelevance +
-      RANKING_WEIGHT_AVAILABILITY * availability +
-      RANKING_WEIGHT_PROXIMITY * proximity +
-      RANKING_WEIGHT_PRICE * price +
-      RANKING_WEIGHT_RELIABILITY * reliability
+      // Все 4 аптеки — в той же геоточке, что и исходная CENTER-аптека (~800м от geo-запроса ниже),
+      // поэтому nearestOfferDistanceMeters (MIN по всем офферам) остаётся 800м независимо от того,
+      // сколько их — proximityScore не меняется добавлением дополнительных аптек.
+      for (const pharmacyId of extraPharmacyIds) {
+        await pool.query(
+          `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone, status)
+         VALUES ($1, $2, 'Аптека доп.', 'ул. Тестовая доп.', $3, $4, '+992900000001', 'active')`,
+          [pharmacyId, CHAIN_ID, CENTER.lat, CENTER.lon],
+        )
+      }
 
-    const result = await provider.search(
-      baseSearchQuery({ text: 'цытрамон', geo: geo.value, radiusMeters: 5000 }),
-    )
+      // AC1: цена самого дешёвого оффера — 12.00 TJS (1200 диram), reliability его аптеки — 4.2/5.
+      // У трёх дополнительных аптек цена заведомо выше 1200, чтобы ARRAY_AGG(... ORDER BY price ASC)
+      // однозначно (без гонки на равных ценах) выбрал cheapestPharmacyId «самым дешёвым» оффером.
+      await seedOffer({ medicineId, pharmacyId: cheapestPharmacyId, priceDiram: 1200 })
+      await seedReliability(cheapestPharmacyId, 4.2)
+      for (const pharmacyId of extraPharmacyIds) {
+        await seedOffer({ medicineId, pharmacyId, priceDiram: 1500 })
+      }
 
-    expect(result.items).toHaveLength(1)
-    expect(result.items[0]?.tradeName).toBe('Цитрамон')
-    expect(result.items[0]?.relevanceScore).toBeCloseTo(expectedFinalScore, 3)
-  })
+      const geo = GeoPoint.create(CENTER.lat + 0.0072, CENTER.lon) // ~800м к северу
+      if (!geo.ok) throw new Error('fixture GeoPoint invalid')
 
-  it('AC2/TC-CAT-005: 13-значный штрихкод, НЕ существующий в medicines.barcode → data:[], без текстового фолбэка', async () => {
-    // Медикамент с ПОХОЖИМ текстом существует — если бы фолбэк на текстовый поиск сработал,
-    // тест поймал бы это как ложный положительный результат.
-    await seedMedicine({ id: '10000000-0000-4000-8000-000000000002', tradeName: '4870123456789', innName: 'X' })
+      // Живая similarity ИЗ ЭТОЙ ЖЕ БД (см. JSDoc файла — версия pg_trgm меняет это число, спека
+      // приводит его лишь как иллюстрацию формулы). Тест считает ожидаемый finalScore из НЕЁ, а не
+      // из литерала спецификации.
+      const similarityProbe = await pool.query<{ sim: number }>(
+        `SELECT similarity('Цитрамон', 'цытрамон')::real AS sim`,
+      )
+      const similarity = similarityProbe.rows[0]?.sim
+      if (similarity === undefined) throw new Error('similarity probe returned no rows')
 
-    const result = await provider.search(baseSearchQuery({ text: '9999999999999' }))
+      // SRS-CAT-019 п.3: clamp((similarity - floor) / (1 - floor), 0, 1). AC1 «без tsvector-хита» —
+      // весовые CASE-компоненты (A/C) не срабатывают, textRelevance определяется триграммой trade_name.
+      const textRelevance = Math.min(
+        Math.max((similarity - TRIGRAM_SIMILARITY_FLOOR) / (1 - TRIGRAM_SIMILARITY_FLOOR), 0),
+        1,
+      )
+      const availability = Math.min(4 / AVAILABILITY_SATURATION_OFFERS, 1) // AC1: 4 аптеки → насыщение
+      const proximity = 1 - Math.min(800 / 5000, 1) // AC1: 800м из радиуса 5000м
+      const price = 1 // единственный медикамент на странице → вырожденный случай computePriceScore
+      const reliability = 4.2 / RELIABILITY_SCALE_MAX // AC1: reliability самой дешёвой аптеки
 
-    expect(result).toEqual({ items: [], nextCursor: null, hasMore: false })
-  })
+      const expectedFinalScore =
+        RANKING_WEIGHT_TEXT * textRelevance +
+        RANKING_WEIGHT_AVAILABILITY * availability +
+        RANKING_WEIGHT_PROXIMITY * proximity +
+        RANKING_WEIGHT_PRICE * price +
+        RANKING_WEIGHT_RELIABILITY * reliability
 
-  it('TC-CAT-004: точный штрихкод найден через searchByBarcode()', async () => {
-    const medicineId = '10000000-0000-4000-8000-000000000003'
-    const barcode = '4870123456780'
-    await seedMedicine({ id: medicineId, tradeName: 'Штрих-товар', innName: 'X', barcode })
-    await seedOffer({ medicineId, priceDiram: 500 })
+      const result = await provider.search(
+        baseSearchQuery({ text: 'цытрамон', geo: geo.value, radiusMeters: 5000 }),
+      )
 
-    const result = await provider.searchByBarcode(barcode, TenantId.from(NEUTRAL_TENANT_ID))
+      expect(result.items).toHaveLength(1)
+      expect(result.items[0]?.tradeName).toBe('Цитрамон')
+      expect(result.items[0]?.relevanceScore).toBeCloseTo(expectedFinalScore, 3)
+    })
 
-    expect(result.items).toHaveLength(1)
-    expect(result.items[0]?.medicineId).toBe(medicineId)
-  })
+    it('AC2/TC-CAT-005: 13-значный штрихкод, НЕ существующий в medicines.barcode → data:[], без текстового фолбэка', async () => {
+      // Медикамент с ПОХОЖИМ текстом существует — если бы фолбэк на текстовый поиск сработал,
+      // тест поймал бы это как ложный положительный результат.
+      await seedMedicine({
+        id: '10000000-0000-4000-8000-000000000002',
+        tradeName: '4870123456789',
+        innName: 'X',
+      })
 
-  it('AC3/SRS-CAT-055: control_category=narcotic исключён из результатов ни при каких условиях', async () => {
-    const medicineId = '10000000-0000-4000-8000-000000000004'
-    await seedMedicine({ id: medicineId, tradeName: 'Морфин', innName: 'Морфин', controlCategory: 'narcotic' })
-    await seedOffer({ medicineId, priceDiram: 1000 })
+      const result = await provider.search(baseSearchQuery({ text: '9999999999999' }))
 
-    const result = await provider.search(baseSearchQuery({ text: 'морфин' }))
+      expect(result).toEqual({ items: [], nextCursor: null, hasMore: false })
+    })
 
-    expect(result.items).toHaveLength(0)
-  })
+    it('TC-CAT-004: точный штрихкод найден через searchByBarcode()', async () => {
+      const medicineId = '10000000-0000-4000-8000-000000000003'
+      const barcode = '4870123456780'
+      await seedMedicine({ id: medicineId, tradeName: 'Штрих-товар', innName: 'X', barcode })
+      await seedOffer({ medicineId, priceDiram: 500 })
 
-  it('AC5/TC-CAT-019: pharmacy_chains.status=suspended для единственной несущей товар сети → товар НЕ в результатах', async () => {
-    const medicineId = '10000000-0000-4000-8000-000000000005'
-    await seedMedicine({ id: medicineId, tradeName: 'Суспендин', innName: 'X' })
-    await seedOffer({ medicineId, priceDiram: 800 })
-    await pool.query(`UPDATE pharmacy_chains SET status = 'suspended' WHERE id = $1`, [CHAIN_ID])
+      const result = await provider.searchByBarcode(barcode, TenantId.from(NEUTRAL_TENANT_ID))
 
-    const result = await provider.search(baseSearchQuery({ text: 'суспендин' }))
+      expect(result.items).toHaveLength(1)
+      expect(result.items[0]?.medicineId).toBe(medicineId)
+    })
 
-    expect(result.items).toHaveLength(0)
-  })
+    it('AC3/SRS-CAT-055: control_category=narcotic исключён из результатов ни при каких условиях', async () => {
+      const medicineId = '10000000-0000-4000-8000-000000000004'
+      await seedMedicine({
+        id: medicineId,
+        tradeName: 'Морфин',
+        innName: 'Морфин',
+        controlCategory: 'narcotic',
+      })
+      await seedOffer({ medicineId, priceDiram: 1000 })
 
-  it('AC4/TC-CAT-025/SRS-CAT-075: statement_timeout превышен → SearchTemporarilyDegradedError, НЕ generic 500', async () => {
-    const impatientProvider = new PostgresSearchProvider(
-      db,
-      pino({ enabled: false }),
-      { now: () => new Date() },
-      { searchQueryTimeoutMs: 1 } as ConstructorParameters<typeof PostgresSearchProvider>[3], // 1мс — гарантированно меньше времени выполнения любого реального запроса
-    )
-    await seedMedicine({ id: '10000000-0000-4000-8000-000000000006', tradeName: 'Таймаутин', innName: 'X' })
+      const result = await provider.search(baseSearchQuery({ text: 'морфин' }))
 
-    await expect(impatientProvider.search(baseSearchQuery({ text: 'таймаутин' }))).rejects.toThrow(
-      SearchTemporarilyDegradedError,
-    )
-  })
+      expect(result.items).toHaveLength(0)
+    })
 
-  it('TC-CAT-017/SRS-CAT-077: нет совпадений → 200-совместимая пустая страница, не исключение', async () => {
-    const result = await provider.search(baseSearchQuery({ text: 'несуществующий-препарат-xyz' }))
-    expect(result).toEqual({ items: [], nextCursor: null, hasMore: false })
-  })
+    it('AC5/TC-CAT-019: pharmacy_chains.status=suspended для единственной несущей товар сети → товар НЕ в результатах', async () => {
+      const medicineId = '10000000-0000-4000-8000-000000000005'
+      await seedMedicine({ id: medicineId, tradeName: 'Суспендин', innName: 'X' })
+      await seedOffer({ medicineId, priceDiram: 800 })
+      await pool.query(`UPDATE pharmacy_chains SET status = 'suspended' WHERE id = $1`, [CHAIN_ID])
 
-  it('TC-CAT-003 (частично): geo не передан → proximityScore не участвует, товар без гео всё равно найден', async () => {
-    const medicineId = '10000000-0000-4000-8000-000000000007'
-    await seedMedicine({ id: medicineId, tradeName: 'Безгеотин', innName: 'X' })
-    await seedOffer({ medicineId, priceDiram: 300 })
+      const result = await provider.search(baseSearchQuery({ text: 'суспендин' }))
 
-    const result = await provider.search(baseSearchQuery({ text: 'безгеотин' }))
+      expect(result.items).toHaveLength(0)
+    })
 
-    expect(result.items).toHaveLength(1)
-    expect(result.items[0]?.cheapestOffer?.distanceMeters).toBeNull()
-  })
-})
+    it('AC4/TC-CAT-025/SRS-CAT-075: statement_timeout превышен → SearchTemporarilyDegradedError, НЕ generic 500', async () => {
+      const impatientProvider = new PostgresSearchProvider(
+        db,
+        pino({ enabled: false }),
+        { now: () => new Date() },
+        { searchQueryTimeoutMs: 1 } as ConstructorParameters<typeof PostgresSearchProvider>[3], // 1мс — гарантированно меньше времени выполнения любого реального запроса
+      )
+      await seedMedicine({ id: '10000000-0000-4000-8000-000000000006', tradeName: 'Таймаутин', innName: 'X' })
+
+      await expect(impatientProvider.search(baseSearchQuery({ text: 'таймаутин' }))).rejects.toThrow(
+        SearchTemporarilyDegradedError,
+      )
+    })
+
+    it('TC-CAT-017/SRS-CAT-077: нет совпадений → 200-совместимая пустая страница, не исключение', async () => {
+      const result = await provider.search(baseSearchQuery({ text: 'несуществующий-препарат-xyz' }))
+      expect(result).toEqual({ items: [], nextCursor: null, hasMore: false })
+    })
+
+    it('TC-CAT-003 (частично): geo не передан → proximityScore не участвует, товар без гео всё равно найден', async () => {
+      const medicineId = '10000000-0000-4000-8000-000000000007'
+      await seedMedicine({ id: medicineId, tradeName: 'Безгеотин', innName: 'X' })
+      await seedOffer({ medicineId, priceDiram: 300 })
+
+      const result = await provider.search(baseSearchQuery({ text: 'безгеотин' }))
+
+      expect(result.items).toHaveLength(1)
+      expect(result.items[0]?.cheapestOffer?.distanceMeters).toBeNull()
+    })
+  },
+)

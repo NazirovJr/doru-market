@@ -8,13 +8,7 @@ import { MapView, type MapPoint } from './map-view'
 
 type GenericHandler = (...args: unknown[]) => void
 
-const {
-  MockMap,
-  createdMaps,
-  addSourceCalls,
-  addLayerCalls,
-  setDataCalls,
-} = vi.hoisted(() => {
+const { MockMap, createdMaps, addSourceCalls, addLayerCalls, setDataCalls } = vi.hoisted(() => {
   interface MockSource {
     readonly options: { readonly cluster?: boolean }
     setData: (data: unknown) => void
@@ -75,7 +69,12 @@ const {
       })
     }
 
-    getBounds(): { getWest: () => number; getSouth: () => number; getEast: () => number; getNorth: () => number } {
+    getBounds(): {
+      getWest: () => number
+      getSouth: () => number
+      getEast: () => number
+      getNorth: () => number
+    } {
       return { getWest: () => 68.5, getSouth: () => 38.5, getEast: () => 68.9, getNorth: () => 38.9 }
     }
 
@@ -331,7 +330,12 @@ describe('MapView (DTJ-409)', () => {
     vi.useFakeTimers()
     const onViewportChange = vi.fn()
     render(
-      <MapView points={[]} mode="full" tileStyleUrl={TEST_TILE_STYLE_URL} onViewportChange={onViewportChange} />,
+      <MapView
+        points={[]}
+        mode="full"
+        tileStyleUrl={TEST_TILE_STYLE_URL}
+        onViewportChange={onViewportChange}
+      />,
     )
 
     await vi.waitFor(() => {
@@ -357,7 +361,11 @@ describe('MapView (DTJ-409)', () => {
 
   it('6. tileStyleUrl не передан — фолбэк через unavailableSlot, без падения UI', async () => {
     render(
-      <MapView points={[]} mode="full" unavailableSlot={<p data-testid="unavailable-slot-content">Недоступно</p>} />,
+      <MapView
+        points={[]}
+        mode="full"
+        unavailableSlot={<p data-testid="unavailable-slot-content">Недоступно</p>}
+      />,
     )
 
     await waitFor(() => {
