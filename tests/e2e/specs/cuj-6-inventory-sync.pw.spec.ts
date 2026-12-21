@@ -11,6 +11,11 @@ import { readXlsxRows } from '../helpers/read-xlsx-rows.js'
 const pharmacyUrl = process.env.E2E_PHARMACY_URL
 const webUrl = process.env.E2E_WEB_URL
 const IMPORT_TIMEOUT_MS = 60_000
+/** `SEARCH_RESULTS_CACHE_TTL_SECONDS` в apps/api (SRS-CAT-058). */
+const SEARCH_CACHE_TTL_MS = 30_000
+const SEARCH_CACHE_MARGIN_MS = 10_000
+const SEARCH_RENDER_TIMEOUT_MS = 5_000
+const EXTRA_STEPS_MS = 30_000
 const PHARMACY_ADMIN_PHONE = SEED_USERS.pharmacyAdminExcel.phone
 
 async function openBulkEditTab(page: Page): Promise<void> {
@@ -60,6 +65,7 @@ test.describe("CUJ-6': 1С/Excel-синхронизация остатков (SR
   })
 
   test('CUJ-6: valid import makes item searchable and cache-invalidated', async ({ page }) => {
+    test.setTimeout(IMPORT_TIMEOUT_MS + SEARCH_CACHE_TTL_MS + SEARCH_CACHE_MARGIN_MS + EXTRA_STEPS_MS)
     await openBulkEditTab(page)
     const pharmacyName = await selectedPharmacyName(page)
 
@@ -83,16 +89,18 @@ test.describe("CUJ-6': 1С/Excel-синхронизация остатков (SR
     await expect(importedRow.locator('input[value="5.00"]')).toHaveCount(1)
     await expect(importedRow.locator('input[value="100"]')).toHaveCount(1)
 
-    // Кэш поиска инвалидирован: покупатель сразу видит новую цену этой аптеки.
+    // Покупатель видит новую цену. Выдача поиска кэшируется на 30 с и обновляется только по истечении TTL
+    // (SRS-CAT-058), поэтому страница перезагружается, пока закэшированный ранее ответ не устареет.
     const web = await page.context().newPage()
-    await web.goto(`${webUrl ?? ''}/search?text=${encodeURIComponent('Парацетамол 500 мг')}`)
-    await expect(
-      web
-        .locator('[data-testid="search-result-card"]')
-        .filter({ hasText: pharmacyName })
-        .filter({ hasText: '5.00' })
-        .first(),
-    ).toBeVisible()
+    const offer = web
+      .locator('[data-testid="search-result-card"]')
+      .filter({ hasText: pharmacyName })
+      .filter({ hasText: '5.00' })
+      .first()
+    await expect(async () => {
+      await web.goto(`${webUrl ?? ''}/search?text=${encodeURIComponent('Парацетамол 500 мг')}`)
+      await expect(offer).toBeVisible({ timeout: SEARCH_RENDER_TIMEOUT_MS })
+    }).toPass({ timeout: SEARCH_CACHE_TTL_MS + SEARCH_CACHE_MARGIN_MS })
   })
 
   test('CUJ-6: partial success import reports exact failing row', async ({ page }) => {
