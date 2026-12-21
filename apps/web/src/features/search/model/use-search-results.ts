@@ -56,7 +56,8 @@ export function useSearchResults(text: string, geo: GeoCoords | null = null): Us
     queryKey: ['search', 'results', trimmed, geo],
     queryFn: ({ pageParam, signal }) => fetchSearchResults({ text: trimmed, cursor: pageParam, geo, signal }),
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (lastPage: SearchResultsPage) => (lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined),
+    getNextPageParam: (lastPage: SearchResultsPage) =>
+      lastPage.hasMore ? (lastPage.nextCursor ?? undefined) : undefined,
     enabled: trimmed.length > 0,
     retry: 0,
   })

@@ -42,7 +42,10 @@ function isSearchPaginationMeta(value: unknown): value is SearchPaginationMeta {
     return false
   }
   const candidate = value as { readonly nextCursor?: unknown; readonly hasMore?: unknown }
-  return (typeof candidate.nextCursor === 'string' || candidate.nextCursor === null) && typeof candidate.hasMore === 'boolean'
+  return (
+    (typeof candidate.nextCursor === 'string' || candidate.nextCursor === null) &&
+    typeof candidate.hasMore === 'boolean'
+  )
 }
 
 /** `meta` — непрозрачный `JsonMeta` на уровне `shared/api` (см. его JSDoc) — здесь распаковывается под конкретную форму этого эндпоинта. */
@@ -58,7 +61,12 @@ export interface FetchSearchResultsInput {
   readonly signal?: AbortSignal | undefined
 }
 
-export async function fetchSearchResults({ text, cursor, geo, signal }: FetchSearchResultsInput): Promise<SearchResultsPage> {
+export async function fetchSearchResults({
+  text,
+  cursor,
+  geo,
+  signal,
+}: FetchSearchResultsInput): Promise<SearchResultsPage> {
   const params = { text, cursor, lat: geo?.lat.toString(), lon: geo?.lon.toString() }
   const envelope = await httpGetJsonWithMeta<readonly SearchResultItemDto[]>(SEARCH_PATH, params, signal)
   const pagination = readPagination(envelope.meta)

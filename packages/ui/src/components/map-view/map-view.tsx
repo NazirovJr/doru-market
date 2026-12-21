@@ -64,7 +64,12 @@ function bboxToBounds(bbox: BBox): MapLibreGL.LngLatBoundsLike {
 
 function extractBbox(map: MapLibreGL.Map): BBox {
   const bounds = map.getBounds()
-  return { west: bounds.getWest(), south: bounds.getSouth(), east: bounds.getEast(), north: bounds.getNorth() }
+  return {
+    west: bounds.getWest(),
+    south: bounds.getSouth(),
+    east: bounds.getEast(),
+    north: bounds.getNorth(),
+  }
 }
 
 interface InitialView {

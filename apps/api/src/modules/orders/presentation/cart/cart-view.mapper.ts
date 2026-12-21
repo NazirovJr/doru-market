@@ -49,7 +49,9 @@ function toCartItemResponseDto(item: CartItemViewDto): CartItemResponseDto {
   }
 }
 
-function toInsufficientStockWarningDto(warning: CartInsufficientStockWarning): CartInsufficientStockWarningDto {
+function toInsufficientStockWarningDto(
+  warning: CartInsufficientStockWarning,
+): CartInsufficientStockWarningDto {
   // `warning.type` — литеральный тип `'insufficient_stock'`, структурно совпадающий с
   // `CartInsufficientStockWarningDto['type']` (обе стороны — `'x' as const`), каста не нужно.
   return { cartItemId: warning.cartItemId, type: warning.type, availableQuantity: warning.availableQuantity }

@@ -58,7 +58,10 @@ function isJsonArray(value: unknown): value is readonly unknown[] {
   return Array.isArray(value)
 }
 
-export async function createOrder(input: CreateOrderInput, idempotencyKey: string): Promise<CreateOrderResponse> {
+export async function createOrder(
+  input: CreateOrderInput,
+  idempotencyKey: string,
+): Promise<CreateOrderResponse> {
   const envelope = await requestJsonEnvelope<CheckoutResponseDataDto>(ORDERS_PATH, {
     method: 'POST',
     headers: { [IDEMPOTENCY_KEY_HEADER]: idempotencyKey },

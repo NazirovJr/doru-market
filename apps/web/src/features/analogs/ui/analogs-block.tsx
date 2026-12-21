@@ -29,7 +29,10 @@ const TITLE_KEY_SAVINGS = 'catalog.analogs.title_savings'
 const TITLE_KEY_NEUTRAL = 'catalog.analogs.title_neutral'
 
 const SKELETON_CARD_COUNT = 3
-const SKELETON_KEYS = Array.from({ length: SKELETON_CARD_COUNT }, (_, index) => `analogs-skeleton-${String(index)}`)
+const SKELETON_KEYS = Array.from(
+  { length: SKELETON_CARD_COUNT },
+  (_, index) => `analogs-skeleton-${String(index)}`,
+)
 
 export interface AnalogsBlockProps {
   readonly medicineId: string
@@ -94,7 +97,12 @@ const AnalogsBlockContent = ({ data, locale, t, onAddToCart }: AnalogsBlockConte
   </section>
 )
 
-export const AnalogsBlock = ({ medicineId, geo, radiusMeters, onAddToCart }: AnalogsBlockProps): ReactElement | null => {
+export const AnalogsBlock = ({
+  medicineId,
+  geo,
+  radiusMeters,
+  onAddToCart,
+}: AnalogsBlockProps): ReactElement | null => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const query = useAnalogsQuery({ medicineId, geo, radiusMeters })

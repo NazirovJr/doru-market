@@ -64,14 +64,22 @@ interface StatusBannerProps {
 const SearchResultsStatusBanner = ({ status, t, onRetry }: StatusBannerProps): ReactElement | null => {
   if (status === 'no-query') {
     return (
-      <p role="status" data-testid="search-results-no-query" className="p-4 text-center text-sm text-ink-muted">
+      <p
+        role="status"
+        data-testid="search-results-no-query"
+        className="p-4 text-center text-sm text-ink-muted"
+      >
         {t('catalog.search.no_query')}
       </p>
     )
   }
   if (status === 'loading') {
     return (
-      <p role="status" data-testid="search-results-loading" className="p-4 text-center text-sm text-ink-muted">
+      <p
+        role="status"
+        data-testid="search-results-loading"
+        className="p-4 text-center text-sm text-ink-muted"
+      >
         {t('catalog.search.loading')}
       </p>
     )
@@ -85,7 +93,11 @@ const SearchResultsStatusBanner = ({ status, t, onRetry }: StatusBannerProps): R
   }
   if (status === 'error') {
     return (
-      <div role="alert" data-testid="search-results-error" className="flex flex-col items-center gap-2 p-4 text-center text-sm text-ink">
+      <div
+        role="alert"
+        data-testid="search-results-error"
+        className="flex flex-col items-center gap-2 p-4 text-center text-sm text-ink"
+      >
         <p>{t('ux.error.generic_500')}</p>
         <Button data-testid="search-results-retry" onClick={onRetry}>
           {t('ux.action.retry')}
@@ -143,7 +155,12 @@ const SearchResultsList = ({
     </ul>
     {hasNextPage ? (
       <div className="mt-3">
-        <Button variant="secondary" data-testid="search-results-load-more" onClick={onLoadMore} loading={isFetchingNextPage}>
+        <Button
+          variant="secondary"
+          data-testid="search-results-load-more"
+          onClick={onLoadMore}
+          loading={isFetchingNextPage}
+        >
           {t('catalog.search.load_more')}
         </Button>
       </div>
