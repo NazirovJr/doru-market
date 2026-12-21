@@ -7,19 +7,19 @@
 #   http://localhost:3000   API напрямую (dev)
 #
 # Перед первым запуском нужны JWT-ключи: `infra/docker/.env` (шаблон — `.env.example`,
-# генерирует `node scripts/dev/setup.mjs`). Compose читает этот файл автоматически.
+# генерирует `pnpm bootstrap --env-only`). Compose читает этот файл автоматически; там же
+# переопределяются порты на хосте, если стандартные заняты (POSTGRES_PORT, WEB_PORT и другие).
+# Пароли по умолчанию известны из репозитория и годятся только для dev: prod-override их запрещает.
 # `docker-compose.prod.yml` — override для прод-развёртывания, `docker-compose.test.yml` —
 # эфемерный оверлей для integration/e2e. Файл barrel: правится добавлением строк.
-
-secrets:
-  db_password:
-    file: ./secrets/db_password.txt
 
 x-api-env: &api-env
   NODE_ENV: ${NODE_ENV:-development}
   PORT: ${PORT:-3000}
   WORKER_HEALTH_PORT: ${WORKER_HEALTH_PORT:-3001}
   E2E_TEST_ENDPOINTS: ${E2E_TEST_ENDPOINTS:-false}
+  # true — вход по коду 000000 на dev-стенде; включается в infra/docker/.env, в production api с ним не стартует.
+  DEV_FIXED_OTP: ${DEV_FIXED_OTP:-false}
   LOCAL_STORAGE_DIR: /var/lib/dorutj/storage
   # Прикладной пул ходит под app_role: у неё нет UPDATE/DELETE на escrow_ledger и audit_log
   # (SRS-DB-024/030). Суперпользователь игнорирует REVOKE, поэтому dorutj_migrator здесь нельзя.
@@ -52,12 +52,13 @@ x-spa-healthcheck: &spa-healthcheck
 
 services:
   postgres:
-    image: postgres:16.6
+    # -bookworm: тот же Debian, что был у 16.6. Со сменой glibc текстовые индексы в старом volume портятся без REINDEX.
+    image: postgres:16.16-bookworm
     environment:
       POSTGRES_DB: dorutj
       POSTGRES_USER: dorutj_migrator # роль с DDL-правами для миграций
-      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    secrets: [db_password]
+      # Применяется только на пустом volume; смена пароля на живой БД — infra/README.md.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dorutj_dev_only_password}
     volumes:
       - pgdata:/var/lib/postgresql/data
       # Роль/БД dorutj_test для интеграционных тестов; применяется только на пустом volume.
@@ -67,7 +68,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    ports: ['5432:5432'] # dev: psql/DBeaver; в prod снимается
+    ports: ['${POSTGRES_PORT:-5432}:5432'] # dev: psql/DBeaver; в prod снимается
 
   redis:
     image: redis:7.4
@@ -80,7 +81,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
-    ports: ['6379:6379'] # dev; в prod снимается
+    ports: ['${REDIS_PORT:-6379}:6379'] # dev; в prod снимается
 
   minio:
     # Официальный minio/minio снят с Docker Hub, quay.io недоступен из окружения разработки, поэтому
@@ -100,7 +101,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-    ports: ['9000:9000', '9001:9001'] # dev: S3 API и консоль; в prod снимается
+    ports: ['${MINIO_PORT:-9000}:9000', '${MINIO_CONSOLE_PORT:-9001}:9001'] # dev: S3 API и консоль; в prod снимается
 
   migrate:
     build:
@@ -113,6 +114,8 @@ services:
       # Только мигратор ходит под ролью с DDL-правами; api/worker/seed остаются на app_role.
       <<: *api-env
       DATABASE_URL: postgres://dorutj_migrator:${POSTGRES_PASSWORD:-dorutj_dev_only_password}@postgres:5432/dorutj
+      # После миграций мигратор выставляет этот пароль роли app_role (role-passwords.ts).
+      APP_ROLE_PASSWORD: ${APP_ROLE_PASSWORD:-dorutj_dev_app_role_password}
     restart: 'no' # одноразовый контейнер
 
   # Наполняет каталог (идемпотентно), поэтому запускается вместе со стеком.
@@ -141,7 +144,7 @@ services:
     volumes:
       - local-storage:/var/lib/dorutj/storage # документы онбординга переживают пересоздание контейнера
     # dev: публикуется для curl /ready и e2e в обход nginx; в prod снимается.
-    ports: ['3000:3000']
+    ports: ['${API_PORT:-3000}:3000']
     healthcheck:
       test:
         [
@@ -187,6 +190,10 @@ services:
       args:
         APP: web
         VITE_API_BASE_URL: ${WEB_ORIGIN:-http://localhost}
+    environment:
+      # Telegram Web открывает мини-приложение в iframe; кабинеты встраивать нельзя (дефолт образа — 'none').
+      CSP_FRAME_ANCESTORS: "'self' https://web.telegram.org"
+      CSP_EXTRA_ORIGINS: ${CSP_EXTRA_ORIGINS:-} # например, адрес тайл-сервера карты
     depends_on:
       api: { condition: service_healthy }
     healthcheck: *spa-healthcheck
@@ -216,14 +223,18 @@ services:
     healthcheck: *spa-healthcheck
 
   nginx:
-    image: nginx:1.27-alpine
+    image: nginx:1.30-alpine
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
       - ./nginx/limits.dev.conf:/etc/nginx/limits.conf:ro # в prod заменяется на limits.prod.conf
       - ./nginx/certs:/etc/nginx/certs:ro
       - certbot-webroot:/var/www/certbot:ro
-    ports: ['80:80', '443:443', '8081:8081', '8082:8082']
+    ports:
+      - '${WEB_PORT:-80}:80'
+      - '${WEB_TLS_PORT:-443}:443'
+      - '${ADMIN_PORT:-8081}:8081'
+      - '${PHARMACY_PORT:-8082}:8082'
     depends_on:
       api: { condition: service_healthy }
       web: { condition: service_healthy }

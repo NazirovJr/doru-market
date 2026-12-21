@@ -62,6 +62,7 @@ services:
 
   api:
     environment:
+      DEV_FIXED_OTP: 'false' # e2e проверяет случайные коды из last-otp, даже если в infra/docker/.env включён 000000
       E2E_TEST_ENDPOINTS: 'true' # GET /api/v1/_test/last-otp для Playwright-хелпера getOtpFromMockSms
       # Весь e2e-набор идёт с одного IP и логинится одними и теми же сидовыми номерами; прод-лимиты OTP
       # (20/час на IP, 10/сутки и 3/10 мин на номер) исчерпываются на середине прогона (429 OTP_REQUEST_RATE_LIMITED).

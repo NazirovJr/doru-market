@@ -145,10 +145,10 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16.6
+        image: postgres:16.16-bookworm
         env:
           POSTGRES_USER: dorutj_migrator
-          # Тот же пароль, что в infra/docker/secrets/db_password.txt: несколько интеграционных
+          # Тот же пароль, что POSTGRES_PASSWORD по умолчанию в docker-compose.yml: несколько интеграционных
           # спеков берут его как дефолт для migratorPool.
           POSTGRES_PASSWORD: dorutj_dev_only_password
           POSTGRES_DB: dorutj
@@ -215,7 +215,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16.6
+        image: postgres:16.16-bookworm
         env:
           POSTGRES_USER: dorutj_migrator
           POSTGRES_PASSWORD: dorutj_dev_only_password

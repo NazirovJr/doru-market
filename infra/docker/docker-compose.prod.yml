@@ -3,9 +3,43 @@
 #
 # `!reset []` обнуляет унаследованный список (по умолчанию списки при слиянии конкатенируются),
 # `!override` заменяет его целиком (нужен Compose v2.24+). Barrel-файл: правится добавлением строк.
+#
+# Обязательные переменные помечены `:?`: без них compose не запустит ни одной команды. Значения с
+# паролями из репозитория отклоняют сами api, worker и migrate при старте. Пароли попадают в строки
+# подключения, поэтому только символы, безопасные для URL: `openssl rand -hex 32`.
+
+x-prod-env: &prod-env
+  NODE_ENV: production
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  E2E_TEST_ENDPOINTS: 'false'
+  DEV_FIXED_OTP: 'false'
+  DATABASE_URL: postgres://app_role:${APP_ROLE_PASSWORD:?задайте пароль роли app_role}@postgres:5432/dorutj
+  REDIS_URL: redis://:${REDIS_PASSWORD:?задайте пароль Redis}@redis:6379/0
+  CORS_STATIC_ORIGINS: ${CORS_STATIC_ORIGINS:?задайте список https-адресов фронтов через запятую}
+  S3_ACCESS_KEY: ${MINIO_ROOT_USER:?задайте пользователя MinIO}
+  S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?задайте пароль MinIO}
+  JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:?задайте свою пару RS256}
+  JWT_PUBLIC_KEY: ${JWT_PUBLIC_KEY:?задайте свою пару RS256}
+  INTERNAL_API_KEY: ${INTERNAL_API_KEY:?задайте случайный ключ не короче 32 символов}
+  # alif_mobi или dc_next; mock_bank в production запрещён. Для выбранного банка обязателен *_WEBHOOK_SECRET.
+  PAYMENT_DRIVER: ${PAYMENT_DRIVER:?задайте alif_mobi или dc_next}
+  # Без значения: переменная передаётся, только если задана в окружении или infra/docker/.env.
+  ALIF_MOBI_API_BASE_URL:
+  ALIF_MOBI_API_TOKEN:
+  ALIF_MOBI_WEBHOOK_SECRET:
+  DC_NEXT_API_BASE_URL:
+  DC_NEXT_API_TOKEN:
+  DC_NEXT_WEBHOOK_SECRET:
+  # Нужна для очистки audit_log: postgres://audit_retention_role:<пароль>@postgres:5432/dorutj.
+  # migrate выставит роли этот пароль; без переменной вход под ролью отключается.
+  AUDIT_RETENTION_DATABASE_URL:
 
 services:
   postgres:
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте пароль роли dorutj_migrator}
+    volumes: !override # без postgres-init: роль test/test и БД dorutj_test в prod не нужны
+      - pgdata:/var/lib/postgresql/data
     ports: !reset [] # БЕЗ публикации порта на хост в prod (в отличие от dev-профиля)
     deploy:
       resources:
@@ -23,7 +57,14 @@ services:
       resources:
         limits: { cpus: '1', memory: 1g }
 
+  migrate:
+    environment:
+      <<: *prod-env
+      DATABASE_URL: postgres://dorutj_migrator:${POSTGRES_PASSWORD:?задайте пароль роли dorutj_migrator}@postgres:5432/dorutj
+      APP_ROLE_PASSWORD: ${APP_ROLE_PASSWORD:?задайте пароль роли app_role}
+
   api:
+    environment: *prod-env
     ports: !reset [] # БЕЗ публикации порта на хост в prod — только через Nginx (как postgres/redis/minio)
     deploy:
       replicas: 2 # горизонтальное масштабирование stateless API
@@ -35,6 +76,7 @@ services:
     profiles: !override ['dev']
 
   worker:
+    environment: *prod-env
     deploy:
       resources:
         limits: { cpus: '1', memory: 1g }

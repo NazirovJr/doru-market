@@ -1,0 +1,9 @@
+# Заголовки безопасности SPA (аудит, M8). Образ nginx при старте подставляет переменные CSP_* из ENV
+# (docker-entrypoint.d/20-envsubst-on-templates.sh) и кладёт результат в /etc/nginx/conf.d/.
+#   CSP_API_ORIGIN       origin API из сборки (VITE_API_BASE_URL): на своём домене тенанта он чужой
+#   CSP_EXTRA_ORIGINS    дополнительные origin через пробел, например тайл-сервер карты
+#   CSP_FRAME_ANCESTORS  кому можно встраивать страницу в iframe
+# style-src 'unsafe-inline': в index.html лежит <style> с палитрой бренда. worker-src blob: нужен maplibre-gl.
+# img-src https: нужен для логотипов тенантов на внешних адресах, frame-src blob: для просмотра PDF в админке.
+add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: ${CSP_API_ORIGIN} ${CSP_EXTRA_ORIGINS}; font-src 'self' data:; connect-src 'self' ${CSP_API_ORIGIN} ${CSP_EXTRA_ORIGINS}; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors ${CSP_FRAME_ANCESTORS}" always;
+add_header X-Content-Type-Options "nosniff" always;

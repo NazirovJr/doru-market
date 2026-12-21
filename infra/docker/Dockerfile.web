@@ -22,7 +22,13 @@ COPY . .
 RUN pnpm install --frozen-lockfile --filter=@dorutj/${APP}...
 RUN pnpm turbo run build --filter=@dorutj/${APP}
 
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.30-alpine AS runtime
 ARG APP
+ARG VITE_API_BASE_URL=http://localhost
+# Подставляются в spa-security-headers.inc.template при старте контейнера.
+ENV CSP_API_ORIGIN=${VITE_API_BASE_URL} \
+  CSP_EXTRA_ORIGINS="" \
+  CSP_FRAME_ANCESTORS="'none'"
 COPY --from=build /app/apps/${APP}/dist /usr/share/nginx/html
 COPY infra/docker/nginx/spa-fallback.conf /etc/nginx/conf.d/default.conf
+COPY infra/docker/nginx/spa-security-headers.inc.template /etc/nginx/templates/spa-security-headers.inc.template
