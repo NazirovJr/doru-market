@@ -26,9 +26,10 @@
  *      `authSessions.revokeCurrentAndCreateNext(tx, previousId, ...)`. Новая
  *      строка имеет тот же `familyId` (DTJ-025 §2.6), скопированный
  *      `absoluteExpiresAt` (SRS-API-025: НЕ продлевается), новый
- *      `refreshTokenHash`. Затем читаем `users.findById(userId)` заново
- *      (НЕ из `auth_sessions` — смена роли/тенанта отражается на следующем
- *      refresh, DTJ-025 §2.6) и подписываем НОВЫЙ `accessToken` через
+ *      `refreshTokenHash`. Пользователь читается заново в той же транзакции;
+ *      удалённый или заблокированный → `RefreshTokenInvalidError`. Звено успел
+ *      ротировать параллельный запрос → это тоже переиспользование (п. 4).
+ *      Затем подписываем НОВЫЙ `accessToken` через
  *      `JwtSignerPort`. Возврат `ok({ accessToken, refreshToken, user })`.
  *
  * Архитектура (C1, C5, C7, C13, C14, C15, C17, Ж2, Ж8):
@@ -45,10 +46,7 @@ import { CLOCK, type Clock } from '@/shared-kernel/index.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { Inject, Injectable } from '@nestjs/common'
 import { type Logger } from 'pino'
-import {
-  RefreshTokenInvalidError,
-  RefreshTokenReuseDetectedError,
-} from '@dorutj/contracts'
+import { RefreshTokenInvalidError, RefreshTokenReuseDetectedError } from '@dorutj/contracts'
 import { type Result, err, ok } from '@dorutj/domain-kernel'
 import { PINO_LOGGER } from '@/common/logging/pino-logger.token.js'
 import { type User } from '@/modules/auth/domain/user.js'
@@ -71,10 +69,7 @@ import {
   REFRESH_TOKEN_GENERATOR,
   type RefreshTokenGeneratorPort,
 } from '@/modules/auth/application/ports/refresh-token-generator.port.js'
-import {
-  UNIT_OF_WORK,
-  type UnitOfWorkPort,
-} from '@/modules/auth/application/ports/unit-of-work.port.js'
+import { UNIT_OF_WORK, type UnitOfWorkPort } from '@/modules/auth/application/ports/unit-of-work.port.js'
 
 const SHA256_HEX_LENGTH = 64
 
@@ -93,7 +88,6 @@ export interface RefreshTokenResult {
 
 export type RefreshTokenError = RefreshTokenInvalidError | RefreshTokenReuseDetectedError
 
- 
 @Injectable()
 export class RefreshTokenUseCase {
   // Обоснование ниже, для строки eslint-disable непосредственно перед constructor: 6 DI-инъекций
@@ -110,9 +104,7 @@ export class RefreshTokenUseCase {
     @Inject(CLOCK) private readonly clock: Clock,
   ) {}
 
-  async execute(
-    input: RefreshTokenInput,
-  ): Promise<Result<RefreshTokenResult, RefreshTokenError>> {
+  async execute(input: RefreshTokenInput): Promise<Result<RefreshTokenResult, RefreshTokenError>> {
     const tokenHash = hashToken(input.refreshToken)
     const session = await this.authSessions.findByRefreshHash(tokenHash)
     if (session === null) {
@@ -143,7 +135,7 @@ export class RefreshTokenUseCase {
       return this.handleReuseDetected(session, now, input.ipAddress)
     }
 
-    return this.rotate(session, now)
+    return this.rotate(session, now, input.ipAddress)
   }
 
   /**
@@ -160,6 +152,7 @@ export class RefreshTokenUseCase {
       await this.authSessions.revokeAllByFamilyId({
         tx,
         familyId: session.familyId,
+        userId: session.userId,
         reason: 'reuse_detected',
         now,
       })
@@ -181,47 +174,25 @@ export class RefreshTokenUseCase {
   }
 
   /**
-   * Успешная ветка: refresh-rotation (пометить предыдущую + создать новую)
-   * + перечитать `users` для актуальных claims + подписать новый accessToken.
-   * `userId` берётся из `session.userId`, но сами claims — из БД (DTJ-025 §2.6).
+   * Успешная ветка: refresh-rotation (пометить предыдущую + создать новую) + подпись нового
+   * accessToken с claims из БД, а не из `auth_sessions` (DTJ-025 §2.6): смена роли/тенанта
+   * администратором отражается на следующем refresh.
    */
   private async rotate(
     previous: AuthSession,
     now: Date,
+    ipAddress: string,
   ): Promise<Result<RefreshTokenResult, RefreshTokenError>> {
-    // 1) Перечитываем пользователя заново (НЕ из `auth_sessions`) — смена
-    // роли/тенанта администратором должна отразиться на следующем refresh.
-    const user = await this.users.findById(previous.userId)
+    // Opaque refresh возвращается клиенту ОДИН раз, в БД — только sha256.
+    const newRefresh = this.refreshGen.generate()
+    const { user, next } = await this.persistRotation(previous, newRefresh.hash, now)
     if (user === null) {
-      // Странная ситуация: `auth_sessions` ссылается на удалённого
-      // пользователя. Soft-delete `users.deletedAt IS NULL` в `findById`
-      // означает, что пользователь удалён. Трактуем как invalid token —
-      // безопасный fail-closed (нельзя выдать новую пару).
+      // Удалён или заблокирован — fail-closed, новую пару не выдаём.
       return err(new RefreshTokenInvalidError())
     }
-
-    // 2) Генерируем новую пару: opaque refresh (возвращается клиенту ОДИН раз)
-    // + sha256 хеш (для БД).
-    const newRefresh = this.refreshGen.generate()
-
-    // 3) Атомарная ротация в транзакции.
-    const rotationInput: RotateAuthSessionInput = {
-      nextId: this.generateNextId(),
-      tenantId: previous.tenantId,
-      userId: previous.userId,
-      familyId: previous.familyId,
-      deviceLabel: previous.deviceLabel,
-      userAgent: previous.userAgent,
-      ipAddress: previous.ipAddress,
-      newRefreshTokenHash: newRefresh.hash,
-      absoluteExpiresAt: previous.absoluteExpiresAt, // SRS-API-025: НЕ продлевается
-      now,
+    if (next === null) {
+      return this.handleLostRotation(previous, now, ipAddress)
     }
-    const next = await this.uow.run(async (tx) => {
-      return this.authSessions.revokeCurrentAndCreateNext(tx, previous.id, rotationInput)
-    })
-
-    // 4) Подписываем новый accessToken с актуальными claims пользователя.
     const claims: JwtClaims = {
       sub: user.id,
       role: user.role,
@@ -232,6 +203,52 @@ export class RefreshTokenUseCase {
     }
     const accessToken = this.jwt.sign(claims)
     return ok({ accessToken, refreshToken: newRefresh.token, user })
+  }
+
+  /** Одна транзакция: `FOR SHARE` на пользователя (сериализация с блокировкой и массовым отзывом) + ротация. */
+  private persistRotation(
+    previous: AuthSession,
+    newRefreshTokenHash: string,
+    now: Date,
+  ): Promise<{ readonly user: User | null; readonly next: AuthSession | null }> {
+    const rotationInput: RotateAuthSessionInput = {
+      nextId: this.generateNextId(),
+      tenantId: previous.tenantId,
+      userId: previous.userId,
+      familyId: previous.familyId,
+      deviceLabel: previous.deviceLabel,
+      userAgent: previous.userAgent,
+      ipAddress: previous.ipAddress,
+      newRefreshTokenHash,
+      absoluteExpiresAt: previous.absoluteExpiresAt, // SRS-API-025: НЕ продлевается
+      now,
+    }
+    return this.uow.run(async (tx) => {
+      const user = await this.users.findActiveByIdForShare(previous.userId, tx)
+      if (user === null) {
+        return { user, next: null }
+      }
+      return {
+        user,
+        next: await this.authSessions.revokeCurrentAndCreateNext(tx, previous.id, rotationInput),
+      }
+    })
+  }
+
+  /**
+   * Звено изменил параллельный запрос уже после нашего чтения. Ротировал — тем же токеном
+   * воспользовались дважды (SRS-API-027); отозвал — обычный мёртвый токен.
+   */
+  private async handleLostRotation(
+    previous: AuthSession,
+    now: Date,
+    ipAddress: string,
+  ): Promise<Result<RefreshTokenResult, RefreshTokenError>> {
+    const current = await this.authSessions.findById(previous.id)
+    if (current === null || current.isRevoked()) {
+      return err(new RefreshTokenInvalidError())
+    }
+    return this.handleReuseDetected(current, now, ipAddress)
   }
 
   /**

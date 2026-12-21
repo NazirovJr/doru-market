@@ -43,23 +43,9 @@ export class InMemoryUsersRepository implements UsersRepository {
     return Promise.resolve(null)
   }
 
-  /**
-   * [Task 5, handoff §6] Глобальный поиск по phone — см. JSDoc в port.
-   * Возвращает первого активного пользователя с указанным телефоном,
-   * детерминированно по `createdAt`. В тестовых сценариях хватает
-   * одного совпадения — admin создаёт уникальных пользователей на
-   * уникальные телефоны в своём тенанте.
-   */
-  async findActiveByPhone(phoneNumber: string): Promise<User | null> {
-    let earliest: User | null = null
-    for (const user of this.byId.values()) {
-      if (user.deletedAt !== null) continue
-      if (user.phoneNumber !== phoneNumber) continue
-      if (earliest === null || user.createdAt < earliest.createdAt) {
-        earliest = user
-      }
-    }
-    return Promise.resolve(earliest)
+  findActiveByIdForShare(id: string): Promise<User | null> {
+    const user = this.byId.get(id)
+    return Promise.resolve(user?.deletedAt === null && user.isActive ? user : null)
   }
 
   async create(input: CreateUserInput): Promise<User> {
@@ -130,8 +116,7 @@ export class InMemoryUsersRepository implements UsersRepository {
       .filter((user) => query.filter.chainId === undefined || user.chainId === query.filter.chainId)
       .filter(
         (user) =>
-          query.filter.phoneLike === undefined ||
-          (user.phoneNumber ?? '').includes(query.filter.phoneLike),
+          query.filter.phoneLike === undefined || (user.phoneNumber ?? '').includes(query.filter.phoneLike),
       )
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : a.id < b.id ? 1 : -1))
     const { cursor } = query

@@ -17,10 +17,7 @@ import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  JWT_SIGNER,
-  type JwtSignerPort,
-} from '@/modules/auth/application/ports/jwt-signer.port.js'
+import { JWT_SIGNER, type JwtSignerPort } from '@/modules/auth/application/ports/jwt-signer.port.js'
 import { SMS_PROVIDER, type SmsProviderPort } from '@/modules/auth/application/ports/sms-provider.port.js'
 import {
   USERS_REPOSITORY,
@@ -28,6 +25,7 @@ import {
 } from '@/modules/auth/application/ports/users.repository.port.js'
 import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
 import { users as usersTable } from '@/db/schema/users.js'
+import { inTenant } from './__tests__/in-tenant.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 import { seedPharmacyInChain } from './__tests__/seed-pharmacy.js'
 
@@ -84,10 +82,7 @@ describe('auth.me (DTJ-028 follow-up, SRS-API-025)', () => {
 
   it('1. happy: OTP-login → GET /auth/me → 200 + user', async () => {
     const phone = '+992917123456'
-    const otpReq = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone })
-      .expect(202)
+    const otpReq = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone }).expect(202)
     const otpRequestId = (otpReq.body as RequestOtpBody).data.otpRequestId
     const code = sms.peekLast()?.code
     expect(code).toBeDefined()
@@ -97,9 +92,7 @@ describe('auth.me (DTJ-028 follow-up, SRS-API-025)', () => {
       .expect(200)
     const accessToken = (verify.body as VerifyOtpBody).data.accessToken
 
-    const me = await request(httpServer)
-      .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${accessToken}`)
+    const me = await request(httpServer).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`)
     expect(me.status).toBe(200)
     const body = me.body as MeBody
     expect(body.data.phoneNumber).toBe(phone)
@@ -140,9 +133,7 @@ describe('auth.me (DTJ-028 follow-up, SRS-API-025)', () => {
     // findById фильтрует `deletedAt IS NOT NULL`, поэтому GetMeUseCase не найдёт.
     await db.update(usersTable).set({ deletedAt: new Date() }).where(eq(usersTable.id, created.id))
     // 4) Запрос /auth/me → 401 TOKEN_INVALID.
-    const me = await request(httpServer)
-      .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${accessToken}`)
+    const me = await request(httpServer).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`)
     expect(me.status).toBe(401)
     const body = me.body as ErrorBody
     expect(body.error.code).toBe('TOKEN_INVALID')
@@ -165,9 +156,7 @@ describe('auth.me (DTJ-028 follow-up, SRS-API-025)', () => {
       chainId: created.chainId,
       sessionId: randomUUID(),
     })
-    const me = await request(httpServer)
-      .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${accessToken}`)
+    const me = await request(httpServer).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`)
     expect(me.status).toBe(200)
     const body = me.body as MeBody
     expect(body.data.role).toBe('customer')
@@ -204,21 +193,17 @@ describe('auth.me (DTJ-028 follow-up, SRS-API-025)', () => {
       })
     expect(create.status).toBe(201)
     // Pharmacist делает OTP-login и GET /me.
-    const otpReq = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: '+992917555666' })
-      .expect(202)
+    const otpReq = await inTenant(TENANT_ID, async () =>
+      request(httpServer).post('/api/v1/auth/otp/request').send({ phone: '+992917555666' }).expect(202),
+    )
     const otpRequestId = (otpReq.body as RequestOtpBody).data.otpRequestId
     const code = sms.peekLast()?.code
     expect(code).toBeDefined()
-    const verify = await request(httpServer)
-      .post('/api/v1/auth/otp/verify')
-      .send({ otpRequestId, code })
-      .expect(200)
+    const verify = await inTenant(TENANT_ID, async () =>
+      request(httpServer).post('/api/v1/auth/otp/verify').send({ otpRequestId, code }).expect(200),
+    )
     const accessToken = (verify.body as VerifyOtpBody).data.accessToken
-    const me = await request(httpServer)
-      .get('/api/v1/auth/me')
-      .set('Authorization', `Bearer ${accessToken}`)
+    const me = await request(httpServer).get('/api/v1/auth/me').set('Authorization', `Bearer ${accessToken}`)
     expect(me.status).toBe(200)
     const body = me.body as MeBody
     expect(body.data.role).toBe('pharmacist')

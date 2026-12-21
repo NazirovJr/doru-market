@@ -67,6 +67,7 @@ export interface GrantPlatformRoleFacadeCommand {
 // null у deactivateUser/changeStaffRole/grantPlatformRole/getUser — пользователь не найден (404 NOT_FOUND).
 export interface IdentityFacadePort {
   listUsers(query: IdentityListQuery): Promise<IdentityListPage>
+  /** Блокирует пользователя и отзывает все его сессии атомарно: действующие токены перестают работать сразу. */
   deactivateUser(userId: string, actor: IdentityFacadeActor): Promise<UserSummaryView | null>
   changeStaffRole(command: ChangeStaffRoleFacadeCommand): Promise<RoleChangeResult | null>
   grantPlatformRole(command: GrantPlatformRoleFacadeCommand): Promise<RoleChangeResult | null>

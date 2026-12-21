@@ -14,6 +14,7 @@ import {
   type UsersRepository,
 } from '@/modules/auth/index.js'
 import { createTestApp, seedActor, seedChain, type TestApp } from './__tests__/staff-accounts-test-app.js'
+import { inTenant } from '../auth/__tests__/in-tenant.js'
 import { seedPharmacyInChain } from '../auth/__tests__/seed-pharmacy.js'
 
 const CHAIN_A = randomUUID()
@@ -33,7 +34,12 @@ interface CreateBody {
   readonly data: { readonly userId: string; readonly role: string; readonly temporaryOtpHint: boolean }
 }
 interface ListBody {
-  readonly data: readonly { readonly id: string; readonly role: string; readonly chainId: string | null; readonly pharmacyId: string | null }[]
+  readonly data: readonly {
+    readonly id: string
+    readonly role: string
+    readonly chainId: string | null
+    readonly pharmacyId: string | null
+  }[]
 }
 interface ErrorBody {
   readonly error: { readonly code: string }
@@ -74,7 +80,9 @@ describe('admin.staff-accounts (DTJ-364, SRS-ADM-041/042)', () => {
       .set('Authorization', `Bearer ${admin.accessToken}`)
     expect(list.status).toBe(200)
     const items = (list.body as ListBody).data
-    expect(items.some((i) => i.id === created.userId && i.role === 'pharmacist' && i.pharmacyId === pharmacyId)).toBe(true)
+    expect(
+      items.some((i) => i.id === created.userId && i.role === 'pharmacist' && i.pharmacyId === pharmacyId),
+    ).toBe(true)
 
     const deactivate = await request(httpServer)
       .patch(`/api/v1/staff-accounts/${created.userId}`)
@@ -90,7 +98,13 @@ describe('admin.staff-accounts (DTJ-364, SRS-ADM-041/042)', () => {
     const createB = await request(httpServer)
       .post('/api/v1/staff-accounts')
       .set('Authorization', `Bearer ${adminB.accessToken}`)
-      .send({ phone: phoneB, fullName: 'Чужой сотрудник', role: 'pharmacist', pharmacyId: await seedPharmacyInChain(app, CHAIN_B), chainId: CHAIN_B })
+      .send({
+        phone: phoneB,
+        fullName: 'Чужой сотрудник',
+        role: 'pharmacist',
+        pharmacyId: await seedPharmacyInChain(app, CHAIN_B),
+        chainId: CHAIN_B,
+      })
     expect(createB.status).toBe(201)
     const createdB = (createB.body as CreateBody).data
 
@@ -108,7 +122,13 @@ describe('admin.staff-accounts (DTJ-364, SRS-ADM-041/042)', () => {
     const createB = await request(httpServer)
       .post('/api/v1/staff-accounts')
       .set('Authorization', `Bearer ${adminB.accessToken}`)
-      .send({ phone: phoneB, fullName: 'Чужой сотрудник', role: 'pharmacist', pharmacyId: await seedPharmacyInChain(app, CHAIN_B), chainId: CHAIN_B })
+      .send({
+        phone: phoneB,
+        fullName: 'Чужой сотрудник',
+        role: 'pharmacist',
+        pharmacyId: await seedPharmacyInChain(app, CHAIN_B),
+        chainId: CHAIN_B,
+      })
     const createdB = (createB.body as CreateBody).data
 
     const deactivate = await request(httpServer)
@@ -127,12 +147,22 @@ describe('admin.staff-accounts (DTJ-364, SRS-ADM-041/042)', () => {
     const create = await request(httpServer)
       .post('/api/v1/staff-accounts')
       .set('Authorization', `Bearer ${adminA.accessToken}`)
-      .send({ phone, fullName: 'Внедрённый сотрудник', role: 'pharmacist', pharmacyId: foreignPharmacyId, chainId: CHAIN_A })
+      .send({
+        phone,
+        fullName: 'Внедрённый сотрудник',
+        role: 'pharmacist',
+        pharmacyId: foreignPharmacyId,
+        chainId: CHAIN_A,
+      })
     expect(create.status).toBe(403)
     expect((create.body as ErrorBody).error.code).toBe('CROSS_TENANT_ACCESS_DENIED')
 
     const users = app.get<UsersRepository>(USERS_REPOSITORY)
-    const stored = await users.list({ filter: { chainId: CHAIN_A, phoneLike: phone }, limit: 1, cursor: null })
+    const stored = await users.list({
+      filter: { chainId: CHAIN_A, phoneLike: phone },
+      limit: 1,
+      cursor: null,
+    })
     expect(stored.items).toEqual([])
   })
 
@@ -162,7 +192,9 @@ describe('admin.staff-accounts (DTJ-364, SRS-ADM-041/042)', () => {
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .send({})
     expect(provision.status).toBe(200)
-    const courier = (provision.body as { readonly data: { readonly chainId: string | null; readonly userId: string } }).data
+    const courier = (
+      provision.body as { readonly data: { readonly chainId: string | null; readonly userId: string } }
+    ).data
     expect(courier.chainId).toBe(CHAIN_A)
     expect(courier.userId).toBe(created.userId)
 
@@ -198,14 +230,27 @@ describe('admin.staff-accounts (DTJ-364, SRS-ADM-041/042)', () => {
     const create = await request(httpServer)
       .post('/api/v1/staff-accounts')
       .set('Authorization', `Bearer ${admin.accessToken}`)
-      .send({ phone, fullName: 'Фармацевт с сессией', role: 'pharmacist', pharmacyId: await seedPharmacyInChain(app, CHAIN_A), chainId: CHAIN_A })
+      .send({
+        phone,
+        fullName: 'Фармацевт с сессией',
+        role: 'pharmacist',
+        pharmacyId: await seedPharmacyInChain(app, CHAIN_A),
+        chainId: CHAIN_A,
+      })
     const created = (create.body as CreateBody).data
 
-    const sms = app.get<unknown>(SMS_PROVIDER) as SmsProviderPort & { peekLast: () => { code: string } | null }
-    const otpReq = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone })
-    const otpRequestId = (otpReq.body as { readonly data: { readonly otpRequestId: string } }).data.otpRequestId
+    const sms = app.get<unknown>(SMS_PROVIDER) as SmsProviderPort & {
+      peekLast: () => { code: string } | null
+    }
+    const otpReq = await inTenant(admin.tenantId, async () =>
+      request(httpServer).post('/api/v1/auth/otp/request').send({ phone }),
+    )
+    const otpRequestId = (otpReq.body as { readonly data: { readonly otpRequestId: string } }).data
+      .otpRequestId
     const code = sms.peekLast()?.code
-    await request(httpServer).post('/api/v1/auth/otp/verify').send({ otpRequestId, code })
+    await inTenant(admin.tenantId, async () =>
+      request(httpServer).post('/api/v1/auth/otp/verify').send({ otpRequestId, code }),
+    )
 
     const authSessions = app.get<AuthSessionsRepository>(AUTH_SESSIONS_REPOSITORY)
     expect((await authSessions.findActiveByUserId(created.userId, new Date())).length).toBeGreaterThan(0)

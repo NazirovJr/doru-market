@@ -1,7 +1,7 @@
 /**
  * Zod-схема + Zod-тип `refresh.dto.ts` (EP-01, DTJ-025, SRS-API-026).
  *
- * Контракт: `{ refreshToken: string }` — opaque refresh-токен, выданный
+ * Контракт: `{ refreshToken?: string }` — opaque refresh-токен, выданный
  * ранее `VerifyOtpUseCase` (DTJ-024) или предыдущим `RefreshTokenUseCase`.
  *
  * Минимальная валидация: токен — непустая строка. Сам формат opaque
@@ -14,7 +14,8 @@
 import { z } from 'zod'
 
 export const refreshDtoSchema = z.object({
-  refreshToken: z.string().min(1, 'refreshToken is required'),
+  /** Не нужен браузеру: его токен в HttpOnly-cookie (см. `RefreshTokenTransport`). */
+  refreshToken: z.string().min(1, 'refreshToken is required').optional(),
 })
 
 export type RefreshDto = z.infer<typeof refreshDtoSchema>
