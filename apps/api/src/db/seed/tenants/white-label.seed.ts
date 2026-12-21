@@ -8,17 +8,17 @@ const NEUTRAL_TENANT_ID = SEED_TENANTS.neutral.id
 const WHITE_LABEL_TENANT_ID = SEED_TENANTS.whiteLabel.id
 const WHITE_LABEL_HOST = SEED_TENANTS.whiteLabel.host
 
-// Палитра из нового дизайна (холст «DoruTJ — дизайн системы», страница «Новый дизайн»).
+// Палитра Sifat в стиле нового дизайна, но свой бирюзовый primary: бренд сети обязан отличаться от DoruTJ (CUJ-7).
 const WHITE_LABEL_PALETTE_JSON = JSON.stringify({
-  '--brand-primary': '#0b7a5e',
-  '--brand-primary-hover': '#075e48',
-  '--brand-secondary': '#9fd5c2',
+  '--brand-primary': '#0f766e',
+  '--brand-primary-hover': '#115e59',
+  '--brand-secondary': '#99d6cf',
   '--brand-accent': '#b45309',
-  '--brand-bg': '#f4f6f3',
+  '--brand-bg': '#f3f7f6',
   '--brand-surface': '#ffffff',
-  '--brand-text': '#13201b',
-  '--brand-text-muted': '#56655f',
-  '--brand-border': '#e3e8e4',
+  '--brand-text': '#10302d',
+  '--brand-text-muted': '#4f6662',
+  '--brand-border': '#dbe7e4',
   '--brand-radius': '12px',
   '--brand-font-family': 'system-ui, sans-serif',
 })

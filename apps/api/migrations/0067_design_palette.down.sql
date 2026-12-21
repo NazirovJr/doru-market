@@ -7,4 +7,4 @@ WHERE tenant_id = '00000000-0000-4000-8000-000000000001'
 UPDATE tenant_settings
 SET brand_palette = brand_palette || '{"--brand-primary": "#0f766e", "--brand-primary-hover": "#115e59", "--brand-secondary": "#5eead4", "--brand-accent": "#f59e0b", "--brand-bg": "#ffffff", "--brand-surface": "#f0fdfa", "--brand-text": "#134e4a", "--brand-text-muted": "#5eead4", "--brand-border": "#99f6e4", "--brand-radius": "12px"}'::jsonb
 WHERE tenant_id = 'e0000000-0000-4000-8000-00000000a001'
-  AND brand_palette ->> '--brand-primary' = '#0b7a5e';
+  AND brand_palette ->> '--brand-text-muted' = '#4f6662';
