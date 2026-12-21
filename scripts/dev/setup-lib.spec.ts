@@ -118,7 +118,8 @@ describe('URL и аргументы', () => {
   })
 
   it('parseArgs различает флаги и неизвестные аргументы', () => {
-    expect(parseArgs(['--no-docker'])).toEqual({ noDocker: true, help: false, unknown: [] })
+    expect(parseArgs(['--no-docker'])).toEqual({ noDocker: true, envOnly: false, help: false, unknown: [] })
+    expect(parseArgs(['--env-only']).envOnly).toBe(true)
     expect(parseArgs(['--help']).help).toBe(true)
     expect(parseArgs(['--nodocker']).unknown).toEqual(['--nodocker'])
   })

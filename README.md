@@ -28,6 +28,9 @@ pnpm verify        # typecheck + lint + arch:check + test:arch + test + build
 `pnpm bootstrap`, а не `pnpm bootstrap`: `setup` — встроенная команда pnpm. Если Postgres и Redis уже запущены, docker не нужен:
 `pnpm bootstrap --no-docker` (адреса берутся из `apps/api/.env`). Повторный запуск безопасен: существующие `.env` не перезаписываются.
 
+Весь стек в Docker: `pnpm bootstrap --env-only && pnpm docker:up`, сайт на http://localhost. Занят порт — задайте другой в
+`infra/docker/.env` ([`infra/README.md`](infra/README.md)).
+
 | Что | Адрес |
 |---|---|
 | Покупатель (`web`) | http://localhost:5173 |
