@@ -26,6 +26,7 @@ const { MockMap, createdMaps, addSourceCalls, addLayerCalls, setDataCalls } = vi
     private readonly sources = new Map<string, MockSource>()
     private readonly layers = new Set<string>()
     private readonly canvas = { style: { cursor: '' } }
+    private isRemoved = false
 
     constructor(options: Record<string, unknown>) {
       this.options = options
@@ -103,7 +104,11 @@ const { MockMap, createdMaps, addSourceCalls, addLayerCalls, setDataCalls } = vi
       this.layers.add(layer.id)
     }
 
+    // Как в настоящем MapLibre: после remove() стиля уже нет, обращение к слоям бросает.
     getLayer(id: string): true | undefined {
+      if (this.isRemoved) {
+        throw new TypeError('style is undefined')
+      }
       return this.layers.has(id) ? true : undefined
     }
 
@@ -112,7 +117,7 @@ const { MockMap, createdMaps, addSourceCalls, addLayerCalls, setDataCalls } = vi
     }
 
     remove(): void {
-      // мок
+      this.isRemoved = true
     }
   }
 
@@ -372,5 +377,20 @@ describe('MapView (DTJ-409)', () => {
       expect(screen.getByTestId('unavailable-slot-content')).toBeInTheDocument()
     })
     expect(createdMaps).toHaveLength(0)
+  })
+
+  it('onMapClick — нажатие в любом месте карты отдаёт координаты, после размонтирования молчит', async () => {
+    const onMapClick = vi.fn()
+    const { unmount } = render(
+      <MapView points={[]} mode="full" tileStyleUrl={TEST_TILE_STYLE_URL} onMapClick={onMapClick} />,
+    )
+    const map = await waitForMapLoaded()
+
+    map.fire('click', { lngLat: { lat: 40.28, lng: 69.62 } })
+    expect(onMapClick).toHaveBeenCalledWith({ lat: 40.28, lng: 69.62 })
+
+    unmount()
+    map.fire('click', { lngLat: { lat: 1, lng: 1 } })
+    expect(onMapClick).toHaveBeenCalledTimes(1)
   })
 })
