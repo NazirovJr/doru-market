@@ -9,7 +9,12 @@ import { useNavigate } from 'react-router'
 import { Button } from '@dorutj/ui'
 import { useT, type TranslateFunction } from '@dorutj/i18n'
 import { useLocale } from '@/shared/config/locale-provider'
-import { EMPTY_PROGRESS, submitApplication, type SubmissionProgress, type SubmitResult } from './api/submit-application'
+import {
+  EMPTY_PROGRESS,
+  submitApplication,
+  type SubmissionProgress,
+  type SubmitResult,
+} from './api/submit-application'
 import {
   INITIAL_APPLICATION_STATE,
   validateApplication,
@@ -21,7 +26,15 @@ import { FieldGroup, LEGAL_FIELDS, PHARMACY_FIELDS } from './ui/application-fiel
 
 const P = 'web.pharmacy_application.'
 
-const SuccessPanel = ({ id, t, onHome }: { readonly id: string; readonly t: TranslateFunction; readonly onHome: () => void }): ReactElement => (
+const SuccessPanel = ({
+  id,
+  t,
+  onHome,
+}: {
+  readonly id: string
+  readonly t: TranslateFunction
+  readonly onHome: () => void
+}): ReactElement => (
   <section
     className="mx-auto flex w-full max-w-xl flex-col items-start gap-3 py-6"
     data-testid="pharmacy-application-success"
@@ -76,8 +89,8 @@ function useApplicationForm(): FormController {
       setErrorKey(null)
       setSubmitting(true)
       submitApplication(state, progress.current, {
-        onChainCreated: (chainId) => {
-          progress.current = { ...progress.current, chainId }
+        onChainCreated: (chain) => {
+          progress.current = { ...progress.current, chain }
         },
         onPharmacyCreated: (pharmacyId) => {
           progress.current = { ...progress.current, pharmacyId }
@@ -121,7 +134,13 @@ export const PharmacyApplicationForm = (): ReactElement => {
     )
   }
 
-  const groupProps = { state: form.state, errors: form.errors, disabled: form.submitting, t, onChange: form.update }
+  const groupProps = {
+    state: form.state,
+    errors: form.errors,
+    disabled: form.submitting,
+    t,
+    onChange: form.update,
+  }
   return (
     <form
       noValidate

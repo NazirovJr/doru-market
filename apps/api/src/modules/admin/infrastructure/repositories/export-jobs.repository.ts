@@ -3,7 +3,11 @@ import { Inject, Injectable } from '@nestjs/common'
 import { eq } from 'drizzle-orm'
 import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
 import { exportJobs, type ExportJobRow } from '@/db/schema/export-jobs.js'
-import type { ExportJobCreateCommand, ExportJobsRepositoryPort, ExportJobView } from '@/modules/admin/application/ports/report-export.port.js'
+import type {
+  ExportJobCreateCommand,
+  ExportJobsRepositoryPort,
+  ExportJobView,
+} from '@/modules/admin/application/ports/report-export.port.js'
 
 @Injectable()
 export class DrizzleExportJobsRepository implements ExportJobsRepositoryPort {
@@ -28,5 +32,5 @@ export class DrizzleExportJobsRepository implements ExportJobsRepositoryPort {
 }
 
 function toView(row: ExportJobRow): ExportJobView {
-  return { id: row.id, status: row.status, downloadUrl: row.downloadUrl }
+  return { id: row.id, status: row.status, downloadUrl: row.downloadUrl, requestedBy: row.requestedBy }
 }
