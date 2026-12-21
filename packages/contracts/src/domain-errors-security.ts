@@ -76,11 +76,7 @@ export class MtlsRequiredError extends PharmacyApiKeyVerificationError {
 /** 401 — `|now - timestamp| > PHARMACY_SIGNATURE_WINDOW_SECONDS` (default 300). */
 export class PharmacyTimestampOutOfWindowError extends PharmacyApiKeyVerificationError {
   constructor(details?: Record<string, unknown>) {
-    super(
-      ErrorCode.PHARMACY_TIMESTAMP_OUT_OF_WINDOW,
-      'Pharmacy request timestamp out of window',
-      details,
-    )
+    super(ErrorCode.PHARMACY_TIMESTAMP_OUT_OF_WINDOW, 'Pharmacy request timestamp out of window', details)
   }
 }
 
@@ -173,6 +169,17 @@ export class CrossTenantAccessDeniedError extends SecurityError {
   }
 }
 
+/**
+ * [SRS-API-022/031] Вход подтверждён (верный OTP или подпись Telegram), но учётная запись заблокирована
+ * (`users.is_active = false`). Отдаётся только ПОСЛЕ доказательства владения номером/аккаунтом, поэтому
+ * не позволяет перебирать, какие номера заблокированы. HTTP 403 `ACCOUNT_BLOCKED`.
+ */
+export class AccountBlockedError extends SecurityError {
+  constructor(details?: Record<string, unknown>) {
+    super(ErrorCode.ACCOUNT_BLOCKED, 'Account is blocked', details)
+  }
+}
+
 // ==================== Telegram TWA: 401 (SecurityError) ====================
 
 /**
@@ -245,11 +252,11 @@ export class OtpRequestRateLimitedError extends OtpError {
     readonly retryAfterSeconds: number,
     details?: Record<string, unknown>,
   ) {
-    super(
-      ErrorCode.OTP_REQUEST_RATE_LIMITED,
-      `Too many OTP requests: limit '${scope}' exceeded`,
-      { ...(details ?? {}), scope, retryAfterSeconds },
-    )
+    super(ErrorCode.OTP_REQUEST_RATE_LIMITED, `Too many OTP requests: limit '${scope}' exceeded`, {
+      ...(details ?? {}),
+      scope,
+      retryAfterSeconds,
+    })
   }
 }
 
@@ -294,10 +301,9 @@ export class SmsProviderUnavailableError extends ExternalIntegrationError {
  */
 export class TelegramBotNotConfiguredError extends ExternalIntegrationError {
   constructor(details?: Record<string, unknown>) {
-    super(
-      ErrorCode.SERVICE_UNAVAILABLE,
-      'Telegram bot is not configured for this tenant',
-      { reason: 'telegram_bot_not_configured', ...details },
-    )
+    super(ErrorCode.SERVICE_UNAVAILABLE, 'Telegram bot is not configured for this tenant', {
+      reason: 'telegram_bot_not_configured',
+      ...details,
+    })
   }
 }

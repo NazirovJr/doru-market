@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
-  ACCESS_TOKEN_STORAGE_KEY,
   decodeRoleFromAccessToken,
   decodeTenantIdFromAccessToken,
   getCurrentRole,
   getCurrentTenantId,
 } from './current-role'
+import { useAuthStore } from './auth-store'
 
 function base64Url(json: unknown): string {
   const base64 = btoa(JSON.stringify(json))
@@ -61,20 +61,20 @@ describe('decodeRoleFromAccessToken', () => {
 
 describe('getCurrentRole', () => {
   beforeEach(() => {
-    localStorage.clear()
+    useAuthStore.setState({ accessToken: null })
   })
 
   afterEach(() => {
-    localStorage.clear()
+    useAuthStore.setState({ accessToken: null })
   })
 
   it('возвращает null, если токен не сохранён', () => {
     expect(getCurrentRole()).toBeNull()
   })
 
-  it('читает роль из localStorage под ACCESS_TOKEN_STORAGE_KEY', () => {
+  it('читает роль из access-токена в auth-store', () => {
     const token = buildJwt({ sub: 'user-1', role: 'pharmacy_admin' })
-    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token)
+    useAuthStore.setState({ accessToken: token })
     expect(getCurrentRole()).toBe('pharmacy_admin')
   })
 })
@@ -103,20 +103,20 @@ describe('decodeTenantIdFromAccessToken', () => {
 
 describe('getCurrentTenantId', () => {
   beforeEach(() => {
-    localStorage.clear()
+    useAuthStore.setState({ accessToken: null })
   })
 
   afterEach(() => {
-    localStorage.clear()
+    useAuthStore.setState({ accessToken: null })
   })
 
   it('возвращает null, если токен не сохранён', () => {
     expect(getCurrentTenantId()).toBeNull()
   })
 
-  it('читает tenantId из localStorage под ACCESS_TOKEN_STORAGE_KEY', () => {
+  it('читает tenantId из access-токена в auth-store', () => {
     const token = buildJwt({ sub: 'user-1', role: 'super_admin', tenantId: 'tenant-7' })
-    localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token)
+    useAuthStore.setState({ accessToken: token })
     expect(getCurrentTenantId()).toBe('tenant-7')
   })
 })

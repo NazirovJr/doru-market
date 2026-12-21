@@ -1,14 +1,12 @@
-// DTJ-364: PATCH /staff-accounts/:id. Отзывает все сессии (DTJ-026) — иначе accessToken живёт до истечения TTL несмотря на isActive=false.
+// DTJ-364: PATCH /staff-accounts/:id. Сессии (DTJ-026) отзывает `IdentityFacadePort.deactivateUser` вместе с блокировкой.
 import { Inject, Injectable } from '@nestjs/common'
 import { ForbiddenError, NotFoundError } from '@dorutj/contracts'
 import { CrossChainAccessDeniedError } from '../errors/cross-chain-access-denied.error.js'
 import {
-  AUTH_SESSIONS_REPOSITORY,
-  UNIT_OF_WORK,
-  type AuthSessionsRepository,
-  type UnitOfWorkPort,
-} from '@/modules/auth/index.js'
-import { IDENTITY_FACADE_PORT, type IdentityFacadePort, type UserSummaryView } from '../ports/identity-facade.port.js'
+  IDENTITY_FACADE_PORT,
+  type IdentityFacadePort,
+  type UserSummaryView,
+} from '../ports/identity-facade.port.js'
 
 const DEACTIVATABLE_ROLES: readonly string[] = ['pharmacist', 'courier']
 
@@ -19,11 +17,7 @@ export interface DeactivateStaffAccountCommand {
 
 @Injectable()
 export class DeactivateStaffAccountUseCase {
-  public constructor(
-    @Inject(IDENTITY_FACADE_PORT) private readonly identityFacade: IdentityFacadePort,
-    @Inject(AUTH_SESSIONS_REPOSITORY) private readonly authSessions: AuthSessionsRepository,
-    @Inject(UNIT_OF_WORK) private readonly uow: UnitOfWorkPort,
-  ) {}
+  public constructor(@Inject(IDENTITY_FACADE_PORT) private readonly identityFacade: IdentityFacadePort) {}
 
   public async execute(command: DeactivateStaffAccountCommand): Promise<UserSummaryView> {
     const target = await this.getTargetOrThrow(command.userId)
@@ -33,9 +27,6 @@ export class DeactivateStaffAccountUseCase {
     if (updated === null) {
       throw new NotFoundError({ resource: 'user', userId: command.userId })
     }
-    await this.uow.run(async (tx) => {
-      await this.authSessions.revokeAllByUserId({ tx, userId: command.userId, reason: 'admin_force', now: new Date() })
-    })
     return updated
   }
 
@@ -49,9 +40,12 @@ export class DeactivateStaffAccountUseCase {
 
   private checkPolicy(actor: DeactivateStaffAccountCommand['actor'], target: UserSummaryView): void {
     if (!DEACTIVATABLE_ROLES.includes(target.role)) {
-      throw new ForbiddenError(`role="${target.role}" is not a staff-account role manageable by this endpoint`, {
-        targetRole: target.role,
-      })
+      throw new ForbiddenError(
+        `role="${target.role}" is not a staff-account role manageable by this endpoint`,
+        {
+          targetRole: target.role,
+        },
+      )
     }
     if (actor.role === 'super_admin') {
       return

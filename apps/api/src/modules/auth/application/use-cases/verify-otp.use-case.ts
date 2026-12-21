@@ -9,8 +9,9 @@
  *      каноническим `ux.error.otp_locked` (DTJ-024 §3.3, DoD п.4).
  *   3. `sha256(code + otpRequestId)` → `otpCode.verify(codeHash)` →
  *      `OtpMismatchError` при несовпадении (с инкрементом обоих счётчиков).
- *   4. find-or-create `User` с `role='customer'`. `phone` восстанавливается из
- *      `otp_codes.subject_ref` (НЕ передаётся клиентом — DTJ-024 §3.5).
+ *   4. find-or-create `User` ТЕКУЩЕГО тенанта с `role='customer'`. `phone` восстанавливается из
+ *      `otp_codes.subject_ref` (НЕ передаётся клиентом — DTJ-024 §3.5). Заблокированный →
+ *      `AccountBlockedError`, код при этом погашен.
  *   5. Создать `auth_sessions` (30 дней TTL, `family_id = id`).
  *   6. Подписать access JWT (`JwtSignerPort`).
  *   7. Пометить `otp_codes.consumed_at` (та же транзакция).
@@ -39,7 +40,7 @@
  * механизм, что `checkout.use-case.ts::processGroup` (см. её JSDoc). Это
  * путь логина по OTP, вероятно самый нагруженный эндпоинт приложения —
  * приоритет исправления наивысший. Исправлено: `tx` теперь прокидывается в
- * `UsersRepository.findActiveByPhone/findOrCreateByTenantAndPhone` и
+ * `UsersRepository.findByTenantAndPhone/findOrCreateByTenantAndPhone` и
  * `AuthSessionsRepository.create` (см. `resolveUser`/`createSession` ниже) —
  * атомарность реальна, доказано `verify-otp-race-conditions.integration.spec.ts`
  * (rollback-тест + конкурентный прогон ≥ `DEFAULT_POOL_MAX` без зависаний).
@@ -48,6 +49,7 @@ import { createHash } from 'node:crypto'
 import { Inject, Injectable } from '@nestjs/common'
 import { useT } from '@dorutj/i18n'
 import {
+  AccountBlockedError,
   OtpAttemptsExceededError,
   OtpExpiredError,
   OtpMismatchError,
@@ -120,7 +122,8 @@ export interface VerifyOtpResult {
   readonly user: User
 }
 
-export type VerifyOtpError = OtpExpiredError | OtpMismatchError | OtpAttemptsExceededError
+export type VerifyOtpError =
+  OtpExpiredError | OtpMismatchError | OtpAttemptsExceededError | AccountBlockedError
 
 /**
  * Presentation (`verify-otp.dto.ts`) не имеет права читать `domain/` напрямую
@@ -129,7 +132,6 @@ export type VerifyOtpError = OtpExpiredError | OtpMismatchError | OtpAttemptsExc
  */
 export { OTP_CODE_LENGTH }
 
- 
 @Injectable()
 export class VerifyOtpUseCase {
   // Обоснование ниже, для строки eslint-disable непосредственно перед constructor: 10 DI-инъекций
@@ -154,7 +156,12 @@ export class VerifyOtpUseCase {
   async execute(input: VerifyOtpInput): Promise<Result<VerifyOtpResult, VerifyOtpError>> {
     const now = this.clock.now()
     return this.uow.run(async (tx) => {
-      const checked = await this.checkCode({ tx, otpRequestId: input.otpRequestId, code: input.code, purpose: 'login' })
+      const checked = await this.checkCode({
+        tx,
+        otpRequestId: input.otpRequestId,
+        code: input.code,
+        purpose: 'login',
+      })
       if (isErr(checked)) {
         return err(checked.error)
       }
@@ -178,7 +185,12 @@ export class VerifyOtpUseCase {
       return err(new OtpMismatchError())
     }
     return this.uow.run(async (tx) => {
-      const checked = await this.checkCode({ tx, otpRequestId: active.id, code: input.code, purpose: input.purpose })
+      const checked = await this.checkCode({
+        tx,
+        otpRequestId: active.id,
+        code: input.code,
+        purpose: input.purpose,
+      })
       if (isErr(checked)) {
         return err(checked.error)
       }
@@ -262,7 +274,11 @@ export class VerifyOtpUseCase {
       const { t } = useT('ru')
       return {
         error: new OtpAttemptsExceededError(
-          { remainingTtlSeconds: remainingTtl, attempts: result.count, max: this.config.otpVerifyMaxAttempts },
+          {
+            remainingTtlSeconds: remainingTtl,
+            attempts: result.count,
+            max: this.config.otpVerifyMaxAttempts,
+          },
           t('ux.error.otp_locked'),
         ),
         attemptsLeft,
@@ -306,21 +322,26 @@ export class VerifyOtpUseCase {
       // же `otpRequestId`, даже верным кодом → `OtpMismatchError`.
       return err(new OtpMismatchError())
     }
-    const phone = PhoneNumber.parse(record.subjectRef)
-    const user = await this.resolveUser(phone, input.tenantId, tx)
-    const { session, refresh } = await this.createSession(user, input, tx)
+    if (record.tenantId !== input.tenantId) {
+      // Код выдан на другом домене (тенанте): вход им дал бы аккаунт не того тенанта.
+      return err(new OtpMismatchError())
+    }
     await this.otpCodes.markConsumed(tx, record.id, now)
+    const phone = PhoneNumber.parse(record.subjectRef)
+    const { id: userId } = await this.resolveUser(phone, input.tenantId, tx)
+    const user = await this.users.findActiveByIdForShare(userId, tx)
+    if (user === null) {
+      return err(new AccountBlockedError())
+    }
+    const { session, refresh } = await this.createSession(user, input, tx)
     const accessToken = this.signAccessToken(user, session)
     return ok({ accessToken, refreshToken: refresh.token, user })
   }
 
   /**
-   * [Task 5, handoff §6] Найти существующего пользователя по phone ВНУТРИ
-   * всех тенантов — `findActiveByPhone` оправдан фактом владения OTP-кодом
-   * (SRS-API-018). Без этого шага pharmacist/courier, созданный через
-   * /staff-accounts в конкретном тенанте, теряется: `findOrCreateByTenantAndPhone`
-   * с placeholder'ом `tenantId='neutral'` не находит его и создаёт нового
-   * customer'а в 'neutral' — цепочка рвётся, роль теряется.
+   * Пользователь ищется только в тенанте текущего домена: один номер в разных тенантах — независимые
+   * аккаунты (White-Label, `unique_phone_per_tenant`). Глобальный поиск отдавал самый старый аккаунт из
+   * любого тенанта, то есть чужая сеть, заведя номер первой, перехватывала его вход.
    *
    * `tx` (волна 6, self-deadlock пула соединений, тот же дефект, что чинили
    * в checkout DTJ-231/233) — ПРОКИДЫВАЕТСЯ дальше в оба вызова
@@ -333,15 +354,17 @@ export class VerifyOtpUseCase {
    * `idle in transaction`/`query='begin'`/`wait_event=ClientRead`).
    */
   private async resolveUser(phone: PhoneNumber, tenantId: string, tx: UnitOfWorkTx): Promise<User> {
-    const existingAcrossTenants = await this.users.findActiveByPhone(phone.value, tx)
     return (
-      existingAcrossTenants
-      ?? this.users.findOrCreateByTenantAndPhone({
-        tenantId,
-        phoneNumber: phone.value,
-        role: 'customer' satisfies UserRole,
-        fullName: null,
-      } satisfies CreateUserInput, tx)
+      (await this.users.findByTenantAndPhone(tenantId, phone.value, tx)) ??
+      this.users.findOrCreateByTenantAndPhone(
+        {
+          tenantId,
+          phoneNumber: phone.value,
+          role: 'customer' satisfies UserRole,
+          fullName: null,
+        } satisfies CreateUserInput,
+        tx,
+      )
     )
   }
 

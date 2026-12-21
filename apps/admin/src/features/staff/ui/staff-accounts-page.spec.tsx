@@ -4,7 +4,7 @@ import '@testing-library/jest-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router'
 import type { StaffAccountSummaryDto } from '@dorutj/contracts'
-import { ACCESS_TOKEN_STORAGE_KEY } from '@/shared/auth/current-role'
+import { useAuthStore } from '@/shared/auth/auth-store'
 import { StaffAccountsPage } from './staff-accounts-page'
 
 const CHAIN_A = '11111111-1111-1111-1111-111111111111'
@@ -52,7 +52,7 @@ const STAFF: StaffAccountSummaryDto = {
 }
 
 beforeEach(() => {
-  localStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, fakeJwt({ role: 'pharmacy_admin', chainId: CHAIN_A }))
+  useAuthStore.setState({ accessToken: fakeJwt({ role: 'pharmacy_admin', chainId: CHAIN_A }) })
 })
 
 afterEach(() => {

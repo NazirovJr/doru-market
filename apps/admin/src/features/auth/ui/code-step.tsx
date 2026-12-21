@@ -71,7 +71,7 @@ export const CodeStep = ({
             } else if (err.code === 'OTP_MISMATCH') {
               onMismatch()
             } else {
-              setNetworkError(t('ux.error.generic_500'))
+              setNetworkError(t(errorCodeToI18nKey(err.code)?.key ?? 'ux.error.generic_500'))
             }
           } else {
             setNetworkError(t('ux.error.network_offline'))

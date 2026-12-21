@@ -25,8 +25,10 @@
  */
 import type { Server } from 'node:http'
 import type { INestApplication } from '@nestjs/common'
+import type Redis from 'ioredis'
 import request from 'supertest'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { REDIS_CLIENT } from '@/infrastructure/redis/redis.token.js'
 import { SMS_PROVIDER, type SmsProviderPort } from '@/modules/auth/application/ports/sms-provider.port.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
@@ -68,9 +70,7 @@ describe('auth.otp-brute-force (DTJ-029, SRS-API-019/022, SRS-DOM-173)', () => {
   })
 
   it('1. request-otp → 202 + otpRequestId', async () => {
-    const response = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: PHONE })
+    const response = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE })
     expect(response.status).toBe(202)
     const body = response.body as RequestOtpBody
     expect(body.data.otpRequestId).toMatch(/^[0-9a-f-]{36}$/i)
@@ -78,9 +78,7 @@ describe('auth.otp-brute-force (DTJ-029, SRS-API-019/022, SRS-DOM-173)', () => {
   })
 
   it('2. 5 неверных verify → OTP_MISMATCH с убывающим attemptsLeft, 6-й → OTP_LOCKED', async () => {
-    const reqResp = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: PHONE })
+    const reqResp = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE })
     const otpRequestId = (reqResp.body as RequestOtpBody).data.otpRequestId
     expect(sms.peekLast()).not.toBeNull()
 
@@ -107,9 +105,7 @@ describe('auth.otp-brute-force (DTJ-029, SRS-API-019/022, SRS-DOM-173)', () => {
   })
 
   it('3. ПОСЛЕ 423 даже ПРАВИЛЬНЫЙ код → 423 OTP_LOCKED (fail-closed, SRS-DOM-173)', async () => {
-    const reqResp = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: PHONE })
+    const reqResp = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE })
     const otpRequestId = (reqResp.body as RequestOtpBody).data.otpRequestId
     const realCode = sms.peekLast()?.code
     expect(realCode).toBeDefined()
@@ -142,13 +138,9 @@ describe('auth.otp-brute-force (DTJ-029, SRS-API-019/022, SRS-DOM-173)', () => {
     // значит 2-й запрос сразу даст cooldown rate-limit 429). Этот тест НЕ покрывает
     // 10мин-лимит в текущей конфигурации; проверяем только что rate-limit-механизм
     // срабатывает и возвращает 429 OTP_REQUEST_RATE_LIMITED.
-    const first = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: PHONE })
+    const first = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE })
     expect(first.status).toBe(202)
-    const second = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: PHONE })
+    const second = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE })
     // 2-й запрос сразу после 1-го: cooldown 60с → 429.
     expect(second.status).toBe(429)
     const body = second.body as ErrorBody
@@ -156,10 +148,32 @@ describe('auth.otp-brute-force (DTJ-029, SRS-API-019/022, SRS-DOM-173)', () => {
     expect(body.error.details).toBeDefined()
   })
 
+  it('4a. отклонённые запросы не расходуют лимиты номера и IP: после паузы код выдаётся', async () => {
+    // Иначе supertest поднимает сервер на первый запрос и закрывает его, обрывая остальные.
+    await app.listen(0)
+    const REPEATED_CLICKS = 8
+    const requestCode = (): request.Test =>
+      request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE })
+    await requestCode().expect(202)
+
+    const rejected = await Promise.all(Array.from({ length: REPEATED_CLICKS }, () => requestCode()))
+    expect(rejected.map((response) => response.status)).toEqual(
+      Array.from({ length: REPEATED_CLICKS }, () => 429),
+    )
+
+    const redis = app.get<Redis>(REDIS_CLIENT)
+    const [cooldownKey = ''] = await redis.keys(`*:cooldown:${PHONE}`)
+    await redis.del(cooldownKey) // минута прошла
+    await requestCode().expect(202)
+    for (const window of [`10m:${PHONE}`, `24h:${PHONE}`, 'ip1h:*']) {
+      const [key = ''] = await redis.keys(`*:${window}`)
+      expect(await redis.get(key)).toBe('2')
+      expect(await redis.ttl(key)).toBeGreaterThan(0)
+    }
+  })
+
   it('5. INVALID_PHONE_FORMAT → 400 (Zod + PhoneNumber.parse, DTJ-023)', async () => {
-    const response = await request(httpServer)
-      .post('/api/v1/auth/otp/request')
-      .send({ phone: 'not-a-phone' })
+    const response = await request(httpServer).post('/api/v1/auth/otp/request').send({ phone: 'not-a-phone' })
     expect(response.status).toBe(400)
     const body = response.body as ErrorBody
     expect(['INVALID_PHONE_FORMAT', 'VALIDATION_ERROR']).toContain(body.error.code)

@@ -36,7 +36,6 @@ function stubEmptyChainPharmacies(): void {
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'tok',
-    refreshToken: 'ref',
     user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null },
   })
   stubEmptyChainPharmacies()
@@ -44,7 +43,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('<ExcelImportDropzone pharmacyId={pharmacyId} /> (DTJ-168)', () => {
@@ -135,7 +134,6 @@ describe('<ExcelImportDropzone pharmacyId={pharmacyId} /> — недоступн
   it('вместо формы загрузки показана подсказка о недостатке прав', () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u2', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null },
     })
     renderDropzone()

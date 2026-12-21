@@ -22,7 +22,7 @@
  * не-UUID строку, тихо утекавшую в `users.tenant_id`/`user_telegram_identities.tenant_id
  * UUID NOT NULL`. Молчаливый fallback недопустим — падаем громко.
  */
-import { Body, Controller, HttpCode, Inject, Post, Req } from '@nestjs/common'
+import { Body, Controller, HttpCode, Inject, Post, Req, Res } from '@nestjs/common'
 import { ok, type ErrorEnvelope, type SuccessEnvelope } from '@dorutj/contracts'
 import { isOk } from '@dorutj/domain-kernel'
 import { Public } from '@/common/decorators/public.decorator.js'
@@ -39,17 +39,22 @@ import {
   telegramAuthDtoSchema,
 } from '@/modules/auth/presentation/dto/telegram-auth.dto.js'
 import { getClientIp } from '@/common/http/client-ip.js'
+import {
+  RefreshTokenTransport,
+  type TokenTransportReply,
+  type TokenTransportRequest,
+} from '@/modules/auth/presentation/http/refresh-token-transport.js'
 
 const USER_AGENT_HEADER = 'user-agent'
 
-interface FastifyLikeRequest {
+interface FastifyLikeRequest extends TokenTransportRequest {
   readonly ip?: string
-  readonly headers: Readonly<Record<string, string | string[] | undefined>>
 }
 
 interface TelegramAuthResponseBody {
   readonly accessToken: string
-  readonly refreshToken: string
+  /** Нет в ответе браузеру: токен уходит в HttpOnly-cookie. */
+  readonly refreshToken?: string
   readonly user: {
     readonly id: string
     readonly role: string
@@ -69,7 +74,10 @@ interface TelegramAuthResponseBody {
 export class TelegramAuthController {
   // Явный @Inject: esbuild (vitest) не эмитит `design:paramtypes` — см. DTJ-001,
   // тот же приём, что и в `HealthController`.
-  constructor(@Inject(TelegramAuthUseCase) private readonly useCase: TelegramAuthUseCase) {}
+  constructor(
+    @Inject(TelegramAuthUseCase) private readonly useCase: TelegramAuthUseCase,
+    @Inject(RefreshTokenTransport) private readonly tokenTransport: RefreshTokenTransport,
+  ) {}
 
   @Public()
   @Post('telegram')
@@ -77,6 +85,7 @@ export class TelegramAuthController {
   async telegram(
     @Body(new ZodValidationPipe(telegramAuthDtoSchema)) dto: TelegramAuthDto,
     @Req() request: FastifyLikeRequest,
+    @Res({ passthrough: true }) reply: TokenTransportReply,
   ): Promise<SuccessEnvelope<TelegramAuthResponseBody> | ErrorEnvelope> {
     const ipAddress = getClientIp(request)
     const userAgent = extractUserAgent(request.headers[USER_AGENT_HEADER])
@@ -87,7 +96,7 @@ export class TelegramAuthController {
       tenantId: resolveTenantIdForTelegram(),
     })
     if (!isOk(result)) throw result.error
-    return ok(toResponseBody(result.value))
+    return ok(this.tokenTransport.issue(request, reply, toResponseBody(result.value)))
   }
 }
 
@@ -113,7 +122,9 @@ function resolveTenantIdForTelegram(): string {
   )
 }
 
-function toResponseBody(value: TelegramAuthResult): TelegramAuthResponseBody {
+function toResponseBody(
+  value: TelegramAuthResult,
+): TelegramAuthResponseBody & { readonly refreshToken: string } {
   return {
     accessToken: value.accessToken,
     refreshToken: value.refreshToken,

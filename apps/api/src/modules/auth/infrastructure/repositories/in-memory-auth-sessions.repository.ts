@@ -70,15 +70,14 @@ export class InMemoryAuthSessionsRepository implements AuthSessionsRepository {
     return Promise.resolve(result)
   }
 
-   
   async revokeCurrentAndCreateNext(
     _tx: UnitOfWorkTx,
     previousId: string,
     input: RotateAuthSessionInput,
-  ): Promise<AuthSession> {
+  ): Promise<AuthSession | null> {
     const previous = this.byId.get(previousId)
-    if (previous === undefined) {
-      throw new Error(`AuthSession not found: ${previousId} (DTJ-025 revokeCurrentAndCreateNext)`)
+    if (previous?.rotatedAt !== null || previous.revokedAt !== null) {
+      return Promise.resolve(null)
     }
     // Шаг 1: пометить текущую строку `rotated_at = now()`. ВАЖНО: не удаляем
     // запись — она нужна для detect-reuse detection (SRS-API-027) и для
@@ -116,10 +115,10 @@ export class InMemoryAuthSessionsRepository implements AuthSessionsRepository {
     return Promise.resolve(next)
   }
 
-   
   async revokeAllByFamilyId(input: {
     tx: UnitOfWorkTx
     familyId: string
+    userId: string
     reason: RevokeReason
     now: Date
   }): Promise<number> {
@@ -144,7 +143,6 @@ export class InMemoryAuthSessionsRepository implements AuthSessionsRepository {
     return Promise.resolve(revokedCount)
   }
 
-   
   async revokeOneById(input: {
     tx: UnitOfWorkTx
     sessionId: string
@@ -171,7 +169,6 @@ export class InMemoryAuthSessionsRepository implements AuthSessionsRepository {
     return Promise.resolve(1)
   }
 
-   
   async revokeAllByUserId(input: {
     tx: UnitOfWorkTx
     userId: string

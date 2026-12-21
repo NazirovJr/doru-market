@@ -1,6 +1,10 @@
 # Общие location'ы проксирования API; подключается в каждый server-блок через include
 # (расширение .inc — чтобы nginx.conf не подхватил файл как самостоятельный конфиг).
 # Каждый фронт ходит в API по своему же origin (same-origin), поэтому CORS в compose-стеке не нужен.
+#
+# X-SSL-Client-Verify задаётся в КАЖДОМ location: по нему PharmacyApiKeyGuard решает, предъявлен ли
+# клиентский сертификат. Без этой строки nginx пропускал бы заголовок, присланный самим клиентом.
+# На порту 80 переменная пустая, и заголовок до API не доходит вовсе.
 
 # Realtime WebSocket-канал: свой proxy_read_timeout, без limit_req (долгоживущее соединение).
 location /api/v1/realtime {
@@ -11,6 +15,7 @@ location /api/v1/realtime {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
     proxy_read_timeout 90s; # больше WS_HEARTBEAT_INTERVAL_MS (25s) с запасом на джиттер
 }
 
@@ -21,6 +26,7 @@ location /api/v1/auth/otp/ {
     proxy_set_header Host $host;
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
 }
 
 # Остальной API: грубый лимит по IP; точные лимиты (userId/phone) — в @fastify/rate-limit.
@@ -30,4 +36,5 @@ location /api/ {
     proxy_set_header Host $host; # по Host TenantResolutionMiddleware определяет тенанта
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-SSL-Client-Verify $ssl_client_verify;
 }

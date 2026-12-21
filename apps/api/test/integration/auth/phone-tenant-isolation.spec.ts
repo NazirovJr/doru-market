@@ -13,8 +13,6 @@
  *     EP-02, полноценный per-tenant резолвинг по `X-Tenant-Slug`) два verify
  *     на разные `tenantId` создадут ДВЕ РАЗНЫЕ строки `users` с разными `id`.
  *
- * ОГРАНИЧЕНИЕ R1 (документировано в тикете): без `X-Tenant-Slug` резолвинг
- * всегда даёт нейтральный тенант (EP-02 ещё не даёт per-tenant резолвинг).
  * Этот тест проверяет:
  *
  *   A. UNIQUE-INDEX на `users(tenant_id, phone_number)` — Postgres-стандарт
@@ -22,9 +20,8 @@
  *      реального Postgres (волна 5 блок A) проверяем: создание пользователя
  *      с ТЕМ ЖЕ `tenantId` и ТЕМ ЖЕ `phoneNumber` — find-or-create, не дубликат.
  *
- *   B. `it.todo` для КРОСС-ТЕНАНТНОГО сценария (тикет явно выделяет его
- *      как заглушку, зона EP-02 `CUJ-7'`). Документируем, что
- *      cross-tenant test обязателен после EP-02.
+ *   B–D. Кросс-тенантные сценарии: вход ищет учётку только в тенанте домена,
+ *      на котором запрошен код (`inTenant` заменяет `TenantResolutionMiddleware`).
  *
  * `phone-tenant-isolation` — последний из 4 файлов, минимальный объём:
  * проверяет, что 5-кратный verify-цикл на ОДИН phone в R1 даёт ровно ОДНОГО
@@ -38,16 +35,22 @@ import { eq } from 'drizzle-orm'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SMS_PROVIDER, type SmsProviderPort } from '@/modules/auth/application/ports/sms-provider.port.js'
 import { DRIZZLE_DB, type DrizzleDb } from '@/infrastructure/database/drizzle.provider.js'
+import { JWT_SIGNER, type JwtSignerPort } from '@/modules/auth/application/ports/jwt-signer.port.js'
+import { authSessions } from '@/db/schema/auth-sessions.js'
 import { users as usersTable } from '@/db/schema/users.js'
+import { inTenant } from './__tests__/in-tenant.js'
 import { createTestApp, type TestApp } from './__tests__/test-app.js'
 
 const PHONE = '+992917123456'
+const TENANT_A = '11111111-1111-4111-8111-1111111111aa'
+const TENANT_B = '22222222-2222-4222-8222-2222222222bb'
 
 interface RequestOtpBody {
   readonly data: { readonly otpRequestId: string }
 }
 interface VerifyOtpBody {
   readonly data: {
+    readonly accessToken: string
     readonly user: { readonly id: string; readonly phoneNumber: string }
   }
 }
@@ -116,14 +119,67 @@ describe('auth.phone-tenant-isolation (DTJ-029, SRS-API-017)', () => {
     expect(matchingPhone.length).toBe(1)
   })
 
-  /**
-   * Сценарий B: КРОСС-ТЕНАНТНАЯ изоляция — полноценный тест будет в EP-02
-   * (CUJ-7'). В R1 `tenantId` хардкодится в `'neutral'` на бэкенде
-   * (DTJ-023/024 «Риски»), и EP-02 ещё не готов. Когда EP-02 добавит
-   * `X-Tenant-Slug` header (или резолвинг из cookie) — этот тест
-   * расширится до полноценной проверки.
-   */
-  it.todo(
-    'B. EP-02 follow-up: ОДИН phone в ДВУХ разных тенантах → 2 разных User, JWT содержит корректный СВОЙ tenantId; cross-tenant JWT-доступ → 403 CROSS_TENANT_ACCESS_DENIED (SRS-API-045/046)',
-  )
+  async function login(tenantId: string): Promise<{ id: string; accessToken: string }> {
+    return inTenant(tenantId, async () => {
+      const req = await request(httpServer)
+        .post('/api/v1/auth/otp/request')
+        .send({ phone: PHONE })
+        .expect(202)
+      const { otpRequestId } = (req.body as RequestOtpBody).data
+      const verify = await request(httpServer)
+        .post('/api/v1/auth/otp/verify')
+        .send({ otpRequestId, code: sms.peekLast()?.code })
+        .expect(200)
+      const { user, accessToken } = (verify.body as VerifyOtpBody).data
+      return { id: user.id, accessToken }
+    })
+  }
+
+  it('B. один phone в двух тенантах → две разные учётки, в JWT — tenantId своего домена', async () => {
+    const a = await login(TENANT_A)
+    const b = await login(TENANT_B)
+
+    expect(b.id).not.toBe(a.id)
+    const jwt = app.get<JwtSignerPort>(JWT_SIGNER)
+    expect(jwt.verify(a.accessToken)).toMatchObject({ ok: true, value: { sub: a.id, tenantId: TENANT_A } })
+    expect(jwt.verify(b.accessToken)).toMatchObject({ ok: true, value: { sub: b.id, tenantId: TENANT_B } })
+    const sessions = await db.select().from(authSessions)
+    expect(new Map(sessions.map((s) => [s.userId, s.tenantId]))).toEqual(
+      new Map([
+        [a.id, TENANT_A],
+        [b.id, TENANT_B],
+      ]),
+    )
+  })
+
+  it('C. сотрудник тенанта A не получает свою роль, входя на домене тенанта B', async () => {
+    const [staff] = await db
+      .insert(usersTable)
+      .values({ tenantId: TENANT_A, phoneNumber: PHONE, role: 'pharmacy_admin' })
+      .returning()
+
+    const other = await login(TENANT_B)
+
+    expect(other.id).not.toBe(staff?.id)
+    expect(app.get<JwtSignerPort>(JWT_SIGNER).verify(other.accessToken)).toMatchObject({
+      ok: true,
+      value: { role: 'customer', tenantId: TENANT_B },
+    })
+  })
+
+  it('D. код, выданный на домене тенанта A, на домене тенанта B не подходит', async () => {
+    const req = await inTenant(TENANT_A, async () =>
+      request(httpServer).post('/api/v1/auth/otp/request').send({ phone: PHONE }).expect(202),
+    )
+    const { otpRequestId } = (req.body as RequestOtpBody).data
+    const body = { otpRequestId, code: sms.peekLast()?.code }
+
+    const foreign = await inTenant(TENANT_B, async () =>
+      request(httpServer).post('/api/v1/auth/otp/verify').send(body),
+    )
+
+    expect(foreign.status).toBe(400)
+    expect(foreign.body).toMatchObject({ error: { code: 'OTP_MISMATCH' } })
+    expect(await db.select().from(authSessions)).toEqual([])
+  })
 })

@@ -7,7 +7,7 @@
  *   3. secret_key = HMAC_SHA256('WebAppData', botToken)
  *   4. computed = HEX(HMAC_SHA256(secret_key, data_check_string))
  *   5. constant-time compare
- *   6. auth_date ≤ now - maxAgeSeconds
+ *   6. now - maxAgeSeconds ≤ auth_date ≤ now + допуск на расхождение часов
  *   7. user JSON-парсинг
  */
 import { createHmac } from 'node:crypto'
@@ -23,10 +23,7 @@ const WEBAPP_DATA_LABEL = 'WebAppData'
 const BOT_TOKEN = '1234567890:AABBccDDee_ffGGHHii-jjKKllmmNN'
 
 // Удобный хелпер: подписать initData по алгоритму Telegram.
-function signInitData(
-  params: Readonly<Record<string, string>>,
-  botToken = BOT_TOKEN,
-): string {
+function signInitData(params: Readonly<Record<string, string>>, botToken = BOT_TOKEN): string {
   const secretKey = createHmac('sha256', WEBAPP_DATA_LABEL).update(botToken).digest()
   const dataCheckString = Object.keys(params)
     .sort()
@@ -112,6 +109,30 @@ describe('TelegramInitDataVerifierAdapter (DTJ-027, SRS-API-031)', () => {
     await expect(
       adapter.verify({ initData, botToken: BOT_TOKEN, now: new Date(), maxAgeSeconds: 300 }),
     ).rejects.toBeInstanceOf(TelegramAuthDateExpiredError)
+  })
+
+  it('4.1 auth_date из будущего → InvalidTelegramInitDataError(reason=auth_date_in_future)', async () => {
+    const now = new Date('2026-12-21T10:00:00.000Z')
+    const initData = signInitData({
+      auth_date: String(now.getTime() / 1000 + 3600),
+      user: '{"id":1,"first_name":"x"}',
+    })
+    await expect(
+      adapter.verify({ initData, botToken: BOT_TOKEN, now, maxAgeSeconds: 300 }),
+    ).rejects.toMatchObject({
+      constructor: InvalidTelegramInitDataError,
+      details: { reason: 'auth_date_in_future' },
+    })
+  })
+
+  it('4.2 часы Telegram спешат на 30 с → вход разрешён', async () => {
+    const now = new Date('2026-12-21T10:00:00.000Z')
+    const initData = signInitData({
+      auth_date: String(now.getTime() / 1000 + 30),
+      user: '{"id":1,"first_name":"x"}',
+    })
+    const verified = await adapter.verify({ initData, botToken: BOT_TOKEN, now, maxAgeSeconds: 300 })
+    expect(verified.telegramUserId).toBe('1')
   })
 
   it('5. отсутствует hash → InvalidTelegramInitDataError(reason=missing_hash)', async () => {

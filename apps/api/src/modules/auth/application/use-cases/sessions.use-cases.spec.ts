@@ -31,7 +31,12 @@ import type {
   RevokeReason,
   RotateAuthSessionInput,
 } from '../ports/auth-sessions.repository.port.js'
-import type { CreateUserInput, UsersListPage, UsersListQuery, UsersRepository } from '../ports/users.repository.port.js'
+import type {
+  CreateUserInput,
+  UsersListPage,
+  UsersListQuery,
+  UsersRepository,
+} from '../ports/users.repository.port.js'
 import type { UnitOfWorkPort, UnitOfWorkTx } from '../ports/unit-of-work.port.js'
 import { LogoutUseCase } from './logout.use-case.js'
 import { LogoutAllUseCase } from './logout-all.use-case.js'
@@ -51,19 +56,18 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
     this.byRefreshHash.set(session.refreshTokenHash, session)
   }
 
-   
   create(_input: never): Promise<AuthSession> {
     throw new Error('not used in DTJ-026 tests')
   }
-   
+
   findById(id: string): Promise<AuthSession | null> {
     return Promise.resolve(this.byId.get(id) ?? null)
   }
-   
+
   findByRefreshHash(hash: string): Promise<AuthSession | null> {
     return Promise.resolve(this.byRefreshHash.get(hash) ?? null)
   }
-   
+
   findActiveByUserId(userId: string, now: Date): Promise<readonly AuthSession[]> {
     const result: AuthSession[] = []
     for (const s of this.byId.values()) {
@@ -78,7 +82,7 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
     }
     return Promise.resolve(result)
   }
-   
+
   revokeCurrentAndCreateNext(
     _tx: UnitOfWorkTx,
     _previousId: string,
@@ -86,7 +90,7 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   ): Promise<AuthSession> {
     throw new Error('not used in DTJ-026 tests')
   }
-   
+
   revokeAllByFamilyId(_input: {
     tx: UnitOfWorkTx
     familyId: string
@@ -141,26 +145,24 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
 // приходят из JWT, не из БД). Заглушка нужна только для type-completeness,
 // чтобы типизация StubAuthSessionsRepository полностью покрывала интерфейс.
 class StubUsersRepository implements UsersRepository {
-   
   findByTenantAndPhone(_t: string, _p: string): Promise<User | null> {
     return Promise.resolve(null)
   }
-   
+
   findById(_id: string): Promise<User | null> {
     return Promise.resolve(null)
   }
-   
+
   create(_input: CreateUserInput): Promise<User> {
     throw new Error('not used in DTJ-026 tests')
   }
-   
+
   findOrCreateByTenantAndPhone(_input: CreateUserInput): Promise<User> {
     throw new Error('not used in DTJ-026 tests')
   }
 
-  // [Task 5] Глобальный поиск по phone — заглушка для sessions тестов.
-  findActiveByPhone(_phoneNumber: string): Promise<User | null> {
-    return Promise.resolve(null)
+  findActiveByIdForShare(_id: string, _tx: UnitOfWorkTx): Promise<User | null> {
+    throw new Error('not used in DTJ-026 tests')
   }
 
   update(_id: string, _patch: never): Promise<User> {
@@ -183,7 +185,6 @@ class StubUsersRepository implements UsersRepository {
 
 class NoopUnitOfWork implements UnitOfWorkPort {
   async run<T>(callback: Parameters<UnitOfWorkPort['run']>[0]): Promise<T> {
-     
     return (callback as (tx: UnitOfWorkTx) => Promise<T>)(null)
   }
 }
@@ -280,6 +281,18 @@ describe('LogoutUseCase (DTJ-026, SRS-API-029)', () => {
     const result = await useCase.execute({ refreshToken: REFRESH_TOKEN_1, currentUserId: USER_ID })
     expect(result.ok).toBe(true)
     expect(sessions.oneRevokeCalls).toEqual([])
+  })
+})
+
+describe('LogoutUseCase — выход из браузера (currentUserId: null)', () => {
+  it('токен из HttpOnly-cookie сам доказывает владение → сессия отозвана', async () => {
+    const sessions = new StubAuthSessionsRepository()
+    sessions.seed(makeSession({ id: 's1', userId: USER_ID, refreshTokenHash: REFRESH_HASH_1 }))
+    await new LogoutUseCase(sessions, new NoopUnitOfWork(), FIXED_CLOCK).execute({
+      refreshToken: REFRESH_TOKEN_1,
+      currentUserId: null,
+    })
+    expect(sessions.oneRevokeCalls.map((call) => call.sessionId)).toEqual(['s1'])
   })
 })
 

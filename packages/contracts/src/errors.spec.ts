@@ -29,6 +29,7 @@ const EXPECTED: readonly (readonly [ErrorCode, number])[] = [
   [ErrorCode.MTLS_REQUIRED, 401],
   [ErrorCode.INVALID_WEBHOOK_SIGNATURE, 401],
   [ErrorCode.FORBIDDEN, 403],
+  [ErrorCode.ACCOUNT_BLOCKED, 403],
   [ErrorCode.INSUFFICIENT_ROLE, 403],
   [ErrorCode.TENANT_SUSPENDED, 403],
   [ErrorCode.CROSS_TENANT_ACCESS_DENIED, 403],

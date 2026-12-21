@@ -165,14 +165,13 @@ function findSaveCall(fetchMock: ReturnType<typeof vi.fn>): [string, RequestInit
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'tok',
-    refreshToken: 'ref',
     user: { id: 'u1', role: 'pharmacy_admin', tenantId: 't1', phoneNumber: null, fullName: null },
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('<BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" /> (DTJ-168)', () => {
@@ -310,7 +309,6 @@ describe('<BulkEditGrid titleKey="pharmacy.inventory.bulk_edit.grid_title" /> �
   it('строки видны (просмотр), но добавление/сохранение/удаление скрыты, ячейки недоступны для ввода', async () => {
     useAuthStore.setState({
       accessToken: 'tok',
-      refreshToken: 'ref',
       user: { id: 'u2', role: 'pharmacist', tenantId: 't1', phoneNumber: null, fullName: null },
     })
     stubApi({ inventoryItems: [INVENTORY_ITEM_1] })

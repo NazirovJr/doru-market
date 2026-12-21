@@ -78,7 +78,7 @@ test.describe('CUJ-2: заказ с оплатой наличными', () => {
       quantity: 1,
     })
 
-    await injectBrowserSession(page, session)
+    await injectBrowserSession(page, session, baseUrl())
     await page.goto(`${webUrl()}/cart`)
 
     await expect(page.getByTestId('cart-split-banner')).toBeVisible()

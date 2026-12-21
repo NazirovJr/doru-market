@@ -12,17 +12,20 @@ export function isAdminRole(role: string): boolean {
   return (ADMIN_ALLOWED_ROLES as readonly string[]).includes(role)
 }
 
-export function hasAdminAccess(state: Pick<AuthState, 'accessToken' | 'refreshToken' | 'user'>): boolean {
-  const hasSession = state.accessToken !== null || state.refreshToken !== null
-  if (!hasSession) {
-    return false
-  }
-  return state.user === null || isAdminRole(state.user.role)
+type SessionState = Pick<AuthState, 'accessToken' | 'user'>
+
+/** После перезагрузки accessToken ещё не восстановлен, но сохранённый `user` говорит, что вход был. */
+function hasSessionState(state: SessionState): boolean {
+  return state.accessToken !== null || state.user !== null
+}
+
+export function hasAdminAccess(state: SessionState): boolean {
+  return state.user === null ? hasSessionState(state) : isAdminRole(state.user.role)
 }
 
 export const AuthGuard = (): ReactElement => {
   const isAuthorized = useAuthStore(hasAdminAccess)
-  const hasSession = useAuthStore((state) => state.accessToken !== null || state.refreshToken !== null)
+  const hasSession = useAuthStore(hasSessionState)
   if (!isAuthorized) {
     // Сессия есть, но роль не админская: вместо возврата на логин показываем причину и кнопку выхода.
     return hasSession ? <NoAccessPage /> : <Navigate to="/login" replace />
