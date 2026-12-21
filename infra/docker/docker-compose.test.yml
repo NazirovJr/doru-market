@@ -82,3 +82,6 @@ services:
       - ./nginx/limits.e2e.conf:/etc/nginx/limits.conf:ro
       - ./nginx/certs:/etc/nginx/certs:ro
       - certbot-webroot:/var/www/certbot:ro
+    # Без 443: TLS в оверлее не включён (01-tls.conf.disabled), а на раннерах GitHub этот порт
+    # бывает занят, и тогда весь стек не стартует («failed to bind host port 0.0.0.0:443»).
+    ports: !override ['80:80', '8081:8081', '8082:8082']
