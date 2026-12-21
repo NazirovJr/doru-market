@@ -10,6 +10,7 @@
  * раскрывать факт существования) в production без явного ENV-флага
  * `ENABLE_API_DOCS=true`.
  */
+import { randomBytes } from 'node:crypto'
 import {
   Controller,
   Get,
@@ -18,10 +19,23 @@ import {
   type ExecutionContext,
   Injectable,
   Module,
+  Res,
   UseGuards,
 } from '@nestjs/common'
 import { type FastifyReply } from 'fastify'
 import { buildOpenApiDocument } from './openapi.builder.js'
+
+const NONCE_BYTES = 16
+
+/**
+ * Версия и хеши закреплены: страница открыта на домене API, поэтому подменённый на CDN скрипт выполнился бы с правами
+ * этого домена. При смене версии пересчитать хеши: `openssl dgst -sha384 -binary <файл> | openssl base64 -A`.
+ */
+const SWAGGER_UI_BASE_URL = 'https://unpkg.com/swagger-ui-dist@5.36.0'
+const SWAGGER_UI_CSS_URL = `${SWAGGER_UI_BASE_URL}/swagger-ui.css`
+const SWAGGER_UI_CSS_INTEGRITY = 'sha384-z/AtSaOHGn5MJ5auAHXUypohywlIWLBZo1jeGmhdpVIbCnFhxAH92cwdV41oyINc'
+const SWAGGER_UI_JS_URL = `${SWAGGER_UI_BASE_URL}/swagger-ui-bundle.js`
+const SWAGGER_UI_JS_INTEGRITY = 'sha384-fUpRgC19yPykTqzdrUbdAg8NTiu16NEKf9U12J+IJWCg8/1mEI8f2+PEIz60Wyd+'
 
 @Injectable()
 class ApiDocsAccessGuard implements CanActivate {
@@ -39,21 +53,37 @@ class ApiDocsAccessGuard implements CanActivate {
 @UseGuards(ApiDocsAccessGuard)
 class ApiDocsController {
   @Get('json')
-  getJson(_req: unknown, reply: FastifyReply): void {
+  getJson(@Res() reply: FastifyReply): void {
     const doc = buildOpenApiDocument()
     reply.header('content-type', 'application/json; charset=utf-8')
     reply.send(JSON.stringify(doc, null, 2))
   }
 
   @Get()
-  getUi(_req: unknown, reply: FastifyReply): void {
-    const html = renderSwaggerHtml()
+  getUi(@Res() reply: FastifyReply): void {
+    const nonce = randomBytes(NONCE_BYTES).toString('base64')
     reply.header('content-type', 'text/html; charset=utf-8')
-    reply.send(html)
+    reply.header('content-security-policy', buildDocsCsp(nonce))
+    reply.send(renderSwaggerHtml(nonce))
   }
 }
 
-function renderSwaggerHtml(): string {
+/** Общая политика `default-src 'self'` не пустила бы Swagger UI; здесь разрешены ровно два его файла и один скрипт. */
+function buildDocsCsp(nonce: string): string {
+  return [
+    "default-src 'none'",
+    `script-src ${SWAGGER_UI_JS_URL} 'nonce-${nonce}'`,
+    // Swagger UI сам проставляет атрибуты style, без 'unsafe-inline' разметка ломается.
+    `style-src ${SWAGGER_UI_CSS_URL} 'unsafe-inline'`,
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join('; ')
+}
+
+function renderSwaggerHtml(nonce: string): string {
   // Минимальный standalone HTML, ссылающийся на /api/docs/json. Полноценный
   // Swagger UI — зона EP-19 (CDN unpkg), здесь — минимальный reference UI.
   return `<!doctype html>
@@ -61,12 +91,21 @@ function renderSwaggerHtml(): string {
   <head>
     <meta charset="utf-8" />
     <title>DoruTJ API — Docs</title>
-    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+    <link
+      rel="stylesheet"
+      href="${SWAGGER_UI_CSS_URL}"
+      integrity="${SWAGGER_UI_CSS_INTEGRITY}"
+      crossorigin="anonymous"
+    />
   </head>
   <body>
     <div id="swagger-ui"></div>
-    <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js" crossorigin></script>
-    <script>
+    <script
+      src="${SWAGGER_UI_JS_URL}"
+      integrity="${SWAGGER_UI_JS_INTEGRITY}"
+      crossorigin="anonymous"
+    ></script>
+    <script nonce="${nonce}">
       window.onload = () => {
         window.ui = SwaggerUIBundle({ url: '/api/docs/json', dom_id: '#swagger-ui' });
       };

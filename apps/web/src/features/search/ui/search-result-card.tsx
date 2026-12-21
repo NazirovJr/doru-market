@@ -43,6 +43,11 @@ const OfferRow = ({ medicineId, offer, locale, t, onAddToCart }: OfferProps): Re
   )
 }
 
+// Новый дизайн: карточка товара и строка цены — одна белая плитка. Рамку и тень внутренней карточки
+// снимаем (у неё inline-стили, поэтому `!`), строке цены даём те же поля, что у карточки.
+const CARD_SHELL =
+  'flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-sm [&>div>*]:!rounded-none [&>div>*]:!border-0 [&>div>*]:!shadow-none [&>[data-testid=pharmacy-offer-row]]:!px-4 [&>[data-testid=pharmacy-offer-row]]:!py-3'
+
 // MedicineCard (ui) отдаёт только `href` без события клика: перехватываем всплывший клик по ссылке, чтобы
 // обычный переход шёл через SPA-роутер, а клик с модификатором (новая вкладка) оставался за браузером.
 const isPlainLeftClick = (event: MouseEvent<HTMLElement>): boolean =>
@@ -66,7 +71,7 @@ export const SearchResultCard = ({
     <article
       data-testid="search-result-card"
       data-medicine-id={item.medicineId}
-      className={dimmed ? 'flex flex-col gap-1 opacity-60' : 'flex flex-col gap-1'}
+      className={`${CARD_SHELL} ${dimmed ? 'opacity-60' : ''}`}
     >
       <div onClick={handleClick} role="presentation">
         <MedicineCard

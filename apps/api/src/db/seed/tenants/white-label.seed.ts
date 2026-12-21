@@ -8,16 +8,17 @@ const NEUTRAL_TENANT_ID = SEED_TENANTS.neutral.id
 const WHITE_LABEL_TENANT_ID = SEED_TENANTS.whiteLabel.id
 const WHITE_LABEL_HOST = SEED_TENANTS.whiteLabel.host
 
+// Палитра Sifat в стиле нового дизайна, но свой бирюзовый primary: бренд сети обязан отличаться от DoruTJ (CUJ-7).
 const WHITE_LABEL_PALETTE_JSON = JSON.stringify({
   '--brand-primary': '#0f766e',
   '--brand-primary-hover': '#115e59',
-  '--brand-secondary': '#5eead4',
-  '--brand-accent': '#f59e0b',
-  '--brand-bg': '#ffffff',
-  '--brand-surface': '#f0fdfa',
-  '--brand-text': '#134e4a',
-  '--brand-text-muted': '#5eead4',
-  '--brand-border': '#99f6e4',
+  '--brand-secondary': '#99d6cf',
+  '--brand-accent': '#b45309',
+  '--brand-bg': '#f3f7f6',
+  '--brand-surface': '#ffffff',
+  '--brand-text': '#10302d',
+  '--brand-text-muted': '#4f6662',
+  '--brand-border': '#dbe7e4',
   '--brand-radius': '12px',
   '--brand-font-family': 'system-ui, sans-serif',
 })
@@ -31,10 +32,34 @@ interface ChainSeed {
 }
 
 const CHAIN_SEEDS: readonly ChainSeed[] = [
-  { id: SEED_CHAINS.oneC.id, name: 'Сино Фарм (1С)', legalEntityName: 'ООО «Сино Фарм»', tinInn: '010012345671', tenantId: NEUTRAL_TENANT_ID },
-  { id: SEED_CHAINS.excel.id, name: 'Ватан Дору (Excel)', legalEntityName: 'ООО «Ватан Дору»', tinInn: '010012345672', tenantId: NEUTRAL_TENANT_ID },
-  { id: SEED_CHAINS.manual.id, name: 'Тибби Дорухона (ручной ввод)', legalEntityName: 'ООО «Тибби Дорухона»', tinInn: '010012345673', tenantId: NEUTRAL_TENANT_ID },
-  { id: SEED_CHAINS.whiteLabel.id, name: 'Sifat Pharmacy', legalEntityName: 'ООО «Сифат Фарм»', tinInn: '010012345674', tenantId: WHITE_LABEL_TENANT_ID },
+  {
+    id: SEED_CHAINS.oneC.id,
+    name: 'Сино Фарм (1С)',
+    legalEntityName: 'ООО «Сино Фарм»',
+    tinInn: '010012345671',
+    tenantId: NEUTRAL_TENANT_ID,
+  },
+  {
+    id: SEED_CHAINS.excel.id,
+    name: 'Ватан Дору (Excel)',
+    legalEntityName: 'ООО «Ватан Дору»',
+    tinInn: '010012345672',
+    tenantId: NEUTRAL_TENANT_ID,
+  },
+  {
+    id: SEED_CHAINS.manual.id,
+    name: 'Тибби Дорухона (ручной ввод)',
+    legalEntityName: 'ООО «Тибби Дорухона»',
+    tinInn: '010012345673',
+    tenantId: NEUTRAL_TENANT_ID,
+  },
+  {
+    id: SEED_CHAINS.whiteLabel.id,
+    name: 'Sifat Pharmacy',
+    legalEntityName: 'ООО «Сифат Фарм»',
+    tinInn: '010012345674',
+    tenantId: WHITE_LABEL_TENANT_ID,
+  },
 ]
 
 async function insertChains(db: NodePgDatabase): Promise<void> {

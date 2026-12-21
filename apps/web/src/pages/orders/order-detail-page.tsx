@@ -13,8 +13,10 @@ const OrderDetailPage = (): ReactElement => {
   const { id } = useParams<{ id: string }>()
   const isAuthenticated = useAuthStore((state) => state.accessToken !== null)
   return (
-    <section className="mx-auto flex w-full max-w-lg flex-col gap-4 p-4" data-testid="order-detail-page">
-      <Link to="/orders" className="text-sm text-brand-primary">{t('customer.orders.detail.back')}</Link>
+    <section className="mx-auto flex w-full max-w-2xl flex-col gap-4" data-testid="order-detail-page">
+      <Link to="/orders" className="text-sm text-brand-primary">
+        {t('customer.orders.detail.back')}
+      </Link>
       {!isAuthenticated || id === undefined ? (
         <LoginRequired />
       ) : (
