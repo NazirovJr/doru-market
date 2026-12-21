@@ -5,11 +5,15 @@
  * Идемпотентен (журнал `drizzle/meta/_journal.json` отслеживает применённые
  * миграции). При недоступности БД — бросает с понятным сообщением и
  * таймаутом (`DB_CONNECT_TIMEOUT_MS` из ENV, SRS-DB-032).
+ *
+ * После миграций выставляет пароли прикладных ролей из ENV — см. `role-passwords.ts`.
  */
 import { drizzle } from 'drizzle-orm/node-postgres'
 import { migrate } from 'drizzle-orm/node-postgres/migrator'
 import { Pool } from 'pg'
 import pino from 'pino'
+import { isRepositorySecret } from '@dorutj/contracts'
+import { applyRoleChanges, planRoleChanges } from './role-passwords.js'
 
 const DEFAULT_DB_CONNECT_TIMEOUT_MS = 5_000
 const DB_POOL_MAX_DEFAULT = 10
@@ -37,15 +41,21 @@ const pool = new Pool({
   connectionTimeoutMillis: connectTimeoutMs,
 })
 
-async function runMigrations(): Promise<void> {
+async function runMigrations(connectionUrl: string): Promise<void> {
+  if (process.env.NODE_ENV === 'production' && isRepositorySecret(connectionUrl)) {
+    throw new Error('пароль мигратора из репозитория запрещён в production, задайте свой POSTGRES_PASSWORD')
+  }
+  const roleChanges = planRoleChanges(process.env)
   const db = drizzle(pool)
   logger.info('Applying migrations from ./migrations...')
   await migrate(db, { migrationsFolder: './migrations' })
   logger.info('Migrations applied successfully')
+  await applyRoleChanges(pool, roleChanges)
+  logger.info({ roles: roleChanges.map(({ role }) => role) }, 'Database role passwords synced from ENV')
   await pool.end()
 }
 
-runMigrations().catch((error: unknown) => {
+runMigrations(dbUrl).catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error)
   logger.error({ err: error }, `Migration failed: ${message}`)
   void pool.end().finally(() => {
