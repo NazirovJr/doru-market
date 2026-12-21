@@ -55,14 +55,13 @@ function makeItem(overrides: Partial<PharmacyTerminalQueueItemDto>): PharmacyTer
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'token',
-    refreshToken: 'refresh',
     user: { id: 'me', role: 'pharmacist', tenantId: 'tenant-1', phoneNumber: null, fullName: null },
   })
 })
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('<OrderQueuePage /> (DTJ-310)', () => {

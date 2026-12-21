@@ -4,14 +4,14 @@
  *
  * Контракт (бэкенд DTJ-027, TelegramAuthController):
  *   - input:  `{ initData: string }` — сырая `window.Telegram.WebApp.initData`
- *   - 200:    `{ data: { accessToken, refreshToken, user: { id, role, tenantId,
+ *   - 200:    `{ data: { accessToken, user: { id, role, tenantId,
  *             phoneNumber: null, fullName }, telegram: { telegramUserId,
  *             firstName, lastName, username } } }`
  *   - 401:    `INVALID_TELEGRAM_INIT_DATA`, `TELEGRAM_AUTH_DATE_EXPIRED`
  *   - 503:    `SERVICE_UNAVAILABLE` (reason: `telegram_bot_not_configured`)
  *
- * На УСПЕХЕ вызывает `useAuthStore.setSession({ accessToken, refreshToken, user })`
- * — refresh персистится в `localStorage` (DTJ-028).
+ * На УСПЕХЕ вызывает `useAuthStore.setSession({ accessToken, user })`
+ * — refresh-токен API кладёт в HttpOnly-cookie, в ответе его нет.
  *
  * `phoneNumber` от Telegram-пути ВСЕГДА `null` (до запроса phone на
  * оформлении заказа, см. R1-9 Catalog). Это часть контракта API.
@@ -29,7 +29,6 @@ interface TelegramAuthRequest {
 
 interface TelegramAuthResponse {
   readonly accessToken: string
-  readonly refreshToken: string
   readonly user: {
     readonly id: string
     readonly role: string
@@ -49,11 +48,7 @@ interface TelegramAuthResponse {
   }
 }
 
-export function useTelegramAuth(): UseMutationResult<
-  TelegramAuthResponse,
-  HttpError,
-  TelegramAuthRequest
-> {
+export function useTelegramAuth(): UseMutationResult<TelegramAuthResponse, HttpError, TelegramAuthRequest> {
   return useMutation<TelegramAuthResponse, HttpError, TelegramAuthRequest>({
     mutationKey: ['auth', 'telegram'],
     retry: 0,
@@ -61,7 +56,6 @@ export function useTelegramAuth(): UseMutationResult<
       const response = await httpPostJson<TelegramAuthResponse>('/api/v1/auth/telegram', input)
       const session: AuthSession = {
         accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
         user: response.user,
       }
       useAuthStore.getState().setSession(session)

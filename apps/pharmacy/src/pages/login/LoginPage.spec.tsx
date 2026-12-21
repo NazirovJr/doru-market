@@ -18,11 +18,13 @@ const OTP_VERIFY_URL = 'http://localhost:3000/api/v1/auth/otp/verify'
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 function renderLoginPage(): void {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
     <LocaleProvider>
       <QueryClientProvider client={queryClient}>
@@ -41,7 +43,9 @@ function stubOtpFlow(role: string): ReturnType<typeof vi.fn> {
   const fetchMock = vi.fn((input: string) => {
     if (input === OTP_REQUEST_URL) {
       return Promise.resolve(
-        new Response(JSON.stringify({ data: { otpRequestId: 'req-1', expiresInSeconds: 300 } }), { status: 202 }),
+        new Response(JSON.stringify({ data: { otpRequestId: 'req-1', expiresInSeconds: 300 } }), {
+          status: 202,
+        }),
       )
     }
     if (input === OTP_VERIFY_URL) {
@@ -50,7 +54,6 @@ function stubOtpFlow(role: string): ReturnType<typeof vi.fn> {
           JSON.stringify({
             data: {
               accessToken: 'access-1',
-              refreshToken: 'refresh-1',
               user: { id: 'u1', role, tenantId: 't1', phoneNumber: '+992937001122', fullName: null },
             },
           }),

@@ -5,6 +5,7 @@ import { Button, IconButton, LanguageSwitcher, TenantBrandLogo } from '@dorutj/u
 import type { UserRole } from '@dorutj/contracts'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useAuthStore } from '@/shared/auth/auth-store'
+import { logout } from '@/shared/api/http-client'
 import { getRoutesForRole, NAV_GROUPS, type NavGroup, type RouteConfig } from '@/app/role-routes'
 
 const SIDE_NAV_ID = 'admin-side-nav'
@@ -90,7 +91,6 @@ export const AppLayout = (): ReactElement => {
   const navigate = useNavigate()
   const location = useLocation()
   const user = useAuthStore((state) => state.user)
-  const clearSession = useAuthStore((state) => state.clear)
   const [isMenuOpen, setIsMenuOpen] = useState(false)
 
   const roleRoutes = getRoutesForRole((user?.role ?? null) as UserRole | null)
@@ -98,7 +98,7 @@ export const AppLayout = (): ReactElement => {
   const hasNav = roleRoutes.length > 0
 
   function handleLogout(): void {
-    clearSession()
+    logout()
     void navigate('/login', { replace: true })
   }
 

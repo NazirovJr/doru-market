@@ -1,5 +1,5 @@
 // Реальный UI-вход в apps/pharmacy (/login: phone-step → code-step). Не через localStorage
-// refreshToken: apps/pharmacy не делает refresh на старте (accessToken живёт только в памяти).
+// сессии: apps/pharmacy не делает refresh на старте (accessToken живёт только в памяти).
 // Ретрай на phone-step — сидовый номер один на файл, соседние тесты могут упереться в
 // OTP_REQUEST_RATE_LIMITED ('phone_cooldown', ~10с) при быстром повторном запросе того же номера.
 import { type Page, expect } from '@playwright/test'

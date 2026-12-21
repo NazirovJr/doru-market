@@ -20,6 +20,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TenantContext } from '@/common/context/tenant-context.js'
 import { OtpVerifyController } from '@/modules/auth/presentation/controllers/otp-verify.controller.js'
+import { RefreshTokenTransport } from '@/modules/auth/presentation/http/refresh-token-transport.js'
+import type { AppConfigService } from '@/config/app-config.service.js'
 import type {
   VerifyOtpInput,
   VerifyOtpResult,
@@ -30,6 +32,8 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const NEUTRAL_TENANT_UUID = '00000000-0000-4000-8000-000000000001'
 const VALID_DTO = { otpRequestId: '11111111-1111-1111-1111-111111111111', code: '123456' }
 const FAKE_REQUEST = { headers: {} }
+const FAKE_REPLY = { header: vi.fn() }
+const tokenTransport = new RefreshTokenTransport({ isProduction: false } as AppConfigService)
 
 function fakeResult(tenantId: string): VerifyOtpResult {
   return {
@@ -67,7 +71,7 @@ function makeCapturingUseCase(): { useCase: VerifyOtpUseCase; captured: VerifyOt
 describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22P02)', () => {
   it('контекст резолвлен с реальным UUID (обычный или нейтральный тенант) → tenantId передаётся как есть', async () => {
     const { useCase, captured } = makeCapturingUseCase()
-    const controller = new OtpVerifyController(useCase)
+    const controller = new OtpVerifyController(useCase, tokenTransport)
 
     const store = TenantContext.forTenant({
       tenantId: NEUTRAL_TENANT_UUID,
@@ -75,7 +79,7 @@ describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22
       chainId: null,
       isNeutral: true,
     })
-    await TenantContext.run(store, () => controller.verify(VALID_DTO, FAKE_REQUEST))
+    await TenantContext.run(store, () => controller.verify(VALID_DTO, FAKE_REQUEST, FAKE_REPLY))
 
     expect(captured).toHaveLength(1)
     expect(captured[0]?.tenantId).toBe(NEUTRAL_TENANT_UUID)
@@ -84,7 +88,7 @@ describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22
 
   it('ДЕФЕКТ 22P02: контекст резолвлен, но tenantId === null (устаревший неймутральный контракт) → verify() НЕ ДОЛЖЕН тихо подставлять slug/литерал, обязан явно упасть', async () => {
     const { useCase, captured } = makeCapturingUseCase()
-    const controller = new OtpVerifyController(useCase)
+    const controller = new OtpVerifyController(useCase, tokenTransport)
 
     // Симулирует контракт ДО починки middleware (resolveNeutral клал tenantId: null).
     const store = TenantContext.forTenant({
@@ -94,7 +98,9 @@ describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22
       isNeutral: true,
     })
 
-    await expect(TenantContext.run(store, () => controller.verify(VALID_DTO, FAKE_REQUEST))).rejects.toThrow()
+    await expect(
+      TenantContext.run(store, () => controller.verify(VALID_DTO, FAKE_REQUEST, FAKE_REPLY)),
+    ).rejects.toThrow()
     // Раньше здесь use case вызывался с `input.tenantId === 'neutral'` (не UUID).
     // Теперь запрос не должен даже дойти до use case с невалидным tenantId.
     if (captured.length > 0) {
@@ -102,12 +108,12 @@ describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22
     }
   })
 
-  it('ДЕФЕКТ 22P02: TenantContext вообще не установлен (нет middleware) → verify() НЕ ДОЛЖЕН тихо подставлять литерал \'neutral\', обязан явно упасть', async () => {
+  it("ДЕФЕКТ 22P02: TenantContext вообще не установлен (нет middleware) → verify() НЕ ДОЛЖЕН тихо подставлять литерал 'neutral', обязан явно упасть", async () => {
     const { useCase, captured } = makeCapturingUseCase()
-    const controller = new OtpVerifyController(useCase)
+    const controller = new OtpVerifyController(useCase, tokenTransport)
 
     expect(TenantContext.get()).toBeUndefined()
-    await expect(controller.verify(VALID_DTO, FAKE_REQUEST)).rejects.toThrow()
+    await expect(controller.verify(VALID_DTO, FAKE_REQUEST, FAKE_REPLY)).rejects.toThrow()
     if (captured.length > 0) {
       expect(UUID_RE.test(captured[0]?.tenantId ?? '')).toBe(true)
     }
@@ -117,14 +123,16 @@ describe('OtpVerifyController — resolveTenantIdForVerify (защита от 22
 describe('OtpVerifyController — IP клиента', () => {
   it('в use case уходит request.ip, а не заглушка', async () => {
     const { useCase, captured } = makeCapturingUseCase()
-    const controller = new OtpVerifyController(useCase)
+    const controller = new OtpVerifyController(useCase, tokenTransport)
     const store = TenantContext.forTenant({
       tenantId: NEUTRAL_TENANT_UUID,
       slug: 'neutral',
       chainId: null,
       isNeutral: true,
     })
-    await TenantContext.run(store, () => controller.verify(VALID_DTO, { headers: {}, ip: '203.0.113.9' }))
+    await TenantContext.run(store, () =>
+      controller.verify(VALID_DTO, { headers: {}, ip: '203.0.113.9' }, FAKE_REPLY),
+    )
     expect(captured[0]?.ipAddress).toBe('203.0.113.9')
   })
 })

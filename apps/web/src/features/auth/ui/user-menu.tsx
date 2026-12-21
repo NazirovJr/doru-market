@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactElement, type RefObject } from '
 import { Link, useNavigate } from 'react-router'
 import { useT } from '@dorutj/i18n'
 import { useAuthStore } from '@/shared/api/auth-store'
+import { logout } from '@/shared/api/http-client'
 import { useLocale } from '@/shared/config/locale-provider'
 
 const MENU_ITEM_CLASS =
@@ -50,7 +51,6 @@ export const UserMenu = (): ReactElement => {
   const { locale } = useLocale()
   const { t } = useT(locale)
   const user = useAuthStore((state) => state.user)
-  const clear = useAuthStore((state) => state.clear)
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
   const ref = useDismiss(open, () => {
@@ -99,7 +99,7 @@ export const UserMenu = (): ReactElement => {
             className={MENU_ITEM_CLASS}
             onClick={() => {
               setOpen(false)
-              clear()
+              logout()
               void navigate('/')
             }}
           >

@@ -13,6 +13,7 @@
  */
 import { beforeEach, describe, expect, it } from 'vitest'
 import {
+  AccountBlockedError,
   InvalidTelegramInitDataError,
   TelegramBotNotConfiguredError,
   type UserRole,
@@ -20,10 +21,7 @@ import {
 import { isErr, isOk } from '@dorutj/domain-kernel'
 import { type AppConfigService } from '@/config/app-config.service.js'
 import { type User } from '@/modules/auth/domain/user.js'
-import {
-  type Clock,
-  type IdGenerator,
-} from '@/shared-kernel/index.js'
+import { type Clock, type IdGenerator } from '@/shared-kernel/index.js'
 import {
   type TelegramInitDataVerified,
   type TelegramInitDataVerifierPort,
@@ -41,18 +39,9 @@ import {
   type RevokeReason,
   type RotateAuthSessionInput,
 } from '../ports/auth-sessions.repository.port.js'
-import {
-  type JwtClaims,
-  JwtVerificationError,
-  type JwtSignerPort,
-} from '../ports/jwt-signer.port.js'
-import {
-  type RefreshTokenGeneratorPort,
-} from '../ports/refresh-token-generator.port.js'
-import {
-  type UnitOfWorkPort,
-  type UnitOfWorkTx,
-} from '../ports/unit-of-work.port.js'
+import { type JwtClaims, JwtVerificationError, type JwtSignerPort } from '../ports/jwt-signer.port.js'
+import { type RefreshTokenGeneratorPort } from '../ports/refresh-token-generator.port.js'
+import { type UnitOfWorkPort, type UnitOfWorkTx } from '../ports/unit-of-work.port.js'
 import {
   type CreateUserTelegramIdentityInput,
   type UserTelegramIdentitiesRepository,
@@ -86,11 +75,11 @@ class StubUsersRepository implements UsersRepository {
   async findById(id: string): Promise<User | null> {
     return Promise.resolve(this.byId.get(id) ?? null)
   }
-   
+
   findByTenantAndPhone(_t: string, _p: string): Promise<User | null> {
     throw new Error('not used')
   }
-   
+
   async create(input: CreateUserInput): Promise<User> {
     const id = `user-${String(this.byId.size + 1)}`
     const user: User = {
@@ -110,14 +99,14 @@ class StubUsersRepository implements UsersRepository {
     this.byId.set(id, user)
     return Promise.resolve(user)
   }
-   
+
   findOrCreateByTenantAndPhone(_i: CreateUserInput): Promise<User> {
     throw new Error('not used in Telegram path')
   }
 
-  // [Task 5] Глобальный поиск по phone — заглушка для Telegram-auth тестов.
-  findActiveByPhone(_phoneNumber: string): Promise<User | null> {
-    return Promise.resolve(null)
+  findActiveByIdForShare(id: string, _tx: UnitOfWorkTx): Promise<User | null> {
+    const user = this.byId.get(id)
+    return Promise.resolve(user?.isActive === true && user.deletedAt === null ? user : null)
   }
 
   update(_id: string, _patch: UpdateUserPatch): Promise<User> {
@@ -145,7 +134,7 @@ class StubTelegramIdentitiesRepository implements UserTelegramIdentitiesReposito
   private key(tenantId: string, telegramUserId: bigint): string {
     return `${tenantId}|${telegramUserId.toString()}`
   }
-   
+
   async findByTenantAndTelegramId(
     tenantId: string,
     telegramUserId: bigint,
@@ -153,11 +142,8 @@ class StubTelegramIdentitiesRepository implements UserTelegramIdentitiesReposito
   ): Promise<UserTelegramIdentity | null> {
     return Promise.resolve(this.byTenantTelegram.get(this.key(tenantId, telegramUserId)) ?? null)
   }
-   
-  async create(
-    input: CreateUserTelegramIdentityInput,
-    _tx?: UnitOfWorkTx,
-  ): Promise<UserTelegramIdentity> {
+
+  async create(input: CreateUserTelegramIdentityInput, _tx?: UnitOfWorkTx): Promise<UserTelegramIdentity> {
     this.createCalls.push(input)
     const identity: UserTelegramIdentity = { id: `tid-${String(this.createCalls.length)}`, ...input }
     this.byTenantTelegram.set(this.key(input.tenantId, input.telegramUserId), identity)
@@ -169,7 +155,6 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   public readonly sessions = new Map<string, { userId: string; deviceLabel: string }>()
   public createCalls: CreateAuthSessionInput[] = []
 
-   
   create(input: CreateAuthSessionInput): Promise<never> {
     this.createCalls.push(input)
     this.sessions.set(input.id, { userId: input.userId, deviceLabel: input.deviceLabel })
@@ -190,11 +175,7 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
     return Promise.resolve([])
   }
 
-  revokeCurrentAndCreateNext(
-    _tx: UnitOfWorkTx,
-    _p: string,
-    _i: RotateAuthSessionInput,
-  ): Promise<never> {
+  revokeCurrentAndCreateNext(_tx: UnitOfWorkTx, _p: string, _i: RotateAuthSessionInput): Promise<never> {
     throw new Error('not used')
   }
 
@@ -227,11 +208,14 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
 }
 
 class StubJwtSigner implements JwtSignerPort {
-   
   sign(claims: JwtClaims): string {
     return `jwt.${claims.sub}.${claims.sessionId}`
   }
-  verify(_token: string): { readonly ok: true; readonly value: JwtClaims } | { readonly ok: false; readonly error: JwtVerificationError } {
+  verify(
+    _token: string,
+  ):
+    | { readonly ok: true; readonly value: JwtClaims }
+    | { readonly ok: false; readonly error: JwtVerificationError } {
     return { ok: false, error: new JwtVerificationError('TOKEN_INVALID', 'stub does not verify') }
   }
 }
@@ -246,7 +230,6 @@ class StubRefreshGen implements RefreshTokenGeneratorPort {
 
 class StubUnitOfWork implements UnitOfWorkPort {
   async run<T>(callback: Parameters<UnitOfWorkPort['run']>[0]): Promise<T> {
-     
     return (callback as (tx: UnitOfWorkTx) => Promise<T>)(null)
   }
 }
@@ -261,7 +244,10 @@ class StubVerifier implements TelegramInitDataVerifierPort {
   }
 }
 
-class StubConfig implements Pick<AppConfigService, 'telegramBotTokenNeutral' | 'telegramInitDataMaxAgeSeconds'> {
+class StubConfig implements Pick<
+  AppConfigService,
+  'telegramBotTokenNeutral' | 'telegramInitDataMaxAgeSeconds'
+> {
   constructor(
     public telegramBotTokenNeutral: string | undefined,
     public telegramInitDataMaxAgeSeconds = 300,
@@ -333,7 +319,12 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
       authDate: new Date(),
       user: { id: '111', firstName: 'Иван', lastName: 'Иванов', username: null, languageCode: 'ru' },
     }
-    const result = await useCase.execute({ initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    const result = await useCase.execute({
+      initData: 'fake',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     expect(isOk(result)).toBe(true)
     if (!isOk(result)) return
     expect(result.value.user.fullName).toBe('Иван Иванов')
@@ -346,7 +337,12 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
       authDate: new Date(),
       user: { id: '222', firstName: 'А', lastName: null, username: null, languageCode: null },
     }
-    await useCase.execute({ initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    await useCase.execute({
+      initData: 'fake',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     const firstUserId = users.byId.values().next().value?.id
     expect(identities.createCalls).toHaveLength(1)
     expect(sessions.createCalls).toHaveLength(1)
@@ -357,7 +353,12 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
       authDate: new Date(),
       user: { id: '222', firstName: 'А', lastName: null, username: null, languageCode: null },
     }
-    const result2 = await useCase.execute({ initData: 'fake2', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    const result2 = await useCase.execute({
+      initData: 'fake2',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     expect(isOk(result2)).toBe(true)
     if (!isOk(result2)) return
     // User не пересоздан — тот же id
@@ -369,9 +370,32 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
     expect(sessions.createCalls[1]?.id).not.toBe(sessions.createCalls[0]?.id)
   })
 
+  it('2.1 заблокированный пользователь → AccountBlockedError, новой сессии нет', async () => {
+    verifier.nextResult = {
+      telegramUserId: '333',
+      authDate: new Date(),
+      user: { id: '333', firstName: 'Б', lastName: null, username: null, languageCode: null },
+    }
+    const input = { initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID }
+    await useCase.execute(input)
+    for (const user of users.byId.values()) users.byId.set(user.id, { ...user, isActive: false })
+
+    const result = await useCase.execute(input)
+
+    expect(isErr(result)).toBe(true)
+    if (isOk(result)) throw new Error('expected err result')
+    expect(result.error).toBeInstanceOf(AccountBlockedError)
+    expect(sessions.createCalls).toHaveLength(1)
+  })
+
   it('3. verify() провалился → error, User НЕ создаётся', async () => {
     verifier.nextError = new InvalidTelegramInitDataError()
-    const result = await useCase.execute({ initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    const result = await useCase.execute({
+      initData: 'fake',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     expect(isErr(result)).toBe(true)
     if (isOk(result)) throw new Error('expected err result')
     expect(result.error).toBeInstanceOf(InvalidTelegramInitDataError)
@@ -382,7 +406,12 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
 
   it('4. TELEGRAM_BOT_TOKEN_NEUTRAL пустой → TelegramBotNotConfiguredError', async () => {
     config.telegramBotTokenNeutral = undefined
-    const result = await useCase.execute({ initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    const result = await useCase.execute({
+      initData: 'fake',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     expect(isErr(result)).toBe(true)
     if (isOk(result)) throw new Error('expected err result')
     expect(result.error).toBeInstanceOf(TelegramBotNotConfiguredError)
@@ -390,7 +419,12 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
 
   it('5. TELEGRAM_BOT_TOKEN_NEUTRAL = "" → TelegramBotNotConfiguredError (защита от пустого ENV)', async () => {
     config.telegramBotTokenNeutral = ''
-    const result = await useCase.execute({ initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    const result = await useCase.execute({
+      initData: 'fake',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     expect(isErr(result)).toBe(true)
     if (isOk(result)) throw new Error('expected err result')
     expect(result.error).toBeInstanceOf(TelegramBotNotConfiguredError)
@@ -404,7 +438,12 @@ describe('TelegramAuthUseCase (DTJ-027, SRS-API-031 шаги 9-10)', () => {
       verifierCalled = true
       return originalVerify()
     }
-    await useCase.execute({ initData: 'fake', ipAddress: '1.2.3.4', userAgent: 'TWA', tenantId: TEST_TENANT_ID })
+    await useCase.execute({
+      initData: 'fake',
+      ipAddress: '1.2.3.4',
+      userAgent: 'TWA',
+      tenantId: TEST_TENANT_ID,
+    })
     expect(verifierCalled).toBe(false)
   })
 })

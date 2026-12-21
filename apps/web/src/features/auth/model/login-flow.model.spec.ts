@@ -150,6 +150,9 @@ describe('login-flow.model (DTJ-028)', () => {
       expect(errorCodeToI18nKey('OTP_REQUEST_RATE_LIMITED')?.key).toBe('ux.error.otp_request_rate_limited')
       expect(errorCodeToI18nKey('RATE_LIMITED')?.key).toBe('ux.error.otp_request_rate_limited')
     })
+    it('ACCOUNT_BLOCKED → ux.error.account_blocked', () => {
+      expect(errorCodeToI18nKey('ACCOUNT_BLOCKED')?.key).toBe('ux.error.account_blocked')
+    })
     it('14. OTP_EXPIRED → ux.error.otp_expired', () => {
       const m = errorCodeToI18nKey('OTP_EXPIRED')
       expect(m?.key).toBe('ux.error.otp_expired')

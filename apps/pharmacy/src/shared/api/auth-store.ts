@@ -9,11 +9,13 @@ import { persist, createJSONStorage } from 'zustand/middleware'
  * волне 4; локальная копия с TODO на дедупликацию явно разрешена тикетом).
  *
  * Хранит:
- *   - `accessToken` — ТОЛЬКО в памяти (НЕ персистируется), XSS-компромисс.
- *   - `refreshToken` — `localStorage` (`zustand/persist`).
+ *   - `accessToken` — ТОЛЬКО в памяти (НЕ персистируется).
  *   - `user` — `{ id, role, tenantId, phoneNumber, fullName } | null`; `role` — источник истины
  *     для `shared/auth/auth-guard.tsx` (критерий приёмки 4 DTJ-166: `customer`/`courier`
- *     отклоняются несмотря на технически успешный OTP-verify).
+ *     отклоняются несмотря на технически успешный OTP-verify). Сохраняется в `localStorage` как
+ *     признак «в этом браузере был вход».
+ *
+ * Refresh-токена здесь нет: он в HttpOnly-cookie, недоступной скриптам страницы.
  *
  * Ключ хранилища СВОЙ (`dorutj.pharmacy.auth`, не `dorutj.auth` из apps/web) — намеренно, на
  * случай совместного origin при локальной разработке/будущем path-based деплое (см. DTJ-166
@@ -21,7 +23,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
  * обязаны делить один и тот же ключ `localStorage`.
  */
 
-const REFRESH_TOKEN_STORAGE_KEY = 'dorutj.pharmacy.auth'
+const SESSION_STORAGE_KEY = 'dorutj.pharmacy.auth'
 
 export interface AuthUser {
   readonly id: string
@@ -33,13 +35,11 @@ export interface AuthUser {
 
 export interface AuthSession {
   readonly accessToken: string
-  readonly refreshToken: string
   readonly user: AuthUser
 }
 
 export interface AuthState {
   readonly accessToken: string | null
-  readonly refreshToken: string | null
   readonly user: AuthUser | null
   readonly setSession: (session: AuthSession) => void
   readonly setAccessToken: (accessToken: string | null) => void
@@ -47,7 +47,6 @@ export interface AuthState {
 }
 
 interface PersistedAuthSlice {
-  readonly refreshToken: string | null
   readonly user: AuthUser | null
 }
 
@@ -55,29 +54,29 @@ export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
       accessToken: null,
-      refreshToken: null,
       user: null,
       setSession: (session): void => {
-        set({
-          accessToken: session.accessToken,
-          refreshToken: session.refreshToken,
-          user: session.user,
-        })
+        set({ accessToken: session.accessToken, user: session.user })
       },
       setAccessToken: (accessToken): void => {
         set({ accessToken })
       },
       clear: (): void => {
-        set({ accessToken: null, refreshToken: null, user: null })
+        set({ accessToken: null, user: null })
       },
     }),
     {
-      name: REFRESH_TOKEN_STORAGE_KEY,
+      name: SESSION_STORAGE_KEY,
       storage: createJSONStorage(() => localStorage),
-      partialize: (state): PersistedAuthSlice => ({
-        refreshToken: state.refreshToken,
-        user: state.user,
+      partialize: (state): PersistedAuthSlice => ({ user: state.user }),
+      // Из хранилища берём только профиль: токен, оставшийся там от прошлых версий, не читаем.
+      merge: (persisted, current) => ({
+        ...current,
+        user: (persisted as Partial<PersistedAuthSlice> | undefined)?.user ?? null,
       }),
     },
   ),
 )
+
+// Перезаписываем хранилище сразу, а не при следующем входе: стирает refresh-токен прошлых версий.
+useAuthStore.setState({})

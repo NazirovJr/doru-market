@@ -8,7 +8,13 @@ import { useAuthStore } from '@/shared/api/auth-store'
 import { MyTicketsList } from './MyTicketsList'
 import { renderWithProviders } from './test-utils'
 
-const AUTHENTICATED_USER = { id: 'customer-1', role: 'customer', tenantId: 'tenant-1', phoneNumber: null, fullName: null }
+const AUTHENTICATED_USER = {
+  id: 'customer-1',
+  role: 'customer',
+  tenantId: 'tenant-1',
+  phoneNumber: null,
+  fullName: null,
+}
 
 type FetchImpl = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -17,11 +23,11 @@ function stubFetch(impl: FetchImpl): void {
 }
 
 function signIn(): void {
-  useAuthStore.setState({ accessToken: 'test-token', refreshToken: 'test-refresh', user: AUTHENTICATED_USER })
+  useAuthStore.setState({ accessToken: 'test-token', user: AUTHENTICATED_USER })
 }
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 afterEach(() => {
@@ -57,7 +63,9 @@ describe('MyTicketsList', () => {
 
     renderWithProviders(<MyTicketsList />)
 
-    await waitFor(() => { expect(screen.getAllByTestId('my-ticket-row')).toHaveLength(2) })
+    await waitFor(() => {
+      expect(screen.getAllByTestId('my-ticket-row')).toHaveLength(2)
+    })
     // `LocaleProvider` дефолтит на 'tj' (платформенный дефолт, `readStoredLocale()`) без явно
     // сохранённой локали в localStorage — тестовое окружение её не устанавливает.
     const statuses = screen.getAllByTestId('my-ticket-status').map((el) => el.textContent)
@@ -70,6 +78,8 @@ describe('MyTicketsList', () => {
 
     renderWithProviders(<MyTicketsList />)
 
-    await waitFor(() => { expect(screen.getByTestId('my-tickets-empty')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('my-tickets-empty')).toBeInTheDocument()
+    })
   })
 })

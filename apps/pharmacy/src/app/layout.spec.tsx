@@ -29,11 +29,11 @@ function renderShell(initialPath = '/'): void {
 }
 
 function setUser(user: AuthUser): void {
-  useAuthStore.setState({ accessToken: 'tok', refreshToken: 'ref', user })
+  useAuthStore.setState({ accessToken: 'tok', user })
 }
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
   window.localStorage.clear()
 })
 

@@ -12,14 +12,22 @@
  */
 import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { OtpAttemptsExceededError, OtpExpiredError, OtpMismatchError, type UserRole } from '@dorutj/contracts'
+import {
+  AccountBlockedError,
+  OtpAttemptsExceededError,
+  OtpExpiredError,
+  OtpMismatchError,
+  type UserRole,
+} from '@dorutj/contracts'
 import { type Clock, type IdGenerator } from '@/shared-kernel/index.js'
 import { VerifyOtpUseCase } from './verify-otp.use-case.js'
+import type { JwtClaims, JwtSignerPort } from '../ports/jwt-signer.port.js'
 import type {
-  JwtClaims,
-  JwtSignerPort,
-} from '../ports/jwt-signer.port.js'
-import type { CreateUserInput, UsersListPage, UsersListQuery, UsersRepository } from '../ports/users.repository.port.js'
+  CreateUserInput,
+  UsersListPage,
+  UsersListQuery,
+  UsersRepository,
+} from '../ports/users.repository.port.js'
 import type {
   CreateOtpCodeInput,
   OtpCodeRecord,
@@ -88,17 +96,14 @@ class StubOtpCodesRepository implements OtpCodesRepository {
     return Promise.resolve(record)
   }
 
-
   findById(id: string): Promise<OtpCodeRecord | null> {
     return Promise.resolve(this.rows.get(id) ?? null)
   }
-
 
   findByIdForUpdate(_tx: UnitOfWorkTx, id: string): Promise<OtpCodeRecord | null> {
     return Promise.resolve(this.rows.get(id) ?? null)
   }
 
-   
   markConsumed(_tx: UnitOfWorkTx, id: string, now: Date): Promise<void> {
     this.markConsumedCalls.push({ id, now })
     const row = this.rows.get(id)
@@ -108,7 +113,6 @@ class StubOtpCodesRepository implements OtpCodesRepository {
     return Promise.resolve()
   }
 
-   
   incrementAttempts(_tx: UnitOfWorkTx, id: string): Promise<void> {
     this.incrementAttemptsCalls.push(id)
     const row = this.rows.get(id)
@@ -118,7 +122,6 @@ class StubOtpCodesRepository implements OtpCodesRepository {
     return Promise.resolve()
   }
 
-   
   findActiveBySubject(input: {
     readonly tenantId: string
     readonly subjectRef: string
@@ -136,7 +139,6 @@ class StubOtpCodesRepository implements OtpCodesRepository {
     return Promise.resolve(active ?? null)
   }
 
-
   countBySubjectAndPurpose(): Promise<number> {
     return Promise.resolve(0)
   }
@@ -146,10 +148,7 @@ class StubOtpCodesRepository implements OtpCodesRepository {
   }
 
   seed(input: SeedOtpInput): void {
-    const codeHash = createHash('sha256')
-      .update(`${input.codeRaw}:${input.id}`)
-      .digest('hex')
-      .slice(0, 64)
+    const codeHash = createHash('sha256').update(`${input.codeRaw}:${input.id}`).digest('hex').slice(0, 64)
     this.rows.set(input.id, {
       id: input.id,
       tenantId: TENANT,
@@ -202,16 +201,9 @@ class StubUsersRepository implements UsersRepository {
     return Promise.resolve(user)
   }
 
-  async findActiveByPhone(phoneNumber: string): Promise<User | null> {
-    let earliest: User | null = null
-    for (const user of this.byId.values()) {
-      if (user.deletedAt !== null) continue
-      if (user.phoneNumber !== phoneNumber) continue
-      if (earliest === null || user.createdAt < earliest.createdAt) {
-        earliest = user
-      }
-    }
-    return Promise.resolve(earliest)
+  findActiveByIdForShare(id: string, _tx: UnitOfWorkTx): Promise<User | null> {
+    const user = this.byId.get(id)
+    return Promise.resolve(user?.isActive === true && user.deletedAt === null ? user : null)
   }
 
   async findOrCreateByTenantAndPhone(input: CreateUserInput): Promise<User> {
@@ -224,10 +216,18 @@ class StubUsersRepository implements UsersRepository {
     return this.create(input)
   }
 
-  async update(id: string, patch: { fullName: string | null; preferredLocale: string | null; telegramChatId: bigint | null }): Promise<User> {
+  async update(
+    id: string,
+    patch: { fullName: string | null; preferredLocale: string | null; telegramChatId: bigint | null },
+  ): Promise<User> {
     const existing = this.byId.get(id)
     if (existing === undefined) throw new Error(`user not found: ${id}`)
-    const updated: User = { ...existing, fullName: patch.fullName, preferredLocale: patch.preferredLocale ?? existing.preferredLocale, telegramChatId: patch.telegramChatId }
+    const updated: User = {
+      ...existing,
+      fullName: patch.fullName,
+      preferredLocale: patch.preferredLocale ?? existing.preferredLocale,
+      telegramChatId: patch.telegramChatId,
+    }
     this.byId.set(id, updated)
     return Promise.resolve(updated)
   }
@@ -259,9 +259,15 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   public createCount = 0
 
   async create(input: {
-    id: string; tenantId: string; userId: string; refreshTokenHash: string;
-    deviceLabel: string; userAgent: string; ipAddress: string;
-    absoluteExpiresAt: Date; createdAt: Date
+    id: string
+    tenantId: string
+    userId: string
+    refreshTokenHash: string
+    deviceLabel: string
+    userAgent: string
+    ipAddress: string
+    absoluteExpiresAt: Date
+    createdAt: Date
   }): Promise<AuthSession> {
     this.createCount += 1
     const session = {
@@ -302,15 +308,15 @@ class StubAuthSessionsRepository implements AuthSessionsRepository {
   // но интерфейс требует реализации. Минимальные noop-стабы, чтобы
   // компиляция прошла — реальная логика покрывается собственными тестами
   // `refresh-token.use-case.spec.ts`.
-   
+
   revokeCurrentAndCreateNext(
     _tx: UnitOfWorkTx,
     _previousId: string,
     _input: RotateAuthSessionInput,
-  ): Promise<AuthSession> {
+  ): Promise<AuthSession | null> {
     throw new Error('not used in DTJ-024 tests (see refresh-token.use-case.spec.ts)')
   }
-   
+
   async revokeAllByFamilyId(_input: {
     tx: UnitOfWorkTx
     familyId: string
@@ -372,11 +378,16 @@ class FakeRateLimiter implements RateLimitCheckerPort {
     existing.count += 1
     return Promise.resolve({ count: existing.count, ttlSeconds: existing.ttlSeconds })
   }
+
+  release(key: string): Promise<void> {
+    const existing = this.state.get(key)
+    if (existing !== undefined) existing.count -= 1
+    return Promise.resolve()
+  }
 }
 
 class NoopUnitOfWork implements UnitOfWorkPort {
   async run<T>(callback: Parameters<UnitOfWorkPort['run']>[0]): Promise<T> {
-     
     return (callback as (tx: UnitOfWorkTx) => Promise<T>)(null)
   }
 }
@@ -497,8 +508,12 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
     seedActive(bundle.otpCodes, { id: 'otp-1', code: '111111', expiresAt: LATER })
     // первый verify
     const r1 = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '111111', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '111111',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(r1.ok).toBe(true)
     expect(bundle.users.createCount).toBe(1)
@@ -506,8 +521,12 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
     // для кейса 2: выдаём НОВЫЙ otpRequestId, тот же phone
     seedActive(bundle.otpCodes, { id: 'otp-2', code: '222222', expiresAt: LATER })
     const r2 = await bundle.useCase.execute({
-      otpRequestId: 'otp-2', code: '222222', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-2',
+      code: '222222',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(r2.ok).toBe(true)
     if (!r2.ok) return
@@ -518,8 +537,12 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
   it('3. истёкший код → OtpExpiredError, сессия НЕ создана, consumed НЕ помечен', async () => {
     seedActive(bundle.otpCodes, { id: 'otp-1', code: '123456', expiresAt: EXPIRED })
     const result = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '123456', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '123456',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -532,8 +555,12 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
   it('4. неверный код → OtpMismatchError, incrementAttempts вызван', async () => {
     seedActive(bundle.otpCodes, { id: 'otp-1', code: '123456', expiresAt: LATER })
     const result = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '999999', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '999999',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(result.ok).toBe(false)
     if (result.ok) return
@@ -548,15 +575,23 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
     // 5 неверных + 1 (любая, даже верная) — на 6-й блокировка
     for (let i = 0; i < 5; i += 1) {
       const r = await bundle.useCase.execute({
-        otpRequestId: 'otp-1', code: '000000', tenantId: TENANT,
-        deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+        otpRequestId: 'otp-1',
+        code: '000000',
+        tenantId: TENANT,
+        deviceLabel: DEVICE_LABEL,
+        userAgent: UA,
+        ipAddress: IP,
       })
       expect(r.ok).toBe(false)
     }
     // 6-я попытка с ВЕРНЫМ кодом — всё равно blocked
     const sixth = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '123456', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '123456',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(sixth.ok).toBe(false)
     if (sixth.ok) return
@@ -572,14 +607,22 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
   it('6. повторный verify потреблённого otpRequestId → OtpMismatchError', async () => {
     seedActive(bundle.otpCodes, { id: 'otp-1', code: '123456', expiresAt: LATER })
     const r1 = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '123456', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '123456',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(r1.ok).toBe(true)
     // теперь consumed=true; тот же otpRequestId, тот же (даже верный!) код → mismatch
     const r2 = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '123456', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '123456',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(r2.ok).toBe(false)
     if (r2.ok) return
@@ -588,17 +631,92 @@ describe('VerifyOtpUseCase (DTJ-024, SRS-API-021..025)', () => {
 
   it('7. код onboarding_contact не открывает логин: verify по otpRequestId → OtpMismatchError, сессии нет (DTJ-064)', async () => {
     bundle.otpCodes.seed({
-      id: 'otp-1', codeRaw: '123456', phone: PHONE, issuedAt: NOW, expiresAt: LATER, consumedAt: null,
-      purpose: 'onboarding_contact', subjectRef: `chain-1:${PHONE}`,
+      id: 'otp-1',
+      codeRaw: '123456',
+      phone: PHONE,
+      issuedAt: NOW,
+      expiresAt: LATER,
+      consumedAt: null,
+      purpose: 'onboarding_contact',
+      subjectRef: `chain-1:${PHONE}`,
     })
     const result = await bundle.useCase.execute({
-      otpRequestId: 'otp-1', code: '123456', tenantId: TENANT,
-      deviceLabel: DEVICE_LABEL, userAgent: UA, ipAddress: IP,
+      otpRequestId: 'otp-1',
+      code: '123456',
+      tenantId: TENANT,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
     })
     expect(result.ok).toBe(false)
     if (result.ok) return
     expect(result.error).toBeInstanceOf(OtpMismatchError)
     expect(bundle.authSessions.createCount).toBe(0)
+    expect(bundle.users.createCount).toBe(0)
+  })
+
+  const verifyLogin = (tenantId: string): ReturnType<VerifyOtpUseCase['execute']> =>
+    bundle.useCase.execute({
+      otpRequestId: 'otp-1',
+      code: '123456',
+      tenantId,
+      deviceLabel: DEVICE_LABEL,
+      userAgent: UA,
+      ipAddress: IP,
+    })
+
+  const seedUser = (tenantId: string): Promise<User> =>
+    bundle.users.create({ tenantId, phoneNumber: PHONE, role: 'pharmacist', fullName: null })
+
+  it('8. заблокированный пользователь с верным кодом → AccountBlockedError, сессии нет, код сожжён', async () => {
+    const blocked = await seedUser(TENANT)
+    await bundle.users.setActive(blocked.id, false)
+    seedActive(bundle.otpCodes, { id: 'otp-1', code: '123456', expiresAt: LATER })
+
+    const result = await verifyLogin(TENANT)
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toBeInstanceOf(AccountBlockedError)
+    expect(bundle.authSessions.createCount).toBe(0)
+    expect(bundle.jwt.lastClaims).toBeNull()
+    expect(bundle.otpCodes.markConsumedCalls.map((c) => c.id)).toEqual(['otp-1'])
+    expect(bundle.users.createCount).toBe(1) // вторую учётку в обход блокировки не завели
+  })
+
+  it('9. заблокированный пользователь с НЕверным кодом → OtpMismatchError: о блокировке знает только владелец номера', async () => {
+    const blocked = await seedUser(TENANT)
+    await bundle.users.setActive(blocked.id, false)
+    seedActive(bundle.otpCodes, { id: 'otp-1', code: '654321', expiresAt: LATER })
+
+    const result = await verifyLogin(TENANT)
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toBeInstanceOf(OtpMismatchError)
+  })
+
+  it('10. номер занят в другом тенанте → вход создаёт отдельную учётку в своём, чужую роль не наследует', async () => {
+    const foreign = await seedUser('other-tenant')
+    seedActive(bundle.otpCodes, { id: 'otp-1', code: '123456', expiresAt: LATER })
+
+    const result = await verifyLogin(TENANT)
+
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    expect(result.value.user.id).not.toBe(foreign.id)
+    expect(result.value.user.tenantId).toBe(TENANT)
+    expect(bundle.jwt.lastClaims).toMatchObject({ role: 'customer', tenantId: TENANT })
+  })
+
+  it('11. код выдан на домене одного тенанта, предъявлен на другом → OtpMismatchError', async () => {
+    seedActive(bundle.otpCodes, { id: 'otp-1', code: '123456', expiresAt: LATER })
+
+    const result = await verifyLogin('other-tenant')
+
+    expect(result.ok).toBe(false)
+    if (result.ok) return
+    expect(result.error).toBeInstanceOf(OtpMismatchError)
     expect(bundle.users.createCount).toBe(0)
   })
 })
@@ -609,8 +727,14 @@ describe('VerifyOtpUseCase.verifyContactCode (DTJ-064)', () => {
   beforeEach(() => {
     bundle = buildUseCase()
     bundle.otpCodes.seed({
-      id: 'otp-1', codeRaw: '123456', phone: PHONE, issuedAt: NOW, expiresAt: LATER, consumedAt: null,
-      purpose: 'onboarding_contact', subjectRef: SUBJECT,
+      id: 'otp-1',
+      codeRaw: '123456',
+      phone: PHONE,
+      issuedAt: NOW,
+      expiresAt: LATER,
+      consumedAt: null,
+      purpose: 'onboarding_contact',
+      subjectRef: SUBJECT,
     })
   })
 

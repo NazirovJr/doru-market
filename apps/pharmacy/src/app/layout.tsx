@@ -5,6 +5,7 @@ import { useT } from '@dorutj/i18n'
 import { Button, LanguageSwitcher, SkipLink, Tabs, TenantBrandLogo, type TabItem } from '@dorutj/ui'
 import { useLocale } from '@/shared/config/locale-provider'
 import { useAuthStore } from '@/shared/api/auth-store'
+import { logout } from '@/shared/api/http-client'
 
 // Роли per-раздела сверены с @Roles(...) реальных контроллеров apps/api, не угаданы.
 interface NavItem {
@@ -61,7 +62,6 @@ export const AppLayout = (): ReactElement => {
   const navigate = useNavigate()
   const location = useLocation()
   const user = useAuthStore((state) => state.user)
-  const clearSession = useAuthStore((state) => state.clear)
 
   const visibleItems = NAV_ITEMS.filter(
     (item) => user === null || (item.roles as readonly string[]).includes(user.role),
@@ -77,7 +77,7 @@ export const AppLayout = (): ReactElement => {
   }
 
   function handleLogout(): void {
-    clearSession()
+    logout()
     void navigate('/login', { replace: true })
   }
 

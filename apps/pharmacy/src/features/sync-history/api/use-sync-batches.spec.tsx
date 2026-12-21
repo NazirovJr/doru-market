@@ -14,7 +14,9 @@ function stubFetch(impl: FetchImpl): ReturnType<typeof vi.fn<FetchImpl>> {
   return fetchMock
 }
 
-function makeWrapper(queryClient: QueryClient): ({ children }: { readonly children: ReactNode }) => ReactNode {
+function makeWrapper(
+  queryClient: QueryClient,
+): ({ children }: { readonly children: ReactNode }) => ReactNode {
   return function wrapper({ children }: { readonly children: ReactNode }): ReactNode {
     return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   }
@@ -46,7 +48,7 @@ function batchItem(
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('useSyncBatches — курсорная пагинация (DTJ-169)', () => {
@@ -58,7 +60,10 @@ describe('useSyncBatches — курсорная пагинация (DTJ-169)', (
         return Promise.resolve(
           new Response(
             JSON.stringify({
-              data: [batchItem('b1', '2026-02-01T00:00:00.000Z'), batchItem('b2', '2026-01-31T00:00:00.000Z')],
+              data: [
+                batchItem('b1', '2026-02-01T00:00:00.000Z'),
+                batchItem('b2', '2026-01-31T00:00:00.000Z'),
+              ],
               meta: { pagination: { hasMore: true, nextCursor: 'cursor-2', limit: 2 } },
             }),
             { status: 200 },
@@ -79,12 +84,16 @@ describe('useSyncBatches — курсорная пагинация (DTJ-169)', (
 
     const { result } = renderHook(() => useSyncBatches('all'), { wrapper: makeWrapper(queryClient) })
 
-    await waitFor(() => { expect(result.current.items).toHaveLength(2) })
+    await waitFor(() => {
+      expect(result.current.items).toHaveLength(2)
+    })
     expect(result.current.hasNextPage).toBe(true)
 
     result.current.fetchNextPage()
 
-    await waitFor(() => { expect(result.current.items).toHaveLength(3) })
+    await waitFor(() => {
+      expect(result.current.items).toHaveLength(3)
+    })
     const ids = result.current.items.map((item) => item.batchId)
     expect(ids).toEqual(['b1', 'b2', 'b3'])
     expect(new Set(ids).size).toBe(3)
@@ -96,13 +105,20 @@ describe('useSyncBatches — курсорная пагинация (DTJ-169)', (
 
   it('передаёт channel query-параметром в запрос (не «all»)', async () => {
     const fetchMock = stubFetch(() =>
-      Promise.resolve(new Response(JSON.stringify({ data: [], meta: { pagination: { hasMore: false, nextCursor: null, limit: 20 } } }), { status: 200 })),
+      Promise.resolve(
+        new Response(
+          JSON.stringify({ data: [], meta: { pagination: { hasMore: false, nextCursor: null, limit: 20 } } }),
+          { status: 200 },
+        ),
+      ),
     )
     const queryClient = makeQueryClient()
 
     const { result } = renderHook(() => useSyncBatches('excel'), { wrapper: makeWrapper(queryClient) })
 
-    await waitFor(() => { expect(result.current.isInitialLoading).toBe(false) })
+    await waitFor(() => {
+      expect(result.current.isInitialLoading).toBe(false)
+    })
 
     const [url] = fetchMock.mock.calls[0] as [string]
     expect(url).toContain('channel=excel')
@@ -111,12 +127,18 @@ describe('useSyncBatches — курсорная пагинация (DTJ-169)', (
 
 describe('filterBatchesByChannel', () => {
   it('«all» возвращает список без изменений', () => {
-    const items = [batchItem('b1', '2026-01-01T00:00:00.000Z'), batchItem('b2', '2026-01-01T00:00:00.000Z', { channel: 'excel' })]
+    const items = [
+      batchItem('b1', '2026-01-01T00:00:00.000Z'),
+      batchItem('b2', '2026-01-01T00:00:00.000Z', { channel: 'excel' }),
+    ]
     expect(filterBatchesByChannel(items, 'all')).toBe(items)
   })
 
   it('сужает список до выбранного канала', () => {
-    const items = [batchItem('b1', '2026-01-01T00:00:00.000Z'), batchItem('b2', '2026-01-01T00:00:00.000Z', { channel: 'excel' })]
+    const items = [
+      batchItem('b1', '2026-01-01T00:00:00.000Z'),
+      batchItem('b2', '2026-01-01T00:00:00.000Z', { channel: 'excel' }),
+    ]
 
     const filtered = filterBatchesByChannel(items, 'excel')
 

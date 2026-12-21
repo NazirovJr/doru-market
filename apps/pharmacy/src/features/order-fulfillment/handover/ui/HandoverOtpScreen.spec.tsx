@@ -22,11 +22,18 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 function makeOtp(overrides: Partial<HandoverOtpDto> = {}): HandoverOtpDto {
-  return { code: '4821', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), purpose: 'delivery_handover', ...overrides }
+  return {
+    code: '4821',
+    expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+    purpose: 'delivery_handover',
+    ...overrides,
+  }
 }
 
 function renderScreen(otp: HandoverOtpDto, onNextOrder = vi.fn()): QueryClient {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  })
   render(
     <QueryClientProvider client={queryClient}>
       <HandoverOtpScreen orderId="order-1" initialOtp={otp} onNextOrder={onNextOrder} />
@@ -38,7 +45,6 @@ function renderScreen(otp: HandoverOtpDto, onNextOrder = vi.fn()): QueryClient {
 beforeEach(() => {
   useAuthStore.setState({
     accessToken: 'token',
-    refreshToken: 'refresh',
     user: { id: 'me', role: 'pharmacist', tenantId: 'tenant-1', phoneNumber: null, fullName: null },
   })
 })
@@ -46,7 +52,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 describe('<HandoverOtpScreen /> (DTJ-312)', () => {
@@ -58,13 +64,25 @@ describe('<HandoverOtpScreen /> (DTJ-312)', () => {
 
   it('код истёк — появляется «Обновить код», клик заменяет код целиком (старый не остаётся на экране)', async () => {
     const expiredOtp = makeOtp({ code: '1111', expiresAt: new Date(Date.now() - 1_000).toISOString() })
-    stubFetch(() => Promise.resolve(jsonResponse({ data: { code: '9999', expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), purpose: 'delivery_handover' } })))
+    stubFetch(() =>
+      Promise.resolve(
+        jsonResponse({
+          data: {
+            code: '9999',
+            expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+            purpose: 'delivery_handover',
+          },
+        }),
+      ),
+    )
     renderScreen(expiredOtp)
 
     expect(screen.getByTestId('handover-otp-regenerate-cta')).toBeInTheDocument()
     fireEvent.click(screen.getByTestId('handover-otp-regenerate-cta'))
 
-    await waitFor(() => { expect(screen.getByTestId('handover-otp-code')).toHaveTextContent('9999') })
+    await waitFor(() => {
+      expect(screen.getByTestId('handover-otp-code')).toHaveTextContent('9999')
+    })
     expect(screen.queryByTestId('handover-otp-code')).not.toHaveTextContent('1111')
     expect(screen.getAllByTestId('handover-otp-code')).toHaveLength(1)
   })
@@ -76,7 +94,9 @@ describe('<HandoverOtpScreen /> (DTJ-312)', () => {
 
     fireEvent.click(screen.getByTestId('handover-otp-regenerate-cta'))
 
-    await waitFor(() => { expect(screen.getByTestId('handover-otp-regenerate-error')).toHaveTextContent('дастгирӣ') })
+    await waitFor(() => {
+      expect(screen.getByTestId('handover-otp-regenerate-error')).toHaveTextContent('дастгирӣ')
+    })
   })
 
   it('другой код ошибки (не RATE_LIMITED) — общее сообщение об ошибке обновления', async () => {
@@ -86,7 +106,9 @@ describe('<HandoverOtpScreen /> (DTJ-312)', () => {
 
     fireEvent.click(screen.getByTestId('handover-otp-regenerate-cta'))
 
-    await waitFor(() => { expect(screen.getByTestId('handover-otp-regenerate-error')).toBeInTheDocument() })
+    await waitFor(() => {
+      expect(screen.getByTestId('handover-otp-regenerate-error')).toBeInTheDocument()
+    })
     expect(screen.getByTestId('handover-otp-regenerate-error')).not.toHaveTextContent('дастгирӣ')
   })
 
@@ -106,6 +128,8 @@ describe('<HandoverOtpScreen /> (DTJ-312)', () => {
       </QueryClientProvider>,
     )
     expect(screen.getByTestId('handover-otp-loading')).toBeInTheDocument()
-    await waitFor(() => { expect(screen.getByTestId('handover-otp-code')).toHaveTextContent('5555') })
+    await waitFor(() => {
+      expect(screen.getByTestId('handover-otp-code')).toHaveTextContent('5555')
+    })
   })
 })

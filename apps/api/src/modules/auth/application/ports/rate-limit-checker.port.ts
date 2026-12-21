@@ -28,4 +28,7 @@ export interface RateLimitCheckerPort {
    * первым вызовом через `SET ... NX EX` или в `MULTI/EXEC`).
    */
   incrementAndGet(key: string, windowSeconds: number): Promise<RateLimitCheckResult>
+
+  /** Возвращает единицу, взятую `incrementAndGet`. Окно не меняется; истёкший счётчик не создаётся. */
+  release(key: string): Promise<void>
 }

@@ -198,7 +198,7 @@ export async function seedActor(
   app: INestApplication,
   role: UserRole,
   chainId: string | null,
-): Promise<{ userId: string; accessToken: string }> {
+): Promise<{ userId: string; tenantId: string; accessToken: string }> {
   const users = app.get<UsersRepository>(USERS_REPOSITORY)
   const phone = `+992${randomUUID().replace(/-/g, '').slice(0, 9)}`
   const created = await users.create({
@@ -218,7 +218,7 @@ export async function seedActor(
     chainId: created.chainId,
     sessionId: randomUUID(),
   })
-  return { userId: created.id, accessToken }
+  return { userId: created.id, tenantId: created.tenantId, accessToken }
 }
 
 // couriers.chain_id — РЕАЛЬНЫЙ FK на pharmacy_chains.id (в отличие от users.chain_id, отложенного).

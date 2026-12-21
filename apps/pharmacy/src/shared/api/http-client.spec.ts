@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '@/shared/api/auth-store'
 import {
   httpRequest,
+  logout,
   HttpError,
   httpRequestJson,
   httpPostJson,
@@ -18,6 +19,8 @@ import {
 
 const API_BASE_URL = 'http://localhost:3000'
 const REFRESH_URL = `${API_BASE_URL}/api/v1/auth/refresh`
+
+const STORED_USER = { id: 'u1', role: 'pharmacist', tenantId: null, phoneNumber: null, fullName: null }
 
 function okResponse(): Response {
   return new Response(JSON.stringify({ ok: true }), { status: 200 })
@@ -48,7 +51,7 @@ function stubLocationAssign(): ReturnType<typeof vi.fn> {
 }
 
 beforeEach(() => {
-  useAuthStore.setState({ accessToken: null, refreshToken: null, user: null })
+  useAuthStore.setState({ accessToken: null, user: null })
 })
 
 afterEach(() => {
@@ -98,8 +101,8 @@ describe('httpRequest', () => {
     expect(useAuthStore.getState().accessToken).toBe('refreshed-token')
   })
 
-  it('после перезагрузки страницы (есть только refreshToken) обновляет сессию ДО первого запроса', async () => {
-    useAuthStore.setState({ accessToken: null, refreshToken: 'stored-refresh', user: null })
+  it('после перезагрузки страницы (есть только сохранённый user) обновляет сессию ДО первого запроса', async () => {
+    useAuthStore.setState({ accessToken: null, user: STORED_USER })
     const calls: string[] = []
     const fetchMock = vi.fn((input: string, init?: RequestInit) => {
       calls.push(input)
@@ -120,7 +123,7 @@ describe('httpRequest', () => {
 
   it('при заданном VITE_TENANT_SLUG добавляет X-Tenant-Slug к запросу и к refresh', async () => {
     vi.stubEnv('VITE_TENANT_SLUG', 'sifat')
-    useAuthStore.setState({ accessToken: null, refreshToken: 'stored-refresh', user: null })
+    useAuthStore.setState({ accessToken: null, user: STORED_USER })
     const seen: Record<string, string | null> = {}
     vi.stubGlobal(
       'fetch',
@@ -201,7 +204,6 @@ describe('httpRequest', () => {
   it('критерий приёмки 3: неуспешный refresh (401) редиректит на /login и очищает сессию', async () => {
     useAuthStore.setState({
       accessToken: 'stale-token',
-      refreshToken: 'stale-refresh',
       user: { id: 'u1', role: 'pharmacist', tenantId: null, phoneNumber: null, fullName: null },
     })
     const assignSpy = stubLocationAssign()
@@ -330,5 +332,34 @@ describe('httpGetJson / httpGetJsonWithMeta (DTJ-169)', () => {
 
     expect(result.data).toEqual([{ batchId: 'b1' }])
     expect(result.meta).toEqual({ pagination: { hasMore: true, nextCursor: 'c1', limit: 20 } })
+  })
+})
+
+describe('refresh-токен в HttpOnly-cookie', () => {
+  it('на /auth/* называет приложение и разрешает cookie, остальным эндпоинтам — нет', async () => {
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => okResponse())
+    vi.stubGlobal('fetch', fetchMock)
+
+    await httpRequest('/api/v1/auth/otp/verify', { method: 'POST' })
+    await httpRequest('/api/v1/orders')
+
+    const [auth, orders] = fetchMock.mock.calls.map(([, init]) => init)
+    expect(auth?.credentials).toBe('include')
+    expect(new Headers(auth?.headers).get('x-auth-client')).toBe('pharmacy')
+    expect(orders?.credentials).toBeUndefined()
+    expect(new Headers(orders?.headers).has('x-auth-client')).toBe(false)
+  })
+
+  it('logout очищает стор и отзывает сессию на сервере', async () => {
+    useAuthStore.setState({ accessToken: 'a', user: STORED_USER })
+    const fetchMock = vi.fn((_input: string, _init?: RequestInit) => new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    logout()
+
+    expect(useAuthStore.getState().user).toBeNull()
+    await vi.waitFor(() => {
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(`${API_BASE_URL}/api/v1/auth/browser/logout`)
+    })
   })
 })

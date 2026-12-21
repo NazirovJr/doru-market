@@ -18,10 +18,7 @@
  */
 import { createHash } from 'node:crypto'
 import { Inject, Injectable } from '@nestjs/common'
-import {
-  InvalidPhoneNumberFormatError,
-  OtpRequestRateLimitedError,
-} from '@dorutj/contracts'
+import { InvalidPhoneNumberFormatError, OtpRequestRateLimitedError } from '@dorutj/contracts'
 import { AppConfigService } from '@/config/app-config.service.js'
 import { TIME_CONSTANTS } from '@/config/env.schema.js'
 // Внутренние импорты — ПРЯМО из файла (D-27: barrel — только для межмодульного).
@@ -116,27 +113,24 @@ export class RequestOtpUseCase {
     })
   }
 
-  private async enforceRateLimits(
-    phone: string,
-    ipAddress: string,
-    tenantId: string,
-  ): Promise<void> {
+  private async enforceRateLimits(phone: string, ipAddress: string, tenantId: string): Promise<void> {
     const checks = this.buildRateLimitChecks(phone, ipAddress, tenantId)
     // C14: ключи независимы, гонок быть не может (Redis INCR атомарен).
     const results = await Promise.all(
       checks.map((check) => this.deps.rateLimiter.incrementAndGet(check.key, check.windowSeconds)),
     )
-    for (let i = 0; i < checks.length; i += 1) {
-      const check = checks[i]
-      const result = results[i]
-      if (check !== undefined && result !== undefined && result.count > check.max) {
-        throw new OtpRequestRateLimitedError(check.scope, result.ttlSeconds, {
-          phone,
-          ipAddress,
-          tenantId,
-        })
-      }
-    }
+    const exceeded = checks
+      .map((check, index) => ({ check, result: results[index] }))
+      .find(({ check, result }) => result !== undefined && result.count > check.max)
+    if (exceeded?.result === undefined) return
+    // Лимиты ограничивают число отправленных кодов. Отказ кода не отправил — возвращаем взятое,
+    // иначе повторные нажатия (или чужие запросы) сами исчерпали бы лимит номера.
+    await Promise.all(checks.map((check) => this.deps.rateLimiter.release(check.key)))
+    throw new OtpRequestRateLimitedError(exceeded.check.scope, exceeded.result.ttlSeconds, {
+      phone,
+      ipAddress,
+      tenantId,
+    })
   }
 
   private buildRateLimitChecks(

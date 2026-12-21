@@ -91,20 +91,12 @@ export interface UsersRepository {
   create(input: CreateUserInput, tx?: UnitOfWorkTx): Promise<User>
   findOrCreateByTenantAndPhone(input: CreateUserInput, tx?: UnitOfWorkTx): Promise<User>
   /**
-   * [Task 5, handoff §6] Глобальный поиск пользователя по `phoneNumber`.
-   * Используется ТОЛЬКО в `VerifyOtpUseCase` для логина — после verify OTP
-   * пользователь «предъявляет» телефон + одноразовый код; в этой точке
-   * tenant-isolation уже снята через факт владения кодом. Если один и тот
-   * же `phoneNumber` встречается в нескольких тенантах (multi-tenant
-   * White-Label), возвращаем ПЕРВОГО активного (детерминированный порядок
-   * по `created_at`); в R1 такая ситуация невозможна по `create_staff_account`
-   * политике (admin не может создать двух пользователей с одним phone в
-   * своём тенанте), но всё равно обрабатывается явно.
-   *
-   * НЕ использовать вне `VerifyOtpUseCase` — этот порт нарушает
-   * tenant-isolation и обязан быть оправдан identity-claim'ом (OTP-код).
+   * Незаблокированный (`is_active`) и неудалённый пользователь с блокировкой строки `FOR SHARE` до
+   * конца `tx`. Обязателен перед выпуском любой сессии: блокировка пользователя (`setActive(false)` +
+   * отзыв сессий) ждёт этот `tx` и отзывает созданную в нём сессию, а начатая раньше блокировка
+   * заставляет этот вызов дождаться её и вернуть `null`.
    */
-  findActiveByPhone(phoneNumber: string, tx?: UnitOfWorkTx): Promise<User | null>
+  findActiveByIdForShare(id: string, tx: UnitOfWorkTx): Promise<User | null>
   update(id: string, patch: UpdateUserPatch): Promise<User>
   list(query: UsersListQuery): Promise<UsersListPage>
   setActive(id: string, isActive: boolean, tx?: UnitOfWorkTx): Promise<User | null>
