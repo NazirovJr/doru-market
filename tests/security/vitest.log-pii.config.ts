@@ -65,7 +65,7 @@ export default defineConfig({
     environment: 'node',
     testTimeout: SECURITY_TEST_TIMEOUT_MS,
     hookTimeout: SECURITY_TEST_TIMEOUT_MS,
-    pool: 'vmThreads',
+    pool: 'threads',
     include: ['log-pii-leakage.spec.ts'],
     env: {
       NODE_ENV: 'test',

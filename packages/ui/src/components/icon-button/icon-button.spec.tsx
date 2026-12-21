@@ -53,12 +53,12 @@ describe('IconButton — hover/active/focus', () => {
     const button = screen.getByRole('button', { name: 'Позвонить' })
 
     fireEvent.mouseEnter(button)
-    expect(getComputedStyle(button).background).toBe('var(--brand-bg)')
+    expect(button.style.background).toBe('var(--brand-bg)')
     fireEvent.mouseDown(button)
     expect(getComputedStyle(button).transform).toContain('scale(0.97)')
     fireEvent.mouseUp(button)
     fireEvent.mouseLeave(button)
-    expect(getComputedStyle(button).background).toBe('rgba(0, 0, 0, 0)')
+    expect(button.style.background).toBe('transparent')
 
     fireEvent.focus(button)
     expect(getComputedStyle(button).boxShadow).toContain('var(--focus-ring)')

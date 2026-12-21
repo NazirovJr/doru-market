@@ -38,13 +38,21 @@ minimumReleaseAgeExclude:
 # см. отчёт по установке зависимостей.
 overrides:
   typescript: ^5.9.3
-  zod: ^4.4.3
+  zod: ^4.6.7
   react: ^19.2.0
   react-dom: ^19.2.0
   # vite не входит в список D-01 baseline (react/typescript/zod), но без явного override
   # `vitest@4.1.11` (peer "vite": "^6 || ^7 || ^8") резолвит СВОЙ внутренний vite@8.2.2 для
   # каждого пакета, где vite не объявлен напрямую (apps/api, apps/worker, packages/contracts,
   # packages/i18n, packages/testing-kit, tests/e2e) — при этом apps/web/packages/ui, где vite
-  # объявлен явно, получают ^7.3.6. Итог — два разных vite в одном workspace для одного и того
-  # же vitest. Форсируем единый ^7.3.6 baseline (docs/architecture/tech-baseline.md) во всех местах.
-  vite: ^7.3.6
+  # объявлен явно, получают ^7.3.8. Итог — два разных vite в одном workspace для одного и того
+  # же vitest. Форсируем единый ^7.3.8 baseline (docs/architecture/tech-baseline.md) во всех местах.
+  vite: ^7.3.8
+  # Уязвимые транзитивные версии, которые родитель сам не поднимает (его диапазон их не пускает).
+  # Селектор ограничен уязвимым диапазоном: когда родитель обновится, строка перестанет действовать и её можно удалить.
+  #   unzipper — через exceljs 4.4.0 (последняя версия): zip slip, GHSA-2756-j7rr-9464
+  #   uuid     — через exceljs 4.4.0: GHSA-w5hq-g745-h8pq; 11.x — последняя ветка с CommonJS-сборкой
+  unzipper@<0.12.5: ^0.12.5
+  uuid@<11.1.1: ^11.1.1
+  #   semver   — bullmq и dependency-cruiser пинят точную версию: GHSA-rfgr-cjwv-66j6
+  semver@>=7.0.0 <7.8.6: ^7.8.6
