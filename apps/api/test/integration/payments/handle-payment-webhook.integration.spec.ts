@@ -39,9 +39,18 @@ import {
   PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY,
   type PaymentWebhookOperationsPort,
 } from '@/modules/payments/application/ports/payment-webhook-operations.port.js'
-import { PAYMENTS_ORDERS_PORT, type PaymentsOrdersPort } from '@/modules/payments/application/ports/orders-facade.port.js'
-import { PAYMENTS_OUTBOX, type PaymentsOutboxPort } from '@/modules/payments/application/ports/payments-outbox.port.js'
-import { PAYMENTS_UNIT_OF_WORK, type PaymentsUnitOfWorkPort } from '@/modules/payments/application/ports/payments-unit-of-work.port.js'
+import {
+  PAYMENTS_ORDERS_PORT,
+  type PaymentsOrdersPort,
+} from '@/modules/payments/application/ports/orders-facade.port.js'
+import {
+  PAYMENTS_OUTBOX,
+  type PaymentsOutboxPort,
+} from '@/modules/payments/application/ports/payments-outbox.port.js'
+import {
+  PAYMENTS_UNIT_OF_WORK,
+  type PaymentsUnitOfWorkPort,
+} from '@/modules/payments/application/ports/payments-unit-of-work.port.js'
 import { PINO_LOGGER } from '@/common/logging/pino-logger.token.js'
 import { AUDIT_LOG_PORT, type AuditLogPort } from '@/modules/payments/application/ports/audit-log.port.js'
 import { LatePaymentRefundService } from '@/modules/payments/application/services/late-payment-refund.service.js'
@@ -49,7 +58,9 @@ import { HandlePaymentWebhookUseCase } from '@/modules/payments/application/use-
 import { createTestApp, TEST_MOCK_BANK_WEBHOOK_SECRET, type TestApp } from './__tests__/test-app.js'
 
 const TEST_DATABASE_URL =
-  process.env.PAYMENTS_TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? 'postgres://test:test@localhost:5432/dorutj_test'
+  process.env.PAYMENTS_TEST_DATABASE_URL ??
+  process.env.DATABASE_URL ??
+  'postgres://test:test@localhost:5432/dorutj_test'
 
 // escrow_ledger append-only — роль приложения не может DELETE, уборка фикстур через dorutj_migrator.
 function withMigratorCredentials(url: string): string {
@@ -58,7 +69,8 @@ function withMigratorCredentials(url: string): string {
   parsed.password = 'dorutj_dev_only_password'
   return parsed.toString()
 }
-const MIGRATOR_DATABASE_URL = process.env.APP_ROLE_MIGRATOR_DATABASE_URL ?? withMigratorCredentials(TEST_DATABASE_URL)
+const MIGRATOR_DATABASE_URL =
+  process.env.APP_ROLE_MIGRATOR_DATABASE_URL ?? withMigratorCredentials(TEST_DATABASE_URL)
 const PROBE_TIMEOUT_MS = 1_500
 const WEBHOOK_ENDPOINT = '/api/v1/payments/webhook'
 const SIGNATURE_HEADER = 'x-webhook-signature'
@@ -118,247 +130,289 @@ function nextOrderNumber(): string {
   return `DTJ-260903-${String(orderNumberSeq).padStart(5, '0')}`
 }
 
-describe.skipIf(!postgresAvailable)('PaymentsWebhookController / HandlePaymentWebhookUseCase — Supertest integration (DTJ-242)', () => {
-  let pool: Pool
-  let ctx: TestApp
-  let app: INestApplication
-  let httpServer: Server
-  const tenantId = randomUUID()
-  let pharmacyId: string
-  let chainId: string
-  const createdUserIds: string[] = []
-  const createdOrderIds: string[] = []
+describe.skipIf(!postgresAvailable)(
+  'PaymentsWebhookController / HandlePaymentWebhookUseCase — Supertest integration (DTJ-242)',
+  () => {
+    let pool: Pool
+    let ctx: TestApp
+    let app: INestApplication
+    let httpServer: Server
+    const tenantId = randomUUID()
+    let pharmacyId: string
+    let chainId: string
+    const createdUserIds: string[] = []
+    const createdOrderIds: string[] = []
 
-  async function seedPharmacy(): Promise<string> {
-    const chain = await pool.query<{ id: string }>(
-      `INSERT INTO pharmacy_chains (id, name, legal_entity_name, tin_inn, status)
+    async function seedPharmacy(): Promise<string> {
+      const chain = await pool.query<{ id: string }>(
+        `INSERT INTO pharmacy_chains (id, name, legal_entity_name, tin_inn, status)
        VALUES ($1, 'Test Chain DTJ-242', 'Test Chain LLC DTJ-242', $2, 'active') RETURNING id`,
-      [randomUUID(), `TIN-DTJ242-${randomUUID().slice(0, 8)}`],
-    )
-    chainId = chain.rows[0]?.id ?? ''
-    const pharmacy = await pool.query<{ id: string }>(
-      `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone, status)
+        [randomUUID(), `TIN-DTJ242-${randomUUID().slice(0, 8)}`],
+      )
+      chainId = chain.rows[0]?.id ?? ''
+      const pharmacy = await pool.query<{ id: string }>(
+        `INSERT INTO pharmacies (id, chain_id, name, address_text, latitude, longitude, phone, status)
        VALUES ($1, $2, 'Test Pharmacy DTJ-242', 'Dushanbe, test str. 242', 38.5598, 68.7870, '+992900000242', 'active')
        RETURNING id`,
-      [randomUUID(), chainId],
-    )
-    return pharmacy.rows[0]?.id ?? ''
-  }
+        [randomUUID(), chainId],
+      )
+      return pharmacy.rows[0]?.id ?? ''
+    }
 
-  async function seedCustomer(): Promise<string> {
-    const id = randomUUID()
-    await pool.query(`INSERT INTO users (id, tenant_id, phone_number, role, is_active) VALUES ($1, $2, $3, 'customer', true)`, [
-      id,
-      tenantId,
-      `+99293${String(Math.floor(1_000_000 + Math.random() * 8_999_999))}`,
-    ])
-    createdUserIds.push(id)
-    return id
-  }
+    async function seedCustomer(): Promise<string> {
+      const id = randomUUID()
+      await pool.query(
+        `INSERT INTO users (id, tenant_id, phone_number, role, is_active) VALUES ($1, $2, $3, 'customer', true)`,
+        [id, tenantId, `+99293${String(Math.floor(1_000_000 + Math.random() * 8_999_999))}`],
+      )
+      createdUserIds.push(id)
+      return id
+    }
 
-  /** `pending_payment` заказ + ОРИГИНАЛЬНАЯ `create_bill`-строка `payment_operations` (см. JSDoc файла). */
-  async function seedPendingOrderWithInvoice(providerRef: string): Promise<string> {
-    const customerId = await seedCustomer()
-    const orderId = randomUUID()
-    await pool.query(
-      `INSERT INTO orders
+    /** `pending_payment` заказ + ОРИГИНАЛЬНАЯ `create_bill`-строка `payment_operations` (см. JSDoc файла). */
+    async function seedPendingOrderWithInvoice(providerRef: string): Promise<string> {
+      const customerId = await seedCustomer()
+      const orderId = randomUUID()
+      await pool.query(
+        `INSERT INTO orders
          (id, order_number, customer_id, pharmacy_id, payment_method, status, payment_transaction_id,
           items_total_tjs, delivery_fee_tjs, total_amount_tjs, delivery_address, tenant_id, checkout_attempt_id)
        VALUES ($1, $2, $3, $4, 'alif_mobi', 'pending_payment', NULL, 150.00, 0.00, 150.00, 'x', $5, $6)`,
-      [orderId, nextOrderNumber(), customerId, pharmacyId, tenantId, randomUUID()],
-    )
-    createdOrderIds.push(orderId)
-    await pool.query(
-      `INSERT INTO payment_operations (id, order_id, operation_type, idempotency_key, provider, provider_ref, status, amount_diram)
+        [orderId, nextOrderNumber(), customerId, pharmacyId, tenantId, randomUUID()],
+      )
+      createdOrderIds.push(orderId)
+      await pool.query(
+        `INSERT INTO payment_operations (id, order_id, operation_type, idempotency_key, provider, provider_ref, status, amount_diram)
        VALUES ($1, $2, 'create_bill', $3, 'mock_bank', $4, 'pending', $5)`,
-      [randomUUID(), orderId, `checkout-${randomUUID()}`, providerRef, ORDER_TOTAL_DIRAM],
-    )
-    return orderId
-  }
+        [randomUUID(), orderId, `checkout-${randomUUID()}`, providerRef, ORDER_TOTAL_DIRAM],
+      )
+      return orderId
+    }
 
-  function paymentConfirmedBody(providerRef: string, bankEventId = `evt-${randomUUID()}`): MockBankWebhookBody {
-    return { bankEventId, providerRef, type: 'payment_confirmed', amountDiram: ORDER_TOTAL_DIRAM.toString(), occurredAt: new Date().toISOString() }
-  }
-
-  async function readOrderStatus(orderId: string): Promise<string | null> {
-    const res = await pool.query<{ status: string | null }>('SELECT status FROM orders WHERE id = $1', [orderId])
-    return res.rows[0]?.status ?? null
-  }
-
-  async function countLedgerRows(orderId: string): Promise<number> {
-    const res = await pool.query('SELECT id FROM escrow_ledger WHERE order_id = $1', [orderId])
-    return res.rowCount ?? 0
-  }
-
-  async function countPaymentOperations(orderId: string): Promise<number> {
-    const res = await pool.query('SELECT id FROM payment_operations WHERE order_id = $1', [orderId])
-    return res.rowCount ?? 0
-  }
-
-  beforeAll(async () => {
-    pool = new Pool({ connectionString: TEST_DATABASE_URL })
-    await pool.query(`INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`, [
-      tenantId,
-      `test-payments-242-${tenantId.slice(0, 8)}`,
-    ])
-    pharmacyId = await seedPharmacy()
-    ctx = await createTestApp()
-    app = ctx.app
-    httpServer = ctx.httpServer
-  })
-
-  afterAll(async () => {
-    const cleanup = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
-    try {
-      await ctx.close()
-    } finally {
-      await cleanup.query('DELETE FROM escrow_ledger WHERE order_id = ANY($1)', [createdOrderIds])
-      await cleanup.query('DELETE FROM payment_operations WHERE order_id = ANY($1)', [createdOrderIds])
-      await cleanup.query('DELETE FROM outbox WHERE aggregate_id = ANY($1)', [createdOrderIds])
-      await cleanup.query('DELETE FROM orders WHERE id = ANY($1)', [createdOrderIds])
-      if (createdUserIds.length > 0) {
-        await cleanup.query('DELETE FROM users WHERE id = ANY($1)', [createdUserIds])
+    function paymentConfirmedBody(
+      providerRef: string,
+      bankEventId = `evt-${randomUUID()}`,
+    ): MockBankWebhookBody {
+      return {
+        bankEventId,
+        providerRef,
+        type: 'payment_confirmed',
+        amountDiram: ORDER_TOTAL_DIRAM.toString(),
+        occurredAt: new Date().toISOString(),
       }
-      await cleanup.query('DELETE FROM pharmacies WHERE id = $1', [pharmacyId])
-      await cleanup.query('DELETE FROM pharmacy_chains WHERE id = $1', [chainId])
-      await cleanup.query('DELETE FROM tenants WHERE id = $1', [tenantId])
-      await cleanup.end().catch(() => undefined)
-      await pool.end().catch(() => undefined)
     }
-  })
 
-  it('AC1 — payment_confirmed валиден → paid_escrow, РОВНО одна hold_created запись, атомарно (обе мутации применены)', async () => {
-    const providerRef = `mock_inv_${randomUUID()}`
-    const orderId = await seedPendingOrderWithInvoice(providerRef)
-    const body = paymentConfirmedBody(providerRef)
-    const json = JSON.stringify(body)
+    async function readOrderStatus(orderId: string): Promise<string | null> {
+      const res = await pool.query<{ status: string | null }>('SELECT status FROM orders WHERE id = $1', [
+        orderId,
+      ])
+      return res.rows[0]?.status ?? null
+    }
 
-    const res = await webhookRequest({ httpServer, providerName: 'mock_bank', json, signature: signBody(json) })
+    async function countLedgerRows(orderId: string): Promise<number> {
+      const res = await pool.query('SELECT id FROM escrow_ledger WHERE order_id = $1', [orderId])
+      return res.rowCount ?? 0
+    }
 
-    expect(res.status).toBe(200)
-    expect(await readOrderStatus(orderId)).toBe('paid_escrow')
-    expect(await countLedgerRows(orderId)).toBe(1)
-    const ledgerRows = await pool.query<{ entry_type: string; direction: string; amount_diram: string }>(
-      'SELECT entry_type, direction, amount_diram FROM escrow_ledger WHERE order_id = $1',
-      [orderId],
-    )
-    expect(ledgerRows.rows[0]?.entry_type).toBe('hold_created')
-    expect(ledgerRows.rows[0]?.direction).toBe('debit')
-    expect(BigInt(ledgerRows.rows[0]?.amount_diram ?? '0')).toBe(ORDER_TOTAL_DIRAM)
-    // create_bill (фикстура) + payment_confirmed (этот вебхук) — обе мутации транзакции применены.
-    expect(await countPaymentOperations(orderId)).toBe(2)
-  })
+    async function countPaymentOperations(orderId: string): Promise<number> {
+      const res = await pool.query('SELECT id FROM payment_operations WHERE order_id = $1', [orderId])
+      return res.rowCount ?? 0
+    }
 
-  it('AC2 — тот же bankEventId повторно → 200 OK, escrow_ledger РОВНО одна запись (не две)', async () => {
-    const providerRef = `mock_inv_${randomUUID()}`
-    const orderId = await seedPendingOrderWithInvoice(providerRef)
-    const body = paymentConfirmedBody(providerRef)
-    const json = JSON.stringify(body)
-    const signature = signBody(json)
+    beforeAll(async () => {
+      pool = new Pool({ connectionString: TEST_DATABASE_URL })
+      await pool.query(
+        `INSERT INTO tenants (id, slug, is_neutral) VALUES ($1, $2, false) ON CONFLICT (id) DO NOTHING`,
+        [tenantId, `test-payments-242-${tenantId.slice(0, 8)}`],
+      )
+      pharmacyId = await seedPharmacy()
+      ctx = await createTestApp()
+      app = ctx.app
+      httpServer = ctx.httpServer
+    })
 
-    const first = await webhookRequest({ httpServer, providerName: 'mock_bank', json: json, signature: signature })
-    const second = await webhookRequest({ httpServer, providerName: 'mock_bank', json: json, signature: signature })
+    afterAll(async () => {
+      const cleanup = new Pool({ connectionString: MIGRATOR_DATABASE_URL })
+      try {
+        await ctx.close()
+      } finally {
+        await cleanup.query('DELETE FROM escrow_ledger WHERE order_id = ANY($1)', [createdOrderIds])
+        await cleanup.query('DELETE FROM payment_operations WHERE order_id = ANY($1)', [createdOrderIds])
+        await cleanup.query('DELETE FROM outbox WHERE aggregate_id = ANY($1)', [createdOrderIds])
+        await cleanup.query('DELETE FROM orders WHERE id = ANY($1)', [createdOrderIds])
+        if (createdUserIds.length > 0) {
+          await cleanup.query('DELETE FROM users WHERE id = ANY($1)', [createdUserIds])
+        }
+        await cleanup.query('DELETE FROM pharmacies WHERE id = $1', [pharmacyId])
+        await cleanup.query('DELETE FROM pharmacy_chains WHERE id = $1', [chainId])
+        await cleanup.query('DELETE FROM tenants WHERE id = $1', [tenantId])
+        await cleanup.end().catch(() => undefined)
+        await pool.end().catch(() => undefined)
+      }
+    })
 
-    expect(first.status).toBe(200)
-    expect(second.status).toBe(200)
-    expect(await countLedgerRows(orderId)).toBe(1)
-    expect(await readOrderStatus(orderId)).toBe('paid_escrow')
-  })
+    it('AC1 — payment_confirmed валиден → paid_escrow, РОВНО одна hold_created запись, атомарно (обе мутации применены)', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const body = paymentConfirmedBody(providerRef)
+      const json = JSON.stringify(body)
 
-  it('AC3 — тело изменено после подписи → 401 INVALID_WEBHOOK_SIGNATURE, ни одна запись БД не изменена', async () => {
-    const providerRef = `mock_inv_${randomUUID()}`
-    const orderId = await seedPendingOrderWithInvoice(providerRef)
-    const body = paymentConfirmedBody(providerRef)
-    const signedJson = JSON.stringify(body)
-    const signature = signBody(signedJson)
-    // Подделка: тело меняется ПОСЛЕ вычисления подписи (симулирует MITM/подмену).
-    const tamperedJson = JSON.stringify({ ...body, amountDiram: (ORDER_TOTAL_DIRAM * 100n).toString() })
+      const res = await webhookRequest({
+        httpServer,
+        providerName: 'mock_bank',
+        json,
+        signature: signBody(json),
+      })
 
-    const res = await webhookRequest({ httpServer, providerName: 'mock_bank', json: tamperedJson, signature: signature })
-
-    expect(res.status).toBe(401)
-    expect((res.body as ErrorBody).error.code).toBe('INVALID_WEBHOOK_SIGNATURE')
-    expect(await readOrderStatus(orderId)).toBe('pending_payment')
-    expect(await countLedgerRows(orderId)).toBe(0)
-    expect(await countPaymentOperations(orderId)).toBe(1) // только фикстура create_bill.
-  })
-
-  it('AC4 — X-Payment-Provider неизвестен → 400 WEBHOOK_PROVIDER_UNKNOWN ДО верификации (тело синтаксически валидно, но НИКОГДА не доходит до verify()/Zod)', async () => {
-    // Синтаксически валидный JSON намеренно (Fastify сам парсит `application/json` НА ТРАНСПОРТНОМ
-    // уровне независимо от rawBody:true — malformed JSON дал бы 400 ОТ FASTIFY, не от use case,
-    // и тест перестал бы проверять именно WEBHOOK_PROVIDER_UNKNOWN). «verify()/Zod не вызван»
-    // доказывается на unit-уровне (`handle-payment-webhook.use-case.spec.ts`) счётчиком мока —
-    // здесь, на HTTP-уровне, проверяется код ошибки и подпись, которая не подошла бы НИ ОДНОМУ
-    // известному провайдеру, что доказывает: обработчик не дошёл до реального verify().
-    const body = paymentConfirmedBody(`mock_inv_${randomUUID()}`)
-    const json = JSON.stringify(body)
-
-    const res = await webhookRequest({ httpServer, providerName: 'unknown_bank', json, signature: 'irrelevant-signature' })
-
-    expect(res.status).toBe(400)
-    expect((res.body as ErrorBody).error.code).toBe('WEBHOOK_PROVIDER_UNKNOWN')
-  })
-
-  it('AC5 — два вебхука для РАЗНЫХ orderId конкурентно → оба успешны независимо, без взаимной блокировки', async () => {
-    const providerRefA = `mock_inv_${randomUUID()}`
-    const providerRefB = `mock_inv_${randomUUID()}`
-    const orderIdA = await seedPendingOrderWithInvoice(providerRefA)
-    const orderIdB = await seedPendingOrderWithInvoice(providerRefB)
-    const jsonA = JSON.stringify(paymentConfirmedBody(providerRefA))
-    const jsonB = JSON.stringify(paymentConfirmedBody(providerRefB))
-
-    const started = Date.now()
-    const [resA, resB] = await Promise.all([
-      webhookRequest({ httpServer, providerName: 'mock_bank', json: jsonA, signature: signBody(jsonA) }),
-      webhookRequest({ httpServer, providerName: 'mock_bank', json: jsonB, signature: signBody(jsonB) }),
-    ])
-    const elapsedMs = Date.now() - started
-
-    expect(resA.status).toBe(200)
-    expect(resB.status).toBe(200)
-    expect(await readOrderStatus(orderIdA)).toBe('paid_escrow')
-    expect(await readOrderStatus(orderIdB)).toBe('paid_escrow')
-    // Построчная, не глобальная блокировка (SRS-DOM-165/026) — оба запроса не сериализованы
-    // друг за другом настолько, чтобы предположить общий мьютекс/лок на весь эндпоинт.
-    expect(elapsedMs).toBeLessThan(5_000)
-  })
-
-  it('идемпотентность РЕАЛЬНОЙ конкурентностью — Promise.all двух одновременных POST с ОДНИМ bankEventId против живого Postgres', async () => {
-    const providerRef = `mock_inv_${randomUUID()}`
-    const orderId = await seedPendingOrderWithInvoice(providerRef)
-    const json = JSON.stringify(paymentConfirmedBody(providerRef))
-    const signature = signBody(json)
-
-    const results = await Promise.all([
-      webhookRequest({ httpServer, providerName: 'mock_bank', json: json, signature: signature }),
-      webhookRequest({ httpServer, providerName: 'mock_bank', json: json, signature: signature }),
-    ])
-
-    for (const res of results) {
       expect(res.status).toBe(200)
-    }
-    expect(await countLedgerRows(orderId)).toBe(1)
-    expect(await readOrderStatus(orderId)).toBe('paid_escrow')
-    expect(await countPaymentOperations(orderId)).toBe(2) // create_bill + РОВНО одна payment_confirmed.
-  })
+      expect(await readOrderStatus(orderId)).toBe('paid_escrow')
+      expect(await countLedgerRows(orderId)).toBe(1)
+      const ledgerRows = await pool.query<{ entry_type: string; direction: string; amount_diram: string }>(
+        'SELECT entry_type, direction, amount_diram FROM escrow_ledger WHERE order_id = $1',
+        [orderId],
+      )
+      expect(ledgerRows.rows[0]?.entry_type).toBe('hold_created')
+      expect(ledgerRows.rows[0]?.direction).toBe('debit')
+      expect(BigInt(ledgerRows.rows[0]?.amount_diram ?? '0')).toBe(ORDER_TOTAL_DIRAM)
+      // create_bill (фикстура) + payment_confirmed (этот вебхук) — обе мутации транзакции применены.
+      expect(await countPaymentOperations(orderId)).toBe(2)
+    })
 
-  it('атомарность — искусственный сбой между markPaidEscrow и EscrowLedger.append → ОБЕ мутации откачены, order.status остаётся pending_payment', async () => {
-    const providerRef = `mock_inv_${randomUUID()}`
-    const orderId = await seedPendingOrderWithInvoice(providerRef)
-    const body = paymentConfirmedBody(providerRef)
+    it('AC2 — тот же bankEventId повторно → 200 OK, escrow_ledger РОВНО одна запись (не две)', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const body = paymentConfirmedBody(providerRef)
+      const json = JSON.stringify(body)
+      const signature = signBody(json)
 
-    const faultyUseCase = buildUseCaseWithFaultyLedger(app)
-    await expect(faultyUseCase.execute(Buffer.from(JSON.stringify(body), 'utf8'), { [SIGNATURE_HEADER]: 'unused' }, 'mock_bank')).rejects.toThrow(
-      'INJECTED_FAILURE_FOR_ATOMICITY_TEST',
-    )
+      const first = await webhookRequest({
+        httpServer,
+        providerName: 'mock_bank',
+        json: json,
+        signature: signature,
+      })
+      const second = await webhookRequest({
+        httpServer,
+        providerName: 'mock_bank',
+        json: json,
+        signature: signature,
+      })
 
-    expect(await readOrderStatus(orderId)).toBe('pending_payment')
-    expect(await countLedgerRows(orderId)).toBe(0)
-    // markPaidEscrow ОТКАЧЕН вместе с ledger.append — идемпотентная строка payment_operations
-    // тоже отменена (ОДНА транзакция), иначе повтор с тем же bankEventId навсегда молчал бы.
-    expect(await countPaymentOperations(orderId)).toBe(1)
-  })
-})
+      expect(first.status).toBe(200)
+      expect(second.status).toBe(200)
+      expect(await countLedgerRows(orderId)).toBe(1)
+      expect(await readOrderStatus(orderId)).toBe('paid_escrow')
+    })
+
+    it('AC3 — тело изменено после подписи → 401 INVALID_WEBHOOK_SIGNATURE, ни одна запись БД не изменена', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const body = paymentConfirmedBody(providerRef)
+      const signedJson = JSON.stringify(body)
+      const signature = signBody(signedJson)
+      // Подделка: тело меняется ПОСЛЕ вычисления подписи (симулирует MITM/подмену).
+      const tamperedJson = JSON.stringify({ ...body, amountDiram: (ORDER_TOTAL_DIRAM * 100n).toString() })
+
+      const res = await webhookRequest({
+        httpServer,
+        providerName: 'mock_bank',
+        json: tamperedJson,
+        signature: signature,
+      })
+
+      expect(res.status).toBe(401)
+      expect((res.body as ErrorBody).error.code).toBe('INVALID_WEBHOOK_SIGNATURE')
+      expect(await readOrderStatus(orderId)).toBe('pending_payment')
+      expect(await countLedgerRows(orderId)).toBe(0)
+      expect(await countPaymentOperations(orderId)).toBe(1) // только фикстура create_bill.
+    })
+
+    it('AC4 — X-Payment-Provider неизвестен → 400 WEBHOOK_PROVIDER_UNKNOWN ДО верификации (тело синтаксически валидно, но НИКОГДА не доходит до verify()/Zod)', async () => {
+      // Синтаксически валидный JSON намеренно (Fastify сам парсит `application/json` НА ТРАНСПОРТНОМ
+      // уровне независимо от rawBody:true — malformed JSON дал бы 400 ОТ FASTIFY, не от use case,
+      // и тест перестал бы проверять именно WEBHOOK_PROVIDER_UNKNOWN). «verify()/Zod не вызван»
+      // доказывается на unit-уровне (`handle-payment-webhook.use-case.spec.ts`) счётчиком мока —
+      // здесь, на HTTP-уровне, проверяется код ошибки и подпись, которая не подошла бы НИ ОДНОМУ
+      // известному провайдеру, что доказывает: обработчик не дошёл до реального verify().
+      const body = paymentConfirmedBody(`mock_inv_${randomUUID()}`)
+      const json = JSON.stringify(body)
+
+      const res = await webhookRequest({
+        httpServer,
+        providerName: 'unknown_bank',
+        json,
+        signature: 'irrelevant-signature',
+      })
+
+      expect(res.status).toBe(400)
+      expect((res.body as ErrorBody).error.code).toBe('WEBHOOK_PROVIDER_UNKNOWN')
+    })
+
+    it('AC5 — два вебхука для РАЗНЫХ orderId конкурентно → оба успешны независимо, без взаимной блокировки', async () => {
+      const providerRefA = `mock_inv_${randomUUID()}`
+      const providerRefB = `mock_inv_${randomUUID()}`
+      const orderIdA = await seedPendingOrderWithInvoice(providerRefA)
+      const orderIdB = await seedPendingOrderWithInvoice(providerRefB)
+      const jsonA = JSON.stringify(paymentConfirmedBody(providerRefA))
+      const jsonB = JSON.stringify(paymentConfirmedBody(providerRefB))
+
+      const started = Date.now()
+      const [resA, resB] = await Promise.all([
+        webhookRequest({ httpServer, providerName: 'mock_bank', json: jsonA, signature: signBody(jsonA) }),
+        webhookRequest({ httpServer, providerName: 'mock_bank', json: jsonB, signature: signBody(jsonB) }),
+      ])
+      const elapsedMs = Date.now() - started
+
+      expect(resA.status).toBe(200)
+      expect(resB.status).toBe(200)
+      expect(await readOrderStatus(orderIdA)).toBe('paid_escrow')
+      expect(await readOrderStatus(orderIdB)).toBe('paid_escrow')
+      // Построчная, не глобальная блокировка (SRS-DOM-165/026) — оба запроса не сериализованы
+      // друг за другом настолько, чтобы предположить общий мьютекс/лок на весь эндпоинт.
+      expect(elapsedMs).toBeLessThan(5_000)
+    })
+
+    it('идемпотентность РЕАЛЬНОЙ конкурентностью — Promise.all двух одновременных POST с ОДНИМ bankEventId против живого Postgres', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const json = JSON.stringify(paymentConfirmedBody(providerRef))
+      const signature = signBody(json)
+
+      const results = await Promise.all([
+        webhookRequest({ httpServer, providerName: 'mock_bank', json: json, signature: signature }),
+        webhookRequest({ httpServer, providerName: 'mock_bank', json: json, signature: signature }),
+      ])
+
+      for (const res of results) {
+        expect(res.status).toBe(200)
+      }
+      expect(await countLedgerRows(orderId)).toBe(1)
+      expect(await readOrderStatus(orderId)).toBe('paid_escrow')
+      expect(await countPaymentOperations(orderId)).toBe(2) // create_bill + РОВНО одна payment_confirmed.
+    })
+
+    it('атомарность — искусственный сбой между markPaidEscrow и EscrowLedger.append → ОБЕ мутации откачены, order.status остаётся pending_payment', async () => {
+      const providerRef = `mock_inv_${randomUUID()}`
+      const orderId = await seedPendingOrderWithInvoice(providerRef)
+      const body = paymentConfirmedBody(providerRef)
+
+      const faultyUseCase = buildUseCaseWithFaultyLedger(app)
+      await expect(
+        faultyUseCase.execute(
+          Buffer.from(JSON.stringify(body), 'utf8'),
+          { [SIGNATURE_HEADER]: 'unused' },
+          'mock_bank',
+        ),
+      ).rejects.toThrow('INJECTED_FAILURE_FOR_ATOMICITY_TEST')
+
+      expect(await readOrderStatus(orderId)).toBe('pending_payment')
+      expect(await countLedgerRows(orderId)).toBe(0)
+      // markPaidEscrow ОТКАЧЕН вместе с ledger.append — идемпотентная строка payment_operations
+      // тоже отменена (ОДНА транзакция), иначе повтор с тем же bankEventId навсегда молчал бы.
+      expect(await countPaymentOperations(orderId)).toBe(1)
+    })
+  },
+)
 
 /**
  * Реальные порты (Postgres-backed) ИЗ РАБОТАЮЩЕГО DI-контейнера, `EscrowLedgerRepository`
@@ -384,7 +438,11 @@ function buildUseCaseWithFaultyLedger(app: INestApplication): HandlePaymentWebho
         const parsed = JSON.parse(rawBody.toString('utf8')) as MockBankWebhookBody
         return {
           ok: true,
-          value: { ...parsed, amountDiram: BigInt(parsed.amountDiram), occurredAt: new Date(parsed.occurredAt) },
+          value: {
+            ...parsed,
+            amountDiram: BigInt(parsed.amountDiram),
+            occurredAt: new Date(parsed.occurredAt),
+          },
         }
       },
     }),

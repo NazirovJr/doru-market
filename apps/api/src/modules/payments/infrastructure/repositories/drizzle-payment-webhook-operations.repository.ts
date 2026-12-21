@@ -35,7 +35,10 @@ const REFUND_OPERATION_TYPES = ['refund', 'partial_refund'] as const
 export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhookOperationsPort {
   public constructor(@Inject(DRIZZLE_DB) private readonly db: DrizzleDb) {}
 
-  public async findOrderByProviderRef(providerRef: string, tx?: PaymentsUnitOfWorkTx): Promise<OriginalPaymentOperationRef | null> {
+  public async findOrderByProviderRef(
+    providerRef: string,
+    tx?: PaymentsUnitOfWorkTx,
+  ): Promise<OriginalPaymentOperationRef | null> {
     const client = resolveDrizzleClient(this.db, tx)
     const rows = await client
       .select({ orderId: paymentOperations.orderId, tenantId: orders.tenantId })
@@ -49,7 +52,10 @@ export class DrizzlePaymentWebhookOperationsRepository implements PaymentWebhook
     return row === undefined ? null : { orderId: row.orderId, tenantId: row.tenantId }
   }
 
-  public async findRefundOperationRef(providerRef: string, tx?: PaymentsUnitOfWorkTx): Promise<OriginalPaymentOperationRef | null> {
+  public async findRefundOperationRef(
+    providerRef: string,
+    tx?: PaymentsUnitOfWorkTx,
+  ): Promise<OriginalPaymentOperationRef | null> {
     const client = resolveDrizzleClient(this.db, tx)
     const rows = await client
       .select({ orderId: paymentOperations.orderId, tenantId: orders.tenantId })

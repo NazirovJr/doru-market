@@ -1,7 +1,12 @@
 // Единственное место сверки кода вручения — вызывается только через OrdersFacade.verifyHandoverOtp.
 import { Inject, Injectable } from '@nestjs/common'
 import { createHash } from 'node:crypto'
-import { HandoverOtpNotFoundError, OtpAttemptsExceededError, OtpExpiredError, OtpMismatchError } from '@dorutj/contracts'
+import {
+  HandoverOtpNotFoundError,
+  OtpAttemptsExceededError,
+  OtpExpiredError,
+  OtpMismatchError,
+} from '@dorutj/contracts'
 import {
   OTP_CODES_REPOSITORY,
   UNIT_OF_WORK as AUTH_UNIT_OF_WORK,
@@ -44,7 +49,11 @@ export class VerifyHandoverOtpUseCase {
         throw new OtpMismatchError()
       }
       if (record.attempts >= HANDOVER_OTP_VERIFY_MAX_ATTEMPTS) {
-        throw new OtpAttemptsExceededError({ orderId: cmd.orderId, attempts: record.attempts, max: HANDOVER_OTP_VERIFY_MAX_ATTEMPTS })
+        throw new OtpAttemptsExceededError({
+          orderId: cmd.orderId,
+          attempts: record.attempts,
+          max: HANDOVER_OTP_VERIFY_MAX_ATTEMPTS,
+        })
       }
       if (cmd.now.getTime() > record.expiresAt.getTime()) {
         await this.otpCodes.incrementAttempts(tx, handoverOtpId)

@@ -73,7 +73,10 @@ import {
   type PaymentsOrdersPort,
   type PaymentsUnitOfWorkTx,
 } from '@/modules/payments/application/ports/orders-facade.port.js'
-import { PAYMENTS_OUTBOX, type PaymentsOutboxPort } from '@/modules/payments/application/ports/payments-outbox.port.js'
+import {
+  PAYMENTS_OUTBOX,
+  type PaymentsOutboxPort,
+} from '@/modules/payments/application/ports/payments-outbox.port.js'
 import {
   PAYMENTS_UNIT_OF_WORK,
   type PaymentsUnitOfWorkPort,
@@ -102,7 +105,8 @@ export class HandlePaymentWebhookUseCase {
   // eslint-disable-next-line max-params -- 9 DI-инъекций (7 портов + сервис + pino-логгер), см. JSDoc файла для разбивки ответственности каждого. Дальнейшее дробление конструктора уменьшило бы явность графа зависимостей use case'а сильнее, чем экономит строк.
   public constructor(
     @Inject(BANK_WEBHOOK_VERIFIER_REGISTRY) private readonly verifiers: BankWebhookVerifierRegistryPort,
-    @Inject(PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY) private readonly webhookOperations: PaymentWebhookOperationsPort,
+    @Inject(PAYMENT_WEBHOOK_OPERATIONS_REPOSITORY)
+    private readonly webhookOperations: PaymentWebhookOperationsPort,
     @Inject(ESCROW_LEDGER_REPOSITORY) private readonly ledgerRepository: EscrowLedgerRepository,
     @Inject(PAYMENTS_ORDERS_PORT) private readonly ordersPort: PaymentsOrdersPort,
     @Inject(PAYMENTS_OUTBOX) private readonly outbox: PaymentsOutboxPort,
@@ -112,7 +116,11 @@ export class HandlePaymentWebhookUseCase {
     @Inject(PINO_LOGGER) private readonly logger: Logger,
   ) {}
 
-  public async execute(rawBody: Buffer, headers: Record<string, string>, providerName: string): Promise<void> {
+  public async execute(
+    rawBody: Buffer,
+    headers: Record<string, string>,
+    providerName: string,
+  ): Promise<void> {
     const verifier = this.verifiers.resolve(providerName)
     if (verifier === null) {
       throw new WebhookProviderUnknownError(providerName)
@@ -131,7 +139,12 @@ export class HandlePaymentWebhookUseCase {
       await this.handleUnknownPayment(payload)
       return
     }
-    const ctx: WebhookContext = { providerName, payload, orderId: original.orderId, tenantId: original.tenantId }
+    const ctx: WebhookContext = {
+      providerName,
+      payload,
+      orderId: original.orderId,
+      tenantId: original.tenantId,
+    }
     await this.unitOfWork.run((tx) => this.processWithinTransaction(ctx, tx))
   }
 
@@ -160,7 +173,10 @@ export class HandlePaymentWebhookUseCase {
   private async handleUnknownPayment(payload: VerifiedWebhookPayload): Promise<void> {
     const isRefundEvent = payload.type === REFUND_CONFIRMED || payload.type === REFUND_FAILED
     const action = isRefundEvent ? OUT_OF_ORDER_REFUND_ACTION : UNKNOWN_PAYMENT_ACTION
-    this.logger.warn({ providerRef: payload.providerRef, bankEventId: payload.bankEventId, action }, 'payments.webhook.unknown_payment')
+    this.logger.warn(
+      { providerRef: payload.providerRef, bankEventId: payload.bankEventId, action },
+      'payments.webhook.unknown_payment',
+    )
     await this.auditLog.appendPaymentOverride({
       tenantId: null,
       entityId: null,
@@ -196,14 +212,24 @@ export class HandlePaymentWebhookUseCase {
   /** DTJ-243, SRS-PAY-027 — заказ может быть `cancelled` к моменту прихода `payment_confirmed`
    * (например, `UnpaidOrderTimeoutJob`, DTJ-253, обогнал банк) — тогда `markPaidEscrow` НЕ
    * вызывается (SRS-DOM-102, `cancelled` терминален), а `LatePaymentRefundService` берёт след. */
-  private async applyPaymentConfirmedOrLateRefund(ctx: WebhookContext, tx: PaymentsUnitOfWorkTx): Promise<void> {
+  private async applyPaymentConfirmedOrLateRefund(
+    ctx: WebhookContext,
+    tx: PaymentsUnitOfWorkTx,
+  ): Promise<void> {
     const { tenantId, orderId, payload } = ctx
     const order = await this.ordersPort.getOrderById(tenantId, orderId, tx)
     if (order === null) {
-      throw new Error(`HandlePaymentWebhookUseCase: order ${orderId} vanished within its own transaction — data integrity violation`)
+      throw new Error(
+        `HandlePaymentWebhookUseCase: order ${orderId} vanished within its own transaction — data integrity violation`,
+      )
     }
     if (order.status === CANCELLED_STATUS) {
-      const input: LatePaymentRefundInput = { tenantId, orderId, amountDiram: payload.amountDiram, providerRef: payload.providerRef }
+      const input: LatePaymentRefundInput = {
+        tenantId,
+        orderId,
+        amountDiram: payload.amountDiram,
+        providerRef: payload.providerRef,
+      }
       await this.latePaymentRefund.handle(input, tx)
       return
     }
@@ -211,7 +237,11 @@ export class HandlePaymentWebhookUseCase {
   }
 
   /** AC1 — `markPaidEscrow`/`EscrowLedger.append`/`outbox.append` в ОДНОЙ транзакции (`tx`). */
-  private async applyPaymentConfirmed(ctx: WebhookContext, tx: PaymentsUnitOfWorkTx, paymentMethod: string): Promise<void> {
+  private async applyPaymentConfirmed(
+    ctx: WebhookContext,
+    tx: PaymentsUnitOfWorkTx,
+    paymentMethod: string,
+  ): Promise<void> {
     const { tenantId, orderId, payload } = ctx
     await this.ordersPort.markPaidEscrow(tenantId, orderId, payload.providerRef, payload.occurredAt, tx)
     await this.ledgerRepository.append(

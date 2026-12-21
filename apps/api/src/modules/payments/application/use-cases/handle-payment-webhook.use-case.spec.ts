@@ -9,13 +9,19 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import type { Logger } from 'pino'
-import type { BankWebhookVerifierPort, VerifiedWebhookPayload } from '@/modules/payments/application/ports/bank-webhook-verifier.port.js'
+import type {
+  BankWebhookVerifierPort,
+  VerifiedWebhookPayload,
+} from '@/modules/payments/application/ports/bank-webhook-verifier.port.js'
 import type {
   OriginalPaymentOperationRef,
   RecordWebhookEventInput,
 } from '@/modules/payments/application/ports/payment-webhook-operations.port.js'
 import type { EscrowLedgerRepository } from '@/modules/payments/application/ports/escrow-ledger-repository.port.js'
-import type { PaymentsOrderSnapshot, PaymentsUnitOfWorkTx } from '@/modules/payments/application/ports/orders-facade.port.js'
+import type {
+  PaymentsOrderSnapshot,
+  PaymentsUnitOfWorkTx,
+} from '@/modules/payments/application/ports/orders-facade.port.js'
 import type { PaymentsUnitOfWorkPort } from '@/modules/payments/application/ports/payments-unit-of-work.port.js'
 import type { AuditLogPort } from '@/modules/payments/application/ports/audit-log.port.js'
 import type { LatePaymentRefundService } from '@/modules/payments/application/services/late-payment-refund.service.js'
@@ -53,17 +59,27 @@ function makeOrderSnapshot(overrides: Partial<PaymentsOrderSnapshot> = {}): Paym
 
 function buildHarness() {
   const verifier = { verify: vi.fn() }
-  const registry = { resolve: vi.fn<(providerName: string) => BankWebhookVerifierPort | null>(() => verifier) }
+  const registry = {
+    resolve: vi.fn<(providerName: string) => BankWebhookVerifierPort | null>(() => verifier),
+  }
   const webhookOperations = {
-    findOrderByProviderRef: vi.fn<(providerRef: string, tx?: PaymentsUnitOfWorkTx) => Promise<OriginalPaymentOperationRef | null>>(),
-    findRefundOperationRef: vi.fn<(providerRef: string, tx?: PaymentsUnitOfWorkTx) => Promise<OriginalPaymentOperationRef | null>>(),
+    findOrderByProviderRef:
+      vi.fn<
+        (providerRef: string, tx?: PaymentsUnitOfWorkTx) => Promise<OriginalPaymentOperationRef | null>
+      >(),
+    findRefundOperationRef:
+      vi.fn<
+        (providerRef: string, tx?: PaymentsUnitOfWorkTx) => Promise<OriginalPaymentOperationRef | null>
+      >(),
     recordEventIfNew: vi.fn<(input: RecordWebhookEventInput, tx: PaymentsUnitOfWorkTx) => Promise<boolean>>(),
   }
   const ledgerRepository = { append: vi.fn() }
   const ordersPort = { getOrderById: vi.fn(), markPaidEscrow: vi.fn(), cancel: vi.fn() }
   const outbox = { append: vi.fn() }
   const unitOfWork: PaymentsUnitOfWorkPort = { run: (cb) => cb(TX_MARKER) }
-  const auditLog = { appendPaymentOverride: vi.fn<AuditLogPort['appendPaymentOverride']>().mockResolvedValue(undefined) }
+  const auditLog = {
+    appendPaymentOverride: vi.fn<AuditLogPort['appendPaymentOverride']>().mockResolvedValue(undefined),
+  }
   const latePaymentRefund = { handle: vi.fn().mockResolvedValue(undefined) }
   const logger = { warn: vi.fn() }
 
@@ -78,7 +94,18 @@ function buildHarness() {
     latePaymentRefund as unknown as LatePaymentRefundService,
     logger as unknown as Logger,
   )
-  return { useCase, verifier, registry, webhookOperations, ledgerRepository, ordersPort, outbox, auditLog, latePaymentRefund, logger }
+  return {
+    useCase,
+    verifier,
+    registry,
+    webhookOperations,
+    ledgerRepository,
+    ordersPort,
+    outbox,
+    auditLog,
+    latePaymentRefund,
+    logger,
+  }
 }
 
 describe('HandlePaymentWebhookUseCase', () => {
@@ -86,7 +113,9 @@ describe('HandlePaymentWebhookUseCase', () => {
     const h = buildHarness()
     h.registry.resolve.mockReturnValue(null)
 
-    await expect(h.useCase.execute(Buffer.from('{}'), {}, 'unknown_bank')).rejects.toBeInstanceOf(WebhookProviderUnknownError)
+    await expect(h.useCase.execute(Buffer.from('{}'), {}, 'unknown_bank')).rejects.toBeInstanceOf(
+      WebhookProviderUnknownError,
+    )
 
     expect(h.verifier.verify).not.toHaveBeenCalled()
     expect(h.webhookOperations.findOrderByProviderRef).not.toHaveBeenCalled()
@@ -97,12 +126,17 @@ describe('HandlePaymentWebhookUseCase', () => {
     const signatureError = new InvalidWebhookSignatureError({ provider: 'mock_bank' })
     h.verifier.verify.mockReturnValue({ ok: false, error: signatureError })
 
-    await expect(h.useCase.execute(Buffer.from('not even json {{{'), {}, 'mock_bank')).rejects.toBe(signatureError)
+    await expect(h.useCase.execute(Buffer.from('not even json {{{'), {}, 'mock_bank')).rejects.toBe(
+      signatureError,
+    )
 
     expect(h.webhookOperations.findOrderByProviderRef).not.toHaveBeenCalled()
     expect(h.webhookOperations.recordEventIfNew).not.toHaveBeenCalled()
     expect(h.ordersPort.markPaidEscrow).not.toHaveBeenCalled()
-    expect(h.logger.warn).toHaveBeenCalledWith(expect.objectContaining({ providerName: 'mock_bank' }), 'payments.webhook.invalid_signature')
+    expect(h.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ providerName: 'mock_bank' }),
+      'payments.webhook.invalid_signature',
+    )
   })
 
   it('providerRef неизвестен (SRS-PAY-028) — 200-эквивалент, без транзакции/мутации, audit_log записан (DTJ-243)', async () => {
@@ -167,21 +201,46 @@ describe('HandlePaymentWebhookUseCase', () => {
 
     await h.useCase.execute(Buffer.from('{}'), {}, 'mock_bank')
 
-    const recordArgs = h.webhookOperations.recordEventIfNew.mock.calls[0] as [RecordWebhookEventInput, PaymentsUnitOfWorkTx]
-    expect(recordArgs[0]).toMatchObject({ bankEventId: 'evt-1', orderId: 'order-1', operationType: 'payment_confirmed', succeeded: true })
+    const recordArgs = h.webhookOperations.recordEventIfNew.mock.calls[0] as [
+      RecordWebhookEventInput,
+      PaymentsUnitOfWorkTx,
+    ]
+    expect(recordArgs[0]).toMatchObject({
+      bankEventId: 'evt-1',
+      orderId: 'order-1',
+      operationType: 'payment_confirmed',
+      succeeded: true,
+    })
     expect(recordArgs[1]).toBe(TX_MARKER)
 
     expect(h.ordersPort.getOrderById).toHaveBeenCalledWith('tenant-1', 'order-1', TX_MARKER)
-    expect(h.ordersPort.markPaidEscrow).toHaveBeenCalledWith('tenant-1', 'order-1', 'mock_inv_1', payload.occurredAt, TX_MARKER)
+    expect(h.ordersPort.markPaidEscrow).toHaveBeenCalledWith(
+      'tenant-1',
+      'order-1',
+      'mock_inv_1',
+      payload.occurredAt,
+      TX_MARKER,
+    )
     expect(h.latePaymentRefund.handle).not.toHaveBeenCalled()
 
-    const ledgerArgs = h.ledgerRepository.append.mock.calls[0] as [{ entryType: string; direction: string; orderId: string }, PaymentsUnitOfWorkTx]
+    const ledgerArgs = h.ledgerRepository.append.mock.calls[0] as [
+      { entryType: string; direction: string; orderId: string },
+      PaymentsUnitOfWorkTx,
+    ]
     expect(ledgerArgs[0]).toMatchObject({ entryType: 'hold_created', direction: 'debit', orderId: 'order-1' })
     expect(ledgerArgs[1]).toBe(TX_MARKER)
 
-    const outboxArgs = h.outbox.append.mock.calls[0] as [string, { type: string; paymentMethod: string }, PaymentsUnitOfWorkTx]
+    const outboxArgs = h.outbox.append.mock.calls[0] as [
+      string,
+      { type: string; paymentMethod: string },
+      PaymentsUnitOfWorkTx,
+    ]
     expect(outboxArgs[0]).toBe('tenant-1')
-    expect(outboxArgs[1]).toMatchObject({ type: 'OrderPaidEvent', paymentMethod: 'alif_mobi', holdAmountDiram: '15000' })
+    expect(outboxArgs[1]).toMatchObject({
+      type: 'OrderPaidEvent',
+      paymentMethod: 'alif_mobi',
+      holdAmountDiram: '15000',
+    })
     expect(outboxArgs[2]).toBe(TX_MARKER)
   })
 
@@ -213,7 +272,10 @@ describe('HandlePaymentWebhookUseCase', () => {
 
     await h.useCase.execute(Buffer.from('{}'), {}, 'mock_bank')
 
-    const recordArgs = h.webhookOperations.recordEventIfNew.mock.calls[0] as [RecordWebhookEventInput, PaymentsUnitOfWorkTx]
+    const recordArgs = h.webhookOperations.recordEventIfNew.mock.calls[0] as [
+      RecordWebhookEventInput,
+      PaymentsUnitOfWorkTx,
+    ]
     expect(recordArgs[0].operationType).toBe('payment_failed')
     expect(recordArgs[0].succeeded).toBe(false)
     expect(h.ordersPort.getOrderById).not.toHaveBeenCalled()
@@ -230,7 +292,10 @@ describe('HandlePaymentWebhookUseCase', () => {
 
     await h.useCase.execute(Buffer.from('{}'), {}, 'mock_bank')
 
-    const recordArgs = h.webhookOperations.recordEventIfNew.mock.calls[0] as [RecordWebhookEventInput, PaymentsUnitOfWorkTx]
+    const recordArgs = h.webhookOperations.recordEventIfNew.mock.calls[0] as [
+      RecordWebhookEventInput,
+      PaymentsUnitOfWorkTx,
+    ]
     expect(recordArgs[0].succeeded).toBe(true) // refund_confirmed — «успех» операции возврата, не создания hold.
     expect(h.ordersPort.markPaidEscrow).not.toHaveBeenCalled()
     expect(h.auditLog.appendPaymentOverride).not.toHaveBeenCalled()
@@ -244,7 +309,9 @@ describe('HandlePaymentWebhookUseCase', () => {
     h.webhookOperations.recordEventIfNew.mockResolvedValue(true)
     h.ordersPort.getOrderById.mockResolvedValue(null)
 
-    await expect(h.useCase.execute(Buffer.from('{}'), {}, 'mock_bank')).rejects.toThrow('data integrity violation')
+    await expect(h.useCase.execute(Buffer.from('{}'), {}, 'mock_bank')).rejects.toThrow(
+      'data integrity violation',
+    )
 
     expect(h.ordersPort.markPaidEscrow).not.toHaveBeenCalled()
     expect(h.ledgerRepository.append).not.toHaveBeenCalled()
