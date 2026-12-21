@@ -45,6 +45,7 @@ function toCartItemResponseDto(item: CartItemViewDto): CartItemResponseDto {
     quantity: item.quantity,
     priceDiram: Number(item.priceDiram),
     availableQuantity: item.availableQuantity,
+    isPrescriptionRequired: item.isPrescriptionRequired,
     addedAt: item.addedAt.toISOString(),
   }
 }

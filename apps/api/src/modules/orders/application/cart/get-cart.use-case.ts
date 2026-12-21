@@ -172,6 +172,7 @@ function toItemView(item: CartItemRecord, resolved: ResolvedRow): CartItemViewDt
     quantity: item.quantity,
     priceDiram: resolved.unitPriceDiram,
     availableQuantity: resolved.availableQuantity,
+    isPrescriptionRequired: resolved.snapshot.isPrescriptionRequired,
     addedAt: item.addedAt,
   }
 }

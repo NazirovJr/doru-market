@@ -182,12 +182,15 @@ describe.skipIf(!postgresAvailable)('CartController — Supertest integration (D
 
     const second = await request(httpServer).get('/api/v1/cart').set('X-Cart-Session-Token', token)
     expect(second.status).toBe(200)
-    const body = second.body as SuccessBody<{ items: { medicineId: string; medicineTradeName: string }[] }>
+    const body = second.body as SuccessBody<{
+      items: { medicineId: string; medicineTradeName: string; isPrescriptionRequired: boolean }[]
+    }>
     expect(body.data.items).toHaveLength(1)
     // DTJ-234 (дефект приёмки, живой прогон): ответ несёт читаемое название препарата
     // (`medicines.trade_name`, посеяно как `Trade-DTJ226C-<id>` в `seedMedicine` выше), не UUID.
     expect(body.data.items[0]?.medicineTradeName).toBe(`Trade-DTJ226C-${medicineId}`)
     expect(body.data.items[0]?.medicineTradeName).not.toBe(medicineId)
+    expect(body.data.items[0]?.isPrescriptionRequired).toBe(false)
     // Токен уже известен клиенту — повторно НЕ переиздаётся.
     expect(second.headers['x-cart-session-token']).toBeUndefined()
   })
